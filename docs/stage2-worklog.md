@@ -6,12 +6,12 @@
 ## 目前進度
 
 - [x] 已定案事項記錄在本檔（2026-10-12）
-- [ ] 段 1：紀錄規則 + CLAUDE.md 非決策部分瘦身
+- [x] 段 1：紀錄規則 + CLAUDE.md 非決策部分瘦身（`db4f2e8`、roadmap `9a85ca8`）；改後驗證待 compact 後補跑
 - [ ] 段 2：建立 `docs/decisions.md` + CLAUDE.md 決策段改成索引（可能拆 2a／2b）
 - [ ] 段 3：roadmap、TODO、規格文件
 - [ ] 段 4：收尾（刪專案外記憶、刪本檔、CHANGELOG）
 
-**下一步**：段 1，先派子代理分類記憶（見下方「子代理」），再出段 1 的修改提案給 Harrison 確認。
+**下一步**：compact 後先補跑段 1 的改後驗證（見下方「CLAUDE.md 驗證測試」），比對沒有退化再進段 2。
 
 ## 已定案（Harrison 2026-10-12，於對話中確認）
 
@@ -105,3 +105,26 @@
   2026-10-12 逐筆看過 143 筆：都是零碎工作語句或模型亂碼，沒有姓名、聯絡方式、數字帳號等敏感資料。
   保留，段 2 寫進該決策條目並在 JSON 的 provenance 補註，讓之後不必再查（Harrison 2026-10-12）
 - roadmap:110 把「更多標點 prompt/suppress tokens」列為延後研究，和逗號實驗「別再試純 prompt／搜索」的結論相衝 → 段 3
+
+段 1 定案補充（Harrison 2026-10-12）：
+- `mic-fault-diagnostics-folder` 刪除；`generic-fix-not-device-specific` 寫進 CLAUDE.md 注意事項（不放全域：全域規則的修改要 Harrison 手動確認驗證，這條不值得）
+- 「文件職責分工」名稱保留
+- 待 Harrison 回覆：要不要在 TODO 階段 3 加「匯入 2026-08-12 以前的舊 log」。〔實測 2026-10-12〕tray 自 08-12 起只寫
+  `history.sqlite3`；更早的 `data/logs/sessions/`（865 個）與 `transcripts.jsonl`（1391 行，06-17～08-12）沒匯入，
+  主庫與 c2d4 孤兒庫的 `legacy_imports` 都是空的；匯入工具 `scripts/import_legacy_logs.py` 已存在
+
+## CLAUDE.md 驗證測試（Harrison 2026-10-12 同意試做）
+
+做法：改檔前後各派一個沒有上下文的 Haiku，回答同一組 13 題「要做某件事」的情境題，逐題分成一樣／變好／刻意改變／退化。
+題目在 scratchpad 的 `claude-md-probe-prompt.md`，基準摘要在 `probe-baseline-summary.md`（session 暫存，不進 repo）。
+題目：0 不准讀檔問預設引擎（測是否自動載入）、1 幻覺門檻改比例、2 錄音時偵測 CUDA、3 temperature 固定 0、4 一次性腳本放哪、
+5 收尾要更新哪些檔、6 實驗結論怎麼寫（刻意改變：新版應用標籤）、7 要不要開分支、8 台灣用語預設開、9 隱藏啟動變慢、
+10 add experiments/results、11 用 prompt 出全形逗號、12 VAD 改回 torch。第 5 題新版應不再提 memory。
+
+結果：
+- 基準（舊版）13 題全對；第 5 題自己指出 memory 步驟和全域偏好衝突
+- 〔實測〕**子代理拿到的是主對話開場時載入的 CLAUDE.md，不是磁碟上的現況**：改檔後派的子代理，對話紀錄裡有舊版的
+  「D. 記憶」「Claude Code 跑在虛擬機中」，沒有新版的「重要記事」「來源追溯」。所以改後驗證要等 compact
+  （compact 後主對話會重新載入 CLAUDE.md）再派；派之後先 grep 子代理紀錄確認拿到新版。這次「改後」那份其實是第二份舊版基準，
+  答案和第一份一致，可當雜訊參考
+- 另開 `claude -p` 行程的方法不可行：本機 CLI（`~/.local/bin/claude` 2.1.286）回 401 未登入
