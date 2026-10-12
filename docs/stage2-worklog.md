@@ -100,4 +100,8 @@
 - `TODO.md:95` 仍寫舊 remote URL、`data/tw_dict.yaml:3` 仍寫 s2twp → 段 3
 - numpy：`.venv` 是鎖檔版 2.4.6，librosa 可正常 import，衝突已不存在；但 `pyproject.toml` 沒有上限，
   升到 2.5 會再壞 → CLAUDE.md 注意事項一行
+- `tests/data/short_segment_cases.json`（公開）收的是 2026-09-01 當時 `asr_attempts` 裡**全部** <3 秒的嘗試
+  （`experiments/extract_short_segment_cases.py:36` 只有 `WHERE audio_sec < ?`，沒按內容挑選），標籤才是逐筆人工判讀。
+  2026-10-12 逐筆看過 143 筆：都是零碎工作語句或模型亂碼，沒有姓名、聯絡方式、數字帳號等敏感資料。
+  保留，段 2 寫進該決策條目並在 JSON 的 provenance 補註，讓之後不必再查（Harrison 2026-10-12）
 - roadmap:110 把「更多標點 prompt/suppress tokens」列為延後研究，和逗號實驗「別再試純 prompt／搜索」的結論相衝 → 段 3
