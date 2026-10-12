@@ -8,6 +8,7 @@
 ## 執行中和準備執行的重要記事
 
 本檔每次都會自動載入，其他文件不一定會被讀到，所以這裡記下漏掉就會出錯的事項，每條一句話加指向。
+各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「執行中和準備執行的重要記事」。
 
 - repo 是公開的。`experiments/results/`、`data/logs/`、`data/test_audio/` 含 Harrison 本人的語音與逐字稿，
   已列入 `.gitignore`，不要 `git add`，也不要為了讓引用可驗證而把結果檔加回版控（2026-09-01 已用
@@ -16,7 +17,7 @@
   不可刪除（見 `TODO.md` 階段 3 第 5 項）
 - 階段 2（紀錄原則整理）進行中，進度與定案見 `docs/worklog-2026-10-record-principles.md`；階段 2 結束時刪除本條
 - 審核方向已改為 AI 主裁、人耳抽樣。roadmap 與規格文件裡「需人工 gold」「只由人工裁決」是舊寫法，
-  改寫前以 `TODO.md` 階段 2 為準（Harrison 2026-10-12）
+  改寫前以 `TODO.md` 階段 2 為準
 
 ## 快速指令
 
@@ -35,6 +36,8 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 模型首次載入會從 HuggingFace 下載約 3.4GB，之後有快取。
 
 ## 階段收尾流程
+
+各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「階段收尾流程」。
 
 每個階段做完，依序執行（B 組視這次做了什麼挑需要的，不必每次硬湊）：
 
@@ -57,9 +60,11 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 8. `git commit`（中文訊息，講清楚改了什麼）
 
 學到的設計取捨、踩坑與慣例一律寫進 repo（本檔或 `docs/`），不用 repo 外的記憶系統。
-理由：放在 repo 內才找得到、能用 git 版控（Harrison 2026-10-12）
+理由：放在 repo 內才找得到、能用 git 版控
 
 ## 分支與回退政策
+
+各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「分支與回退政策」。
 
 - **預設：直接 commit 到主分支 `main`**（小步、漸進：bugfix、調參、文件、單一明確功能）。沿用「每階段就 commit」的習慣，線性歷史方便比較各階段 diff
 - **開分支（符合任一才開）**：① 可能整包丟掉的探索（試新引擎、大重構）② 跨多 commit、要做完才有意義的大功能 ③ 想並排比較兩做法 → 完成用 `git merge --no-ff` 合回 `main`
@@ -68,12 +73,15 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 
 ## 文件職責分工（單一真相來源，不重複）
 
+各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「文件職責分工」。
+
 每類資訊只在**一處**維護，其他地方用連結指過去，避免多份抄寫各自漂移。
 本表是唯一一份文件職責表（2026-10-12 併入原 roadmap 開頭的「文件責任」表）：
 
 | 檔案 | 負責 | 不該放什麼 |
 |------|------|-----------|
 | `CLAUDE.md`（本檔） | 工作規則、重要記事、架構要點、設計決策**正本** | 會變動的路線狀態（→roadmap） |
+| `docs/rule-sources.md` | 本檔工作規則的來源標記與 Harrison 原話 | 規則本身（→本檔） |
 | `docs/roadmap.md` | **主路線圖**：A–G 路線、優先順序、狀態、跨線依賴與待決策 | 專題參數（→各規格）、已完成項（→CHANGELOG） |
 | `TODO.md` | **近期執行入口**：只連到 roadmap 與專題規格 | 第二份完整 backlog、專題參數 |
 | `CHANGELOG.md` | **完成紀錄**（倒序、一條一行＋commit hash 指向細節） | 待辦、實作細節長文 |
@@ -98,6 +106,8 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 **原則（記錄寫法）**：寫記錄時要預設讀者對本次對話一無所知，所以以客觀事實與現狀為主。交代邏輯判斷時必須掌握的上下文資訊，讓讀者可以理解判斷的邏輯，並針對當下情境去調整。不必要寫當下才懂的辯解、給讀者不理解的強硬指令、或反駁沒人提過的誤解，這些在沒有上下文的狀況下會製造困惑。
 
 ### 來源追溯
+
+各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「來源追溯」。
 
 2026-10-12 起適用。目的是讓沒有當時上下文的讀者（包括之後的助手）能自己判斷一條紀錄有多少把握、靠什麼成立。
 
@@ -141,13 +151,15 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 
 ### 對外文件的寫法
 
-README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推銷味；目的是讓人感覺到價值，不是推銷。
-功能清單維持「名詞標題 — 技術說明」的技術寫法，不口語化（Harrison 2026-09-01 退回一版 README 時說的）
+各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「對外文件的寫法」。
 
-〔推測〕下面的判準是助手當天比對退回前後版本歸納的，依據是被點名的句子與改寫結果，Harrison 2026-10-12 同意放入：
+README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推銷味；目的是讓人感覺到價值，不是推銷。
+功能清單維持「名詞標題 — 技術說明」的技術寫法，不口語化（2026-09-01 退回一版 README 時說的）
+
+〔推測〕下面的判準是助手比對退回前後版本歸納的，依據是被點名的句子與改寫結果，2026-10-12 同意放入：
 - 整句拿掉後不損失任何事實的修辭句就刪；不用比喻承擔事實的重量；不擬人、不寫敘事弧線；數字不加形容詞
 - 功能清單不寫口號式標題或對讀者的體驗承諾
-- 大段改寫先給草稿，不直接 commit
+- 大段改寫先給草稿，不直接 commit〔原則實行前來源遺失〕
 
 ## 架構
 
@@ -257,9 +269,11 @@ ASR 模型若輸出簡體，預設只經 **OpenCC `s2t`** 做字形轉換，保�
 本專案不編版本號，變更以 `CHANGELOG.md` 的日期與 commit 為準。`pyproject.toml` 的 0.1.0 只是打包必填欄位，
 `src/asr_input/__init__.py` 的 `__version__` 沒有程式讀取。理由：目前只有 Harrison 自己用，沒有發佈，維護版本號
 只會多一件會過時的事；開始有別人安裝發佈版（例如 macOS 版或公開釋出）時，再改用語意化版本加 git tag
-（Harrison 2026-10-12）。本段 2026-06-17 起寫的「v0.2／v0.3」只是當時的里程碑稱呼，已拿掉
+（助手提議，Harrison 2026-10-12 同意，見 `docs/rule-sources.md`「目前狀態」）。本段 2026-06-17 起寫的「v0.2／v0.3」只是當時的里程碑稱呼，已拿掉
 
 ## 注意事項
+
+各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「注意事項」。
 
 - 開發環境：Windows 11、RTX 4060。Claude Code Desktop 是 MSIX 打包，寫入行為見全域 CLAUDE.md
 - 安裝套件時用 `--python .venv\Scripts\python.exe` 指定環境。〔實測 2026-10-12〕在 repo 目錄下 `uv pip`
@@ -271,14 +285,14 @@ ASR 模型若輸出簡體，預設只經 **OpenCC `s2t`** 做字形轉換，保�
   worktree 沒有自己的 `.venv`，借用主 checkout 的 `.venv` 時，editable install 會 import 到主 checkout 的
   程式碼，測試看似全綠卻沒驗到改動（2026-09-01 實測）
 - 追辨識錯誤先用 SQL 查 `data/logs/history.sqlite3` 的 `asr_attempts`（含 original／rms_normalize／resegment
-  與 `adopted`），比跑 `scripts/search_logs.py` 快得多；原始音訊在 `data/logs/audio/<job_id>.wav`，
+  與 `adopted`），比跑 `scripts/search_logs.py` 快得多；原始音訊在 `data/logs/audio/<job_id>.flac`（2026-10-13 前是 `.wav`，以 `jobs.audio_path` 為準），
   可用 `start_sample`／`end_sample` 切出重跑。`data/logs/launcher.log` 是 cp950 編碼；shell 印中文要設
   `PYTHONIOENCODING=utf-8`
-- 長時間 GPU 任務（例如模型評測）不要配短週期排程：任務還沒 commit 時，排程用 `git log` 判斷進度會誤判成
-  「沒做」而再開一個，兩個行程搶 VRAM 會 OOM
+- 長時間 GPU 任務（例如模型評測）不要配用 `git log` 判斷進度的短週期排程：任務還沒 commit 時，排程會誤判成
+  「沒做」而再開一個，兩個行程搶 VRAM 會 OOM〔原則實行前來源遺失〕
 - 外部參考資料（例如某台機器的故障診斷紀錄）只取跟裝置無關的通用原則來改善一般體驗，不接手該案的工作，
   也不針對特定裝置寫死。理由：那可能只是這台電腦或特定設備才有的問題，過度針對會沒顧到其他狀況或後果；
-  優先做通用的改善，例如更快通知沒錄到，避免浪費時間（Harrison 2026-09-19）
+  優先做通用的改善，例如更快通知沒錄到，避免浪費時間
 - `data/test_audio/` 裡有測試音檔（.m4a / .wav），主要是 `隊伍簡報日_8分鐘.m4a`；不要 commit
   （.gitignore 已整個資料夾排除）
 - 模型權重不進 git（.gitignore 已排除 *.safetensors 等）
