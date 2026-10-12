@@ -16,8 +16,8 @@
 - `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` 的 155 個 job 已於 2026-10-13 併入主資料庫並驗證
   （`docs/nightly/2026-10-13_紀錄原則與階段3/progress.md`）。刪不刪由 Harrison 決定，決定前不要刪
 - 階段 2（紀錄原則整理）進行中，進度與定案見 `docs/worklog-2026-10-record-principles.md`；階段 2 結束時刪除本條
-- 審核方向已改為 AI 主裁、人耳抽樣。roadmap 與規格文件裡「需人工 gold」「只由人工裁決」是舊寫法，
-  改寫前以 `TODO.md` 階段 2 為準
+- 審核方向是 AI 主裁、人耳抽樣（`docs/roadmap.md`「已確立共識」）。roadmap 與規格文件的舊寫法已於 2026-10-13 改掉；
+  `CHANGELOG.md`、`docs/night-plan-*.md` 這類歷史紀錄裡的「人工 gold」「人工裁決」是當時的做法，不代表現況
 
 ## 快速指令
 

@@ -1,5 +1,7 @@
 # 夜間自動執行計劃 — 2026-06-25
 
+> 2026-10-13 註記：本檔是當時夜間任務的計畫（歷史快照），之後沒有跟著現況更新；現況看 `docs/roadmap.md`，設計決策看 `docs/decisions.md`。
+
 > 給「半夜被 cron 喚醒自動執行」的 Claude 看。本檔是**單一真相來源**,即使對話被壓縮也以此為準。
 > 收尾流程依 CLAUDE.md「階段收尾流程」:每個任務做完 `ruff format/check` → `pytest` → 視情況更新 TODO/CLAUDE.md → commit。
 
