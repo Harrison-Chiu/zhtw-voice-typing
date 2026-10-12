@@ -37,7 +37,7 @@ G-Phase 3 會動 `tray.py`，與 D 線衝突，不可同時進行。
 
 ### 階段 2：紀錄原則整理（下一階段先做）
 
-> 進行中。已定案事項、分段計畫與進度見 [`docs/stage2-worklog.md`](docs/stage2-worklog.md)。
+> 進行中。已定案事項、分段計畫與進度見 [`docs/worklog-2026-10-record-principles.md`](docs/worklog-2026-10-record-principles.md)。
 
 - 依全域 CLAUDE.md「讓讀者能自己判斷的紀錄方式」整理 `docs/roadmap.md`、`TODO.md`、
   `CLAUDE.md` 決策段與各規格文件：把使用者原話／裁決、實測結果、模型自行推論分開，標出把握度

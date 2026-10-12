@@ -14,7 +14,7 @@
   git-filter-repo 清過歷史）。新增會寫出轉錄文字的產物時，輸出路徑要落在這幾個目錄
 - `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` 在其中 155 個 job 併入主資料庫並驗證之前
   不可刪除（見 `TODO.md` 階段 3 第 5 項）
-- 階段 2（紀錄原則整理）進行中，進度與定案見 `docs/stage2-worklog.md`；階段 2 結束時刪除本條
+- 階段 2（紀錄原則整理）進行中，進度與定案見 `docs/worklog-2026-10-record-principles.md`；階段 2 結束時刪除本條
 - 審核方向已改為 AI 主裁、人耳抽樣。roadmap 與規格文件裡「需人工 gold」「只由人工裁決」是舊寫法，
   改寫前以 `TODO.md` 階段 2 為準（Harrison 2026-10-12）
 
