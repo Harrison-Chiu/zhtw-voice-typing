@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sqlite3
 import sys
 import unicodedata
 from pathlib import Path
@@ -169,17 +170,6 @@ def tag_entry(entry: dict) -> dict[str, list[str] | bool]:
 # ---------------------------------------------------------------------------
 
 
-def _load_jsonl(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    entries = []
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                entries.append(json.loads(line))
-    return entries
-
-
 def _load_jsonl_numbered(path: Path):
     if not path.exists():
         return
@@ -213,8 +203,16 @@ def load_session_entries() -> list[dict]:
 
 
 def load_legacy_entries() -> list[dict]:
+    """Old transcripts.jsonl lines not yet imported into the history DB (already-imported
+    lines come back through `load_session_entries`)."""
+    imported = set()
+    if DEFAULT_DB_PATH.exists():
+        with sqlite3.connect(f"file:{DEFAULT_DB_PATH.as_posix()}?mode=ro", uri=True) as conn:
+            imported = {key for (key,) in conn.execute("SELECT source_key FROM legacy_imports")}
     entries = []
-    for e in _load_jsonl(LOG_FILE):
+    for line_number, e in _load_jsonl_numbered(LOG_FILE):
+        if f"{LOG_FILE.resolve()}:{line_number}" in imported:
+            continue
         e["_source"] = "legacy"
         entries.append(e)
     return entries

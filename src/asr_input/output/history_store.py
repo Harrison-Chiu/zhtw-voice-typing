@@ -122,51 +122,57 @@ class HistoryStore:
     def record_segments(self, job_id: str, segments: list[dict[str, Any]]) -> None:
         """Store derived ASR observations; the full capture remains the audio SSOT."""
         with self._write_connection() as connection:
-            for index, segment in enumerate(segments):
+            self._insert_segments(connection, job_id, segments)
+
+    @staticmethod
+    def _insert_segments(
+        connection: sqlite3.Connection, job_id: str, segments: list[dict[str, Any]]
+    ) -> None:
+        for index, segment in enumerate(segments):
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO segments (
+                    job_id, segment_index, start_sample, end_sample,
+                    audio_sec, transcribe_sec,
+                    raw_text, processed_text, fallback, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    job_id,
+                    index,
+                    segment.get("start_sample"),
+                    segment.get("end_sample"),
+                    segment.get("audio_sec"),
+                    segment.get("transcribe_sec"),
+                    segment.get("raw", segment.get("original_raw")),
+                    segment.get("processed"),
+                    int(bool(segment.get("fallback"))),
+                    json.dumps(segment, ensure_ascii=False),
+                ),
+            )
+            for attempt_index, attempt in enumerate(segment.get("attempts", [])):
                 connection.execute(
                     """
-                    INSERT OR REPLACE INTO segments (
-                        job_id, segment_index, start_sample, end_sample,
-                        audio_sec, transcribe_sec,
-                        raw_text, processed_text, fallback, metadata_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT OR REPLACE INTO asr_attempts (
+                        job_id, segment_index, attempt_index, kind,
+                        audio_sec, transcribe_sec, raw_text, processed_text,
+                        adopted, settings_json, metadata_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         job_id,
                         index,
-                        segment.get("start_sample"),
-                        segment.get("end_sample"),
-                        segment.get("audio_sec"),
-                        segment.get("transcribe_sec"),
-                        segment.get("raw", segment.get("original_raw")),
-                        segment.get("processed"),
-                        int(bool(segment.get("fallback"))),
-                        json.dumps(segment, ensure_ascii=False),
+                        attempt_index,
+                        attempt.get("kind", "unknown"),
+                        attempt.get("audio_sec"),
+                        attempt.get("transcribe_sec"),
+                        attempt.get("raw"),
+                        attempt.get("processed"),
+                        int(bool(attempt.get("adopted"))),
+                        json.dumps(attempt.get("settings", {}), ensure_ascii=False),
+                        json.dumps(attempt, ensure_ascii=False),
                     ),
                 )
-                for attempt_index, attempt in enumerate(segment.get("attempts", [])):
-                    connection.execute(
-                        """
-                        INSERT OR REPLACE INTO asr_attempts (
-                            job_id, segment_index, attempt_index, kind,
-                            audio_sec, transcribe_sec, raw_text, processed_text,
-                            adopted, settings_json, metadata_json
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            job_id,
-                            index,
-                            attempt_index,
-                            attempt.get("kind", "unknown"),
-                            attempt.get("audio_sec"),
-                            attempt.get("transcribe_sec"),
-                            attempt.get("raw"),
-                            attempt.get("processed"),
-                            int(bool(attempt.get("adopted"))),
-                            json.dumps(attempt.get("settings", {}), ensure_ascii=False),
-                            json.dumps(attempt, ensure_ascii=False),
-                        ),
-                    )
 
     def add_corpus_label(
         self,
@@ -244,8 +250,13 @@ class HistoryStore:
         sample_rate: int,
         received_frames: int,
         metadata: dict[str, Any],
+        segments: list[dict[str, Any]] | None = None,
     ) -> bool:
-        """Import metadata once without moving, copying, or deleting legacy files."""
+        """Import metadata once without moving, copying, or deleting legacy files.
+
+        `segments` are stored like `record_segments`; old segment audio stays where it is,
+        referenced by each segment's `legacy_audio_path`.
+        """
         job_id = uuid.uuid5(uuid.NAMESPACE_URL, source_key).hex
         with self._write_connection() as connection:
             if connection.execute(
@@ -269,6 +280,8 @@ class HistoryStore:
                     json.dumps(metadata, ensure_ascii=False),
                 ),
             )
+            if segments:
+                self._insert_segments(connection, job_id, segments)
             connection.execute(
                 "INSERT INTO legacy_imports(source_key, job_id, imported_at) VALUES (?, ?, ?)",
                 (source_key, job_id, datetime.now(UTC).isoformat()),
@@ -316,7 +329,11 @@ class HistoryStore:
             segment_metadata = (
                 json.loads(row["segment_metadata_json"]) if row["segment_metadata_json"] else {}
             )
-            audio_path_text = row["audio_path"] or job_metadata.get("legacy_audio_path")
+            audio_path_text = (
+                row["audio_path"]
+                or segment_metadata.get("legacy_audio_path")
+                or job_metadata.get("legacy_audio_path")
+            )
             audio_path = Path(audio_path_text) if audio_path_text else None
             audio_url = ""
             if audio_path:
@@ -346,7 +363,8 @@ class HistoryStore:
                     "_session_dir": str(audio_path.parent) if audio_path else "",
                     "_source": f"sqlite:{row['id'][:8]}",
                     "_job_id": row["id"],
-                    "_legacy_source_key": row["legacy_source_key"],
+                    "_legacy_source_key": segment_metadata.get("legacy_source_key")
+                    or row["legacy_source_key"],
                 }
             )
         return entries
