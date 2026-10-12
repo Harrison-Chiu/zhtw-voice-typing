@@ -45,7 +45,7 @@
 1. 刪不刪：記憶資料夾、孤兒資料夾與 `~/.codex/worktrees/c2d4/`、`data/logs/wav_backup_2026-10-13/`（942 MiB）、
    舊 `data/logs/sessions/*/seg_*.wav`（B7 讀的 213 段舊音訊就是這些，刪之前要先決定去處）
 2. 盲聽包 24 段：
-   `uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json`，
+   `uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json --serve`，
    聽完對 `data/logs/review/ai_review_2026-10-13/listen_key.json`。結果決定 AI 主裁能不能當審核主線
 3. B8 情境 3、5、7 要實機跑
 4. 看 diff：`docs/rule-sources.md`、`docs/decisions.md`、CLAUDE.md 決策段挑了哪幾條當摘要

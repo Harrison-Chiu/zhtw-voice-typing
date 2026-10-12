@@ -18,7 +18,7 @@
 要 Harrison 動手的：
 - B8 D 線情境 3、5、7：要真的對麥克風說話，夜裡跑不了（05:10 那條）
 - B7 盲聽包 24 段（可用／有錯／無法判斷各 8，順序打亂、不附結論）：
-  `uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json`。
+  `uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json --serve`。
   答案鍵在 `data/logs/review/ai_review_2026-10-13/listen_key.json`，聽完再對；這是估 AI 主裁漏抓率的唯一來源
 
 夜間的保守判斷（可能要改）：
@@ -77,4 +77,5 @@
   - 陽性對照的設計有誤：`rejected-segment` 段在 DB 裡存的 production 文字是短而通順的字詞，幻覺在被捨棄的那次嘗試、不在存下的文字；`prompt-echo` 的 2 段是正常句子剛好含 hotword。所以 production 沒被判有錯的 5 題，主代理同意裁判（3 題無法判斷、2 題可用）。改用「三來源裡有詞表／編曲回吐或同字連續 6 次以上」當陽性對照：25 份文字，裁判 25/25 判有錯
   - 對照組判有錯的 4 題、離群判有錯的 2 題：主代理 6/6 同意，都是同音字錯誤（qwen 的版本通順、production 不通），既有訊號原理上抓不到這類錯
   - 種子 20% 抽樣 34 題：同意 32 題；1 題裁判判可用、主代理判無法判斷（<1 秒的英文短輸出，就是 B6 那一類，沒有音訊分不出來）；1 題長段判有錯，前 50 字看不出理由，未定
-  - 盲聽包：`experiments/ai_review.py listen` → `data/logs/review/candidates_listen_2026-10-13.json`（不含陽性與陰性對照，依最終判定分層各抽最多 8 段，打亂順序，不帶裁判結論與訊號；對照答案在 `ai_review_2026-10-13/listen_key.json`）。開法：`uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json`
+  - 盲聽包：`experiments/ai_review.py listen` → `data/logs/review/candidates_listen_2026-10-13.json`（不含陽性與陰性對照，依最終判定分層各抽最多 8 段，打亂順序，不帶裁判結論與訊號；對照答案在 `ai_review_2026-10-13/listen_key.json`）。開法：`uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json --serve`
+- 05:30 收工。停止條件：目標做完（A1–A8、B1–B7 完成，B8 延到早上），沒到 09:00 保底時間。心跳 `5bf03dea` 已刪。收尾做了：「早上要看」、`report.md`、roadmap E 線狀態、CHANGELOG。盲聽包用 `build_review_queue.py` 實際產生過一次：24 段的音檔都在（11 段是舊段 wav），開啟時要加 `--serve`（原本寫的指令漏了，已補）；這次產生會覆寫 `data/logs/review/queue.html`（可重新產生的頁面）。tray 維持關閉
