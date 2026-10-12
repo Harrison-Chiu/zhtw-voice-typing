@@ -46,3 +46,9 @@
   - 沒改：D14 的「早期實測」、D16、D17、D20 只有 commit 指向沒有腳本，屬於原則實行前的紀錄，留給之後補；O1-16（rule-sources「CHANGELOG 格式」標〔原則實行前來源遺失〕）主代理判為標籤合適
   - 方法上的問題（寫進報告「這場的問題」）：區塊抽取以 bullet 為單位，決策條目層級的「來源」欄不在題目裡，造成 O 類大量假缺附件；H 類的語料只有 Harrison 的訊息，「助手提議、Harrison 同意」型主張代理無法核對
 - 05:02 A8 完成：記憶 36 份逐份核對去處，33 份在 repo 有對應、3 份不需要（清單寫在工作檔「段 4 前的去處核對」）；資料夾沒刪，列進「早上要看」。CHANGELOG 補 10-12、10-13 兩節（commit 時直接寫 hash，沒有 `(pending)`）
+- 05:06 B5 完成：〔實測〕`scripts/scan_error_candidates.py --seed 20261013 --out data/logs/review/scan_2026-10-13.json`。全庫 4219 段（jobs 2344，含 B1 併入 155、B2 匯入 1394），候選 270（6.4%），對照組 67。最多的訊號：no-comma-long 135（130 只有它）、slow-transcription 84、short-audio-slow 53、processed-missing 35；empty-output、near-silent 0 命中
+- 05:06 B6 完成：〔實測〕`experiments/outlier_detection.py`（預期寫在檔頭；結果 `experiments/results/outlier_detection_2026-10-13.json`）。7 個特徵（log 音訊長度、log 轉錄秒數、每秒字數、zlib 壓縮比、相異字比例、標點密度、英數字比例；DB 沒有 avg_logprob／no_speech_prob），robust z 標準化，各取前 5%（211 段）
+  - isolation forest：候選 78/211（37%，全庫 6.4% 的 5.8 倍）、轉錄 >1.5s 61/84；kNN（k=10）：候選 85/211（40%，6.3 倍）、>1.5s 62/84。兩法重疊 127/211
+  - 預期「大量落在既有訊號」部分成立：轉錄偏慢、短段偏慢（iso 52/53）、phrase-repeat（14/17）、rejected-segment（iso 12/12）抓得到；no-comma-long 幾乎抓不到（6/135），合理，沒逗號的長段在這些特徵上不特別
+  - 沒被候選的離群段 iso 133、kNN 126，主要由標點密度高驅動（iso 93）。主代理在本機讀了實際輸出（不抄進 repo）：多數是 2–4 字的極短句；其中 11 段是 <1.5 秒音訊、輸出整句是英文（D15 已知漏抓的那一類），全庫這類共 19 段、掃描只標到 8 段，漏掉的 11 段兩法都抓到。其餘是中文填充詞與短句，看起來是真實語音
+  - 結論只到「挑到什麼、跟誰重疊」：是不是錯誤交給 B7。D15 143 筆的交叉檢查沒做（那批是 asr_attempts，與 segments 對應要另寫），roadmap 已註明
