@@ -5,6 +5,10 @@
 
 ## 2026-10-13
 
+- docs(nightly): 夜間任務收工報告與「早上要看」(02f7766, 3619456)
+- feat(experiments): AI 主裁第一輪工具：`build_review_pool.py`（候選＋離群＋對照的審核母體）、`ai_review.py`（出題、計分、盲聽包）、裁判提示 `scripts/prompts/ai-review-judge.md`；計分結果記在夜間 progress (c6b7b1d, 13969cd, 1c0d61a)
+- feat(experiments): `outlier_detection.py` 離群偵測與錯誤掃描候選的重疊分析 (fafcce4)
+- docs: 記憶 36 份的去處核對清單（未刪）、CHANGELOG 補 2026-10-12／10-13 (6938604)
 - feat(history): CLI 版錄音寫進 `history.sqlite3`（一次錄音一個 job、一段，失敗記 failed），移除只剩 CLI 在用的 `transcript_log.py` (3a5d0da)
 - feat(storage): 轉錄紀錄的音訊改直接寫 FLAC（PCM16 無損，空錄音仍寫 wav），理由見 `docs/decisions.md` D26 (cb838fe)
 - feat(scripts): `migrate_audio_to_flac.py` 把既有 888 個 wav 轉成 FLAC（逐 sample 驗證、DB 改指向、原 wav 搬到備份資料夾）(53bdeda)
