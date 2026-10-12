@@ -196,7 +196,7 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
 - `src/asr_input/eval/manifest.py` — benchmark manifest 只放匿名 ID、標籤、時長、音訊 hash、split；音訊路徑與 gold 逐字稿只在 `data/logs/` 底下的私密對應檔，`validate_manifest()` 會拒絕帶路徑或逐字稿的項目
 - `src/asr_input/eval/environment.py` — benchmark 環境指紋走 `nvidia-smi` CLI，不 import torch；不收集主機名與家目錄路徑
 - `scripts/scan_error_candidates.py`、`build_review_queue.py`、`run_benchmark.py` — 輸出寫到 `data/logs/review/`、`data/logs/benchmark/`（gitignore，內含逐字稿）
-- `data/logs/history.sqlite3` — 2026-08-12 起 tray 的轉錄紀錄都在這裡（`jobs` → `segments` → `asr_attempts`）。更早的 `data/logs/sessions/` 與 `transcripts.jsonl`
+- `data/logs/history.sqlite3` — 2026-08-12 起 tray 的轉錄紀錄都在這裡（`jobs` → `segments` → `asr_attempts`），2026-10-13 起 CLI 版也寫這裡（`metadata_json` 的 `entry_point` 是 `cli`，一次錄音一段）。更早的 `data/logs/sessions/` 與 `transcripts.jsonl`
   已於 2026-10-13 用 `scripts/import_legacy_logs.py` 匯入：一次錄音一個 job，session 分段成為它的 segments，來源記在 `legacy_imports`
 - 根目錄只放設定與文件，不放 `.py`。`scripts/` 放手動執行、可重複使用的工具；`experiments/` 放一次性實驗腳本，結果在 `experiments/results/`；`tests/` 放 pytest
 

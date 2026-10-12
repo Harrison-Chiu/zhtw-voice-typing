@@ -33,8 +33,7 @@ Harrison 的決定附原話。
    `scripts/import_legacy_logs.py` 改成一次錄音一個 job
 3. ~~FLAC 切換~~：2026-10-13 完成，新錄音直接寫 FLAC，既有 wav 轉檔後搬到 `data/logs/wav_backup_2026-10-13/`
    （刪不刪由 Harrison 決定），決策見 `docs/decisions.md` D26
-4. **CLI 版（`python -m asr_input.main`）也寫進 `history.sqlite3`**，目前只寫 `transcripts.jsonl`。
-   桌面捷徑與 `start_tray.bat` 跑的都是 tray，已經寫 SQL；CLI 是另一個入口
+4. ~~CLI 版（`python -m asr_input.main`）也寫進 `history.sqlite3`~~：2026-10-13 完成，不再寫 `transcripts.jsonl`（避免之後匯入時重複）
 5. **錯誤掃描**：範圍涵蓋上面併入的幾批。起因〔Harrison 2026-10-12〕：
    > 「喔還有，目前最近啦，我覺得有時候準確率較低，我也不確定是不是什麼問題，所以說等一下新的六百多份如果你有觀察到異樣的話在跟我說，說不定可以監控到一些線索或模式嗎？」
 6. **離群偵測**：不靠人工標註找錯誤段，roadmap E 線「不靠人工標註的離群偵測」
