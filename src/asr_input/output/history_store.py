@@ -56,9 +56,12 @@ class HistoryStore:
         persist_audio: bool = True,
     ) -> str:
         job_id = uuid.uuid4().hex
-        audio_path = self.audio_dir / f"{job_id}.wav" if persist_audio else None
-        if audio_path is not None:
-            self._write_wav_atomic(audio_path, audio, sample_rate)
+        audio_path = None
+        if persist_audio:
+            # FLAC cannot encode a zero-frame stream, so an empty capture stays wav.
+            suffix = ".flac" if len(audio) else ".wav"
+            audio_path = self.audio_dir / f"{job_id}{suffix}"
+            self._write_audio_atomic(audio_path, audio, sample_rate)
         now = datetime.now(UTC).isoformat()
         try:
             with self._write_connection() as connection:
@@ -625,15 +628,16 @@ class HistoryStore:
             return 0
 
     @staticmethod
-    def _write_wav_atomic(path: Path, audio: np.ndarray, sample_rate: int) -> None:
+    def _write_audio_atomic(path: Path, audio: np.ndarray, sample_rate: int) -> None:
+        """Write PCM16 as FLAC (or wav, by suffix); FLAC is lossless, so the samples are
+        the same as the PCM16 wav written before 2026-10-13."""
         import soundfile as sf
 
-        temporary = path.with_suffix(".tmp.wav")
+        audio_format = "FLAC" if path.suffix == ".flac" else "WAV"
+        temporary = path.with_suffix(".tmp" + path.suffix)
         try:
-            # Keep the legacy PCM16 quantization rule until codec experiments
-            # explicitly approve a different storage format.
             pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-            sf.write(temporary, pcm, sample_rate, format="WAV", subtype="PCM_16")
+            sf.write(temporary, pcm, sample_rate, format=audio_format, subtype="PCM_16")
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)

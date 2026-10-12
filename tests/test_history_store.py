@@ -29,16 +29,28 @@ def test_pending_audio_round_trips_through_pcm16_wav(tmp_path):
     np.testing.assert_allclose(decoded, audio, atol=1 / 32768)
 
 
-def test_history_wav_uses_legacy_pcm16_quantization(tmp_path):
+def test_history_audio_uses_legacy_pcm16_quantization(tmp_path):
     store = HistoryStore(tmp_path / "history.sqlite3")
     audio = np.linspace(-0.95, 0.95, 1000, dtype=np.float32)
     expected_pcm = (audio * 32767).astype(np.int16)
     job_id = store.create_pending(audio, sample_rate=16000, received_frames=len(audio))
 
-    stored_pcm, _ = sf.read(store.recoverable()[0].audio_path, dtype="int16")
+    stored_path = store.recoverable()[0].audio_path
+    stored_pcm, _ = sf.read(stored_path, dtype="int16")
 
     assert job_id
+    assert stored_path.suffix == ".flac"
     np.testing.assert_array_equal(stored_pcm, expected_pcm)
+
+
+def test_empty_capture_is_stored_as_wav(tmp_path):
+    store = HistoryStore(tmp_path / "history.sqlite3")
+    store.create_pending(np.zeros(0, dtype=np.float32), sample_rate=16000, received_frames=0)
+
+    stored_path = store.recoverable()[0].audio_path
+
+    assert stored_path.suffix == ".wav"
+    assert sf.info(stored_path).frames == 0
 
 
 def test_success_keeps_recent_text_but_can_remove_transient_audio(tmp_path):
@@ -297,7 +309,7 @@ def test_analysis_entries_hide_schema_details_from_viewer(tmp_path):
     assert entry["processed"] == "測試"
     assert (entry["start_sample"], entry["end_sample"]) == (100, 8100)
     assert entry["fallback_exhausted"] is True
-    assert entry["audio_file"].endswith(".wav")
+    assert entry["audio_file"].endswith(".flac")
     assert entry["_audio_url"].startswith("audio/")
 
 
