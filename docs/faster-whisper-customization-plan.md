@@ -61,7 +61,9 @@ dependency revision 與 patch 說明，不直接複製整包 source。
 
 可能理由：
 
-- batched pipeline 與 sequential 的 prompt/hotword/切段行為不一致。
+- batched pipeline 與 sequential 的 prompt/hotword/切段行為不一致（逐項差異見
+  [`faster-whisper-source-map.md`](faster-whisper-source-map.md) 第 2 節；2026-08-02 的
+  batched 漏段比較因此條件不對等，需重跑才能下結論）。
 - 需要取得上游未暴露的 token-level log probability 或 decoder diagnostics。
 - 自訂 fallback 決策、segment merge、timestamp restoration。
 - upstream bug 已定位且 patch 小，可同時送 PR 降低長期維護成本。

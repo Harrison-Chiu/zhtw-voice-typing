@@ -45,6 +45,15 @@ G-Phase 3 會動 `tray.py`，與 D 線衝突，不可同時進行。
 - 已知要改的一條：roadmap「已確立共識」的「只由人工裁決高價值分歧」→ 改為多來源綜合的
   AI 裁決為主，人耳只作抽樣校驗，不當必經關卡。使用者的理由：模型聽過並思考的結果不會比
   人耳差；模型完全處理不了的段，人耳也不一定聽得出來。【使用者】
+- 一併評估 Codex 約 2026-08-10 留下、從未提交也未經使用者確認的方向提案（2026-10-12 清理
+  worktree 時只保留摘要，原文已隨 worktree 刪除）：【推論：提案者是 Codex，不是使用者】
+  - A 線第一版 baseline 先用真實失敗案例（fallback、卡住、空輸出、漏段、爆量重複）量
+    severe-error、recovery、P50/P95、RTF、VRAM；文字品質只用 20–40 段小型 sentinel 當護欄，
+    完整 gold 不擋工程 baseline。方向與使用者 2026-10-12「人工不當必經關卡」一致。
+  - B 線可提早建立 faster-whisper 研究用 checkout，先做 diagnostics 與原始碼對照，不必等
+    A 線先證明有 bug；只有「產品正式依賴 fork」才需要 A 線的 benchmark 證據。
+  - 這次唯一補進 `main` 的成果是 [`docs/faster-whisper-source-map.md`](docs/faster-whisper-source-map.md)
+    （原始碼閱讀結果），並在 2026-08-02 batched 比較結果加上「條件不對等」的補註。
 
 ### 階段 3 以後：執行
 
@@ -59,6 +68,9 @@ G-Phase 3 會動 `tray.py`，與 D 線衝突，不可同時進行。
    - 獨立性限制：三來源中兩個同為 faster-whisper，共同偏誤可能一致。若要模型家族以外的
      第三方來源，可用既有的 OpenRouter 雲端 adapter（音訊會外送，需使用者同意），或把已評測、
      未採用為預設的本地模型（Fun-ASR-Nano、whisper-zh-TW）當額外投票者。【推論】
+   - 使用者的打算：第三方來源可能挑幾個雲端 STT 或能吃語音輸入的 LLM，走 API 路線；本機
+     其他模型也算候選。正式採用前先做小型測試，拿幾段測試錄音直接比對挑選，看多樣性與
+     可用性的效果。【使用者】
 3. **C 線 VAD 評估改走不依賴人工標註的方法**：主方法是下游端到端比較（各 VAD 切段後的
    Whisper 輸出，對照整段辨識或多引擎共識）；合成資料（乾淨語音插進真實錄到的背景）有空
    再安排；強制對齊為輔。採用門檻：用不同方法交叉驗證，都顯示顯著有效才採用。【使用者】
@@ -70,16 +82,6 @@ G-Phase 3 會動 `tray.py`，與 D 線衝突，不可同時進行。
    - 現有證據：情境 1、2、4 日常使用已覆蓋（多次卸載後自動重載並繼續使用），情境 6 部分
      覆蓋；3 在 795 個 job 中只重疊過 1 次，5、7 沒有紀錄。使用者印象中曾在過去對話驗收過，
      但 repo 內查無紀錄。【查證：`history.sqlite3`、`data/logs/launcher.log`】
-5. **清理殘留 worktree 與 stash**：已合併的 5 條分支已刪。剩下的見下方說明，等使用者決定。
-   - `codex/abc-benchmark-runtime` 的 worktree（`~/.codex/worktrees/7797`）有約 8/10 未提交、
-     `main` 也沒有的 benchmark 原型：`experiments/benchmark/`、
-     `docs/faster-whisper-source-map.md`、4 個 `tests/test_benchmark_*.py`。A 線後來在
-     2026-09-03 改用 `src/asr_input/eval/` 重做，這個原型很可能已被取代，但
-     `faster-whisper-source-map.md` 可能仍有參考價值。【查證＋推論】
-   - `codex/de-lifecycle-history-impl` 的 worktree（`~/.codex/worktrees/c2d4`）只有細部差異
-     與已搬到 `experiments/` 的舊腳本。【查證】
-   - `stash@{0}`（2026-08-05，Codex 的 roadmap 草稿）：143 行新增中有 120 行逐字出現在現行
-     roadmap，判斷為已被取代的舊稿【推論】。auto mode 擋下丟棄指令，需使用者自行執行。
 
 ## 待辦（非程式碼）
 
