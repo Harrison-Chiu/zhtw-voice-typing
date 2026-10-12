@@ -11,7 +11,10 @@
 - [ ] 段 3：roadmap、TODO、規格文件
 - [ ] 段 4：收尾（刪專案外記憶、刪本檔、CHANGELOG）
 
-**下一步**：compact 後做段 2——依本檔最後一節「段 2a 討論定案」寫 `docs/decisions.md`、CLAUDE.md 決策段改索引。來源追溯已完成，不必再派子代理逐條查。
+**下一步**（2026-10-13 更新）：段 2。先給 Harrison 看重擬的 CLAUDE.md「來源追溯」和 CLAUDE.md 成品的結構；
+確認後寫查證提示、派 Haiku 全量查舊標記（中途不停，Harrison 2026-10-13），再擬 `docs/decisions.md` 草稿。
+D1–D25 的位置追溯已完成（見「段 2a」表），但舊標記的原文還沒對過，所以仍要派子代理。
+段 2、段 3 要不要合併做，Harrison 2026-10-13 提出，待定。
 
 ## 已定案（Harrison 2026-10-12，於對話中確認）
 
@@ -101,7 +104,8 @@
 - numpy：`.venv` 是鎖檔版 2.4.6，librosa 可正常 import，衝突已不存在；但 `pyproject.toml` 沒有上限，
   升到 2.5 會再壞 → CLAUDE.md 注意事項一行
 - `tests/data/short_segment_cases.json`（公開）收的是 2026-09-01 當時 `asr_attempts` 裡**全部** <3 秒的嘗試
-  （`experiments/extract_short_segment_cases.py:36` 只有 `WHERE audio_sec < ?`，沒按內容挑選），標籤才是逐筆人工判讀。
+  （`experiments/extract_short_segment_cases.py:36` 只有 `WHERE audio_sec < ?`，沒按內容挑選），標籤是逐筆判讀的。
+  （2026-10-13 更正：判讀者是 Claude，在 2026-09-01 夜間任務中做的，Harrison 沒有複核；見「段 2a」的「要修正的事實」）
   2026-10-12 逐筆看過 143 筆：都是零碎工作語句或模型亂碼，沒有姓名、聯絡方式、數字帳號等敏感資料。
   保留，段 2 寫進該決策條目並在 JSON 的 provenance 補註，讓之後不必再查（Harrison 2026-10-12）
 - roadmap:110 把「更多標點 prompt/suppress tokens」列為延後研究，和逗號實驗「別再試純 prompt／搜索」的結論相衝 → 段 3
@@ -179,7 +183,8 @@
 - 子代理回報的 D23「07-30 說音量考量太少，跟不看音量相反」不成立：那句講的是 VAD 用 RMS 判斷有沒有講話，不是麥克風故障偵測
 
 格式：
-- `docs/decisions.md` 每條固定小節：決定（句尾標 Harrison 或「助手結論」）／依據（逐點標籤）／前提與重議條件／來源（session 前 8 碼＋台灣時間＋commit）
+- `docs/decisions.md` 每條固定小節：決定／依據（逐點標籤）／前提與重議條件／來源（session 前 8 碼＋台灣時間＋commit）。
+  （2026-10-13 更正：原寫「句尾標 Harrison 或『助手結論』」，「助手結論」不另設標記，見下一節；Harrison 標記另附原文）
 - CLAUDE.md 決策段改成一行一條：`- D14 幻覺門檻用絕對轉錄秒數，不改成轉錄時間÷音訊長度`
 - 原 Python 環境／src layout／程式碼風格三條不給 D 編號，併成一行指向 `pyproject.toml`
 - dict-purpose 記憶併入 D6；hallucination 三份記憶併成 D25
