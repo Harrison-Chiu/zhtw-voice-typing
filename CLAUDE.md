@@ -5,6 +5,19 @@
 本地語音輸入系統，在 RTX 4060（8GB VRAM）上以本地 ASR 引擎（預設 faster-whisper，可切換 Qwen3-ASR）辨識語音，
 經 OpenCC 字形轉換輸出繁體中文；台灣詞彙本地化是獨立且預設關閉的選項。目標是日常語音輸入工具。
 
+## 執行中和準備執行的重要記事
+
+本檔每次都會自動載入，其他文件不一定會被讀到，所以這裡記下漏掉就會出錯的事項，每條一句話加指向。
+
+- repo 是公開的。`experiments/results/`、`data/logs/`、`data/test_audio/` 含 Harrison 本人的語音與逐字稿，
+  已列入 `.gitignore`，不要 `git add`，也不要為了讓引用可驗證而把結果檔加回版控（2026-09-01 已用
+  git-filter-repo 清過歷史）。新增會寫出轉錄文字的產物時，輸出路徑要落在這幾個目錄
+- `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` 在其中 155 個 job 併入主資料庫並驗證之前
+  不可刪除（見 `TODO.md` 階段 3 第 5 項）
+- 階段 2（紀錄原則整理）進行中，進度與定案見 `docs/stage2-worklog.md`；階段 2 結束時刪除本條
+- 審核方向已改為 AI 主裁、人耳抽樣。roadmap 與規格文件裡「需人工 gold」「只由人工裁決」是舊寫法，
+  改寫前以 `TODO.md` 階段 2 為準（Harrison 2026-10-12）
+
 ## 快速指令
 
 ```bash
@@ -14,7 +27,7 @@ uv run python -m asr_input.tray      # 啟動 System Tray 版（全域快捷鍵�
 uv run python scripts/test_audio_file.py  # 用音檔測試（不需要麥克風）
 uv run ruff check src/               # lint 檢查
 uv run ruff format src/              # 格式化
-uv run pytest                        # 跑單元測試（processing/，毫秒級不碰硬體）
+uv run pytest                        # 跑 tests/ 單元測試
 uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟動 HTTP server
 ```
 
@@ -28,11 +41,11 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 **A. 程式碼乾淨**（動到程式碼才需要）
 1. `ruff format src/` — 自動排版
 2. `ruff check src/` — 檢查，有報錯就修
-3. `pytest` — 跑測試（每次都跑，僅 ~0.3s；目前只覆蓋 `processing/`）
+3. `pytest` — 跑測試（每次都跑；2026-10-12 全部 `tests/` 約 15 秒）
 
 **B. 記錄更新**（repo 內檔案，會進同一個 commit；各檔職責見下方「文件職責分工」表）
 4. `CHANGELOG.md` — 這次完成的事各加一條（倒序、一行＋commit hash；hash 在 commit 後補，或先寫 `(pending)` 下次補）
-   - 補 hash 時**只填本次新增的那幾條**。檔案裡還有其他階段遺留的 `(pending)`（撰寫時 10 條），
+   - 補 hash 時**只填本次新增的那幾條**。檔案裡還有其他階段遺留的 `(pending)`，
      全域取代會把它們一起填成錯誤的 hash。用條目文字定位範圍，不要無差別 replace
 5. `docs/roadmap.md` — 更新路線狀態與跨線依賴；`TODO.md` 只維護近期執行入口
 6. `CLAUDE.md`：
@@ -43,8 +56,8 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 7. `git status` 確認沒夾帶 `.m4a` / `.wav` / 模型權重
 8. `git commit`（中文訊息，講清楚改了什麼）
 
-**D. 記憶**（在 repo 外 `~/.claude/...`，獨立於 commit）
-9. 學到非顯而易見的事才更新 memory（設計取捨、踩坑、慣例），純程式結構不記
+學到的設計取捨、踩坑與慣例一律寫進 repo（本檔或 `docs/`），不用 repo 外的記憶系統。
+理由：放在 repo 內才找得到、能用 git 版控（Harrison 2026-10-12）
 
 ## 分支與回退政策
 
@@ -55,22 +68,64 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 
 ## 文件職責分工（單一真相來源，不重複）
 
-每類資訊只在**一處**維護，其他地方用連結指過去，避免多份抄寫各自漂移：
+每類資訊只在**一處**維護，其他地方用連結指過去，避免多份抄寫各自漂移。
+本表是唯一一份文件職責表（2026-10-12 併入原 roadmap 開頭的「文件責任」表）：
 
 | 檔案 | 負責 | 不該放什麼 |
 |------|------|-----------|
-| `README.md` | 人類上手：是什麼、怎麼裝、怎麼跑 | 會漂移的細節（架構、config 範例、功能清單）→ 改放連結 |
-| `CLAUDE.md`（本檔） | 架構與設計決策**正本** + 給 Claude 的工作慣例（含上方收尾流程） | — |
-| `docs/index.html` | 對外展示的完整互動版（**待翻新**，見 TODO） | — |
-| `CHANGELOG.md` | **完成紀錄**（倒序、一條一行＋commit hash 指向細節） | 待辦、實作細節長文 |
-| `docs/roadmap.md` | **主路線圖 SSOT**：方向、狀態、依賴、責任邊界與待決策 | 專題參數（→各規格）、已完成項（→CHANGELOG） |
+| `CLAUDE.md`（本檔） | 工作規則、重要記事、架構要點、設計決策**正本** | 會變動的路線狀態（→roadmap） |
+| `docs/roadmap.md` | **主路線圖**：A–G 路線、優先順序、狀態、跨線依賴與待決策 | 專題參數（→各規格）、已完成項（→CHANGELOG） |
 | `TODO.md` | **近期執行入口**：只連到 roadmap 與專題規格 | 第二份完整 backlog、專題參數 |
+| `CHANGELOG.md` | **完成紀錄**（倒序、一條一行＋commit hash 指向細節） | 待辦、實作細節長文 |
+| `docs/asr-benchmark-proposal.md` | A 線資料、gold、指標、runner 與報告規格 | — |
+| `docs/faster-whisper-customization-plan.md` | B 線 faster-whisper／CT2 修改層級與候選技術 | — |
+| `docs/faster-whisper-source-map.md` | B 線上游原始碼對照（sequential 與 batched 的差異） | — |
+| `docs/vad-experiment-plan.md` | C 線 E0–E6 實驗與取代 Silero 的 gate | — |
+| `docs/macos-port-plan.md` | G 線 macOS 障礙清單、解法路線與待驗證未知數 | — |
+| `docs/index-html-gaps.md` | `docs/index.html` 與現況的落差清單（F 線翻新前的輸入） | — |
+| `docs/night-plan-*.md` | 夜間自動任務當時的計畫（歷史快照） | 現況（→roadmap） |
+| `README.md` | 人類上手：是什麼、怎麼裝、怎麼跑 | 會漂移的細節（架構、config 範例、功能清單）→ 改放連結 |
+| `docs/index.html` | 對外展示的完整互動版（**待翻新**，見 TODO） | — |
+| `experiments/README.md` | 實驗腳本說明，以及 clone 後為何看不到結果檔 | — |
+| `pyproject.toml`（＋`uv.lock`） | 依賴、Python 版本、build 設定、ruff 與 pytest 設定 | — |
+| `config.yaml` | 參數預設值；各參數的說明寫在該檔註解 | — |
+| `src/asr_input/eval/signals.py`、`metrics.py` | 離線錯誤訊號、評測指標的定義 | — |
 | `.gitignore` | 「不該 commit 的清單」的**強制執行處** | — |
 | `.gitattributes` | 換行與二進位規則的**強制執行處**（跨平台一致，不依賴各機器的 `core.autocrlf`） | — |
 
 **原則（正本位置）**：新增/修改文件前，先確認該資訊的「正本」在哪。已有正本就只改正本 + 他處放連結，**不要複製內容**。這是判斷型規範，靠遵守、無自動強制。
 
 **原則（記錄寫法）**：寫記錄時要預設讀者對本次對話一無所知，所以以客觀事實與現狀為主。交代邏輯判斷時必須掌握的上下文資訊，讓讀者可以理解判斷的邏輯，並針對當下情境去調整。不必要寫當下才懂的辯解、給讀者不理解的強硬指令、或反駁沒人提過的誤解，這些在沒有上下文的狀況下會製造困惑。
+
+### 來源追溯
+
+結論與決定要標出「怎麼知道的」，附出處和日期（2026-10-12 起適用，沿用 `spine-robot` 專案的版本）：
+- 〔實測〕自己跑過或看過。附重現方法：腳本放 `scripts/` 或 `experiments/`，或寫出指令和輸入檔
+- 〔文件〕出自事後查得到原件的資料。附檔名或連結、位置
+- 〔口述〕某人說的，事後查不到原件。附上是誰；轉述要寫出來源鏈（例：A → Harrison，YYYY-MM-DD）
+- 〔推測〕推論，或沒查證過的背景知識。寫「依據：…」，前提被推翻時才搜尋得到受影響的推論
+
+同時符合多種時，標證據最強的一種，其他列為佐證。
+
+另外還有〔建議〕：提出了、還沒被採納的做法。上面四種標的是「怎麼知道的」，〔建議〕標的是「還沒被採納」
+這個狀態，所以可以跟上面四種並用，一樣要附依據。被採納或否決之後，改寫成決策並附理由。
+理由：避免之後的讀者把提案當成定案
+
+- Harrison 的決定在句尾寫「（Harrison YYYY-MM-DD）」，不另設標籤。理由：repo 公開，寫「使用者」容易被讀成本軟體的使用者
+- 只標到結論與決定的層級；整段來源一致就在段首標一次；附了路徑的純事實不另標
+- 查不到來源的寫「來源未考」，不要補猜一個來源
+- 寫絕對日期；「明天」「最近」「最新」這類會隨時間改變意思的詞，要用就附上基準日期
+- **規則和決策也要附理由**，或是指向寫著理由的地方。理由：之後如果兩條說法互相衝突，讀的人（包括之後的助手）
+  才能依照理由和日期判斷哪一條還成立，不會卡在兩條都沒有來源的硬性規定之間
+
+### 對外文件的寫法
+
+README 與 `docs/` 的對外段落寫事實陳述，不寫推銷文案（Harrison 2026-09-01 退回過一版 README）：
+- 整句拿掉後不損失任何事實的修辭句就刪；不用比喻承擔事實的重量；不擬人、不寫敘事弧線；數字不加形容詞
+- 功能清單用「名詞標題 — 技術說明」，不寫口號式標題或對讀者的體驗承諾
+- 大段改寫先給草稿，不直接 commit
+
+理由：repo 公開，語氣直接影響別人怎麼判斷專案的可信度，帶推銷味的文字反而顯得失真
 
 ## 架構
 
@@ -92,53 +147,19 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 
 ### 關鍵檔案
 
-- `src/asr_input/main.py` — CLI 進入點，串接整條 pipeline
-- `src/asr_input/tray.py` — System Tray 進入點（全域快捷鍵 + 串流辨識）
-- `src/asr_input/streaming.py` — `StreamingSession` 協調器（VAD + ASR + pipeline 串流整合）
-- `src/asr_input/asr/base.py` — ASR 引擎抽象介面（`ASREngine`）
-- `src/asr_input/asr/__init__.py` — `build_engine()` 工廠，依 config `engine` 切換；device／compute_type 在此統一解析
-- `src/asr_input/asr/qwen.py` — Qwen3-ASR 實作，用 `qwen-asr` 套件
-- `src/asr_input/asr/openrouter.py` — 預設停用的雲端 STT adapter，key 只讀環境變數／Credential Manager
-- `src/asr_input/asr/whisper_fw.py` — faster-whisper 實作（**目前預設引擎**）
-- `src/asr_input/processing/pipeline.py` — `TextProcessor` 抽象介面 + `ProcessingPipeline` 串接器
-- `src/asr_input/processing/punct_norm.py` — 上下文感知標點正規化（CJK 旁半形→全形）
-- `src/asr_input/processing/opencc_conv.py` — 智慧 OpenCC：偵測到簡體字才跑 s2twp 轉換，純繁體跳過
-- `src/asr_input/processing/tw_terms.py` — 自訂台灣用語替換（讀 `data/tw_dict.yaml`）
-- `src/asr_input/audio/capture.py` — `AudioSource` 抽象介面 + `MicrophoneCapture` 實作
-- `src/asr_input/audio/streaming_vad.py` — `StreamingVAD`：即時逐 chunk 餵入 Silero VAD，靜音觸發切句
-- `src/asr_input/audio/vad_backend.py` — VAD 後端協定與實作（ONNX Runtime／torch JIT，同一份 Silero v5 權重）
-- `src/asr_input/output/clipboard.py` — 剪貼簿輸出（薄包裝，實作在 `platform/`）
-- `src/asr_input/platform/clipboard_backends.py` — 剪貼簿後端：Windows 走 PowerShell `Set-Clipboard`、
-  macOS 走 `pbcopy`（stdin 餵入，不經命令列跳脫）；`select_clipboard_backend()` 依平台挑選
-- `src/asr_input/platform/alert_sound.py` — 擷取故障的警示音後端（Windows `winsound.MessageBeep`／
-  macOS `osascript -e beep`／其他平台靜音）；`select_alert_sound()` 依平台挑選，`play()` 回傳
-  bool 而非丟例外
+只列容易踩坑、或看檔名猜不到的事；其他檔案的職責以程式碼本身為準。
+
 - `src/asr_input/platform/device.py` — device／compute_type 解析。config 明確指定就尊重，
   未指定才偵測 CUDA。**CUDA 探測必須維持惰性**——`import ctranslate2` 會連帶把 torch
   載進 `sys.modules`（冷啟 ~73s），不可在錄音路徑或 module import 時觸發
-- `src/asr_input/paths.py` — `project_root()`／`data_dir()`／`logs_dir()`，以套件位置解析路徑，
-  不依賴 cwd（可用 `ASR_INPUT_HOME` 環境變數覆寫）
-- `src/asr_input/output/session_log.py` — 每段存 raw + processed + wav + config 快照（供離線實驗）
-- `config.yaml` — 使用者設定（模型、裝置、語言、後處理選項、串流參數、logging）
-- `data/tw_dict.yaml` — 台灣用語替換詞表
-- `data/logs/sessions/` — session log 輸出目錄（.gitignore 已排除）
-- `docs/index.html` — 互動式專案文件頁面
-- `scripts/search_logs.py` — log 品質掃描：確定性標籤（半形標點、簡體、空格、重複…）篩選有問題的段
-- `scripts/build_log_viewer.py` — 產生 `data/logs/viewer.html` 互動檢視器（標籤篩選 + 音訊播放）
-- `src/asr_input/storage/flac_archive.py` — wav→FLAC 安全轉檔（先寫 .tmp、驗證、`os.replace` 就位、最後才刪來源；失敗一律不動原檔）。**目前無 production 呼叫端**，只是把 roadmap 要求的安全規則寫成可測行為
-- `src/asr_input/eval/signals.py` — 離線錯誤訊號的**正本**：18 條確定性規則（延遲、重複、字形、標點、字元率、fallback 狀態…），只讀 DB 既有欄位、不碰模型
-- `scripts/scan_error_candidates.py` — 用上述訊號掃 `history.sqlite3`，輸出候選 + 同時長分布對照組 JSON 到 `data/logs/review/`（gitignore，內含逐字稿）
-- `scripts/build_review_queue.py` — 由候選 JSON 產生 `data/logs/review/queue.html`：逐段播放（Web Audio 從 job wav 切片）、三態標記，`--serve` 會把標記寫回 `marks.json`
-- `src/asr_input/eval/metrics.py` — 評測指標**正本**：Strict／Normalized CER、MER（CJK 以字、英數以詞）、Punctuation F1（按對齊位置計分）、錯誤型態分解、繁體一致性、重複退化、決定性。所有指標共用同一份 Levenshtein 對齊
-- `src/asr_input/eval/manifest.py` — benchmark manifest／結果 schema。manifest 只有匿名 ID、標籤、時長、音訊 hash、split；音訊路徑與 gold 逐字稿只在 `data/logs/` 底下的私密對應檔。`validate_manifest()` 會拒絕帶路徑或逐字稿的項目
-- `src/asr_input/eval/environment.py` — benchmark 環境指紋（GPU／driver／OS build／Python／套件版本／跑之前的 GPU idle memory）。走 `nvidia-smi` CLI 不 import torch；探針失敗記錄原因而非丟例外；不收集主機名與家目錄路徑
-- `src/asr_input/eval/runner.py` — benchmark runner：收一個 `transcribe(path) -> str` callable，本身不 import ASR 引擎。micro 彙總、單樣本失敗不中斷、結果只記「輸出是否為空」不記文字
-- `scripts/run_benchmark.py` — runner CLI（`--tier smoke|dev|full`、`--repeats`、`--stage processed|raw`、`--dry-run`）。結果寫到 `data/logs/benchmark/runs/`（gitignore）
-- `scripts/` — 手動執行、可重複使用的工具：測試驅動（`test_audio_file.py`、`test_streaming.py`、
-  `transcribe_file.py`）、log 工具（`search_logs.py`、`build_log_viewer.py`、`export_history.py`、
-  `import_legacy_logs.py`、`scan_error_candidates.py`、`build_review_queue.py`、`run_benchmark.py`）、Windows 啟動器（`start_tray.bat`／`.vbs`、`create_desktop_shortcut.ps1`）。
-  一次性的模型評測不放這裡，放 `experiments/`
-- `experiments/` — 一次性實驗腳本，結果在 `experiments/results/`
+- `src/asr_input/asr/openrouter.py` — 預設停用的雲端 STT adapter，key 只讀環境變數／Credential Manager
+- `src/asr_input/paths.py` — 以套件位置解析路徑，不依賴 cwd（可用 `ASR_INPUT_HOME` 環境變數覆寫）
+- `src/asr_input/storage/flac_archive.py` — wav→FLAC 安全轉檔。**目前無 production 呼叫端**，只是把 roadmap 要求的安全規則寫成可測行為
+- `src/asr_input/eval/manifest.py` — benchmark manifest 只放匿名 ID、標籤、時長、音訊 hash、split；音訊路徑與 gold 逐字稿只在 `data/logs/` 底下的私密對應檔，`validate_manifest()` 會拒絕帶路徑或逐字稿的項目
+- `src/asr_input/eval/environment.py` — benchmark 環境指紋走 `nvidia-smi` CLI，不 import torch；不收集主機名與家目錄路徑
+- `scripts/scan_error_candidates.py`、`build_review_queue.py`、`run_benchmark.py` — 輸出寫到 `data/logs/review/`、`data/logs/benchmark/`（gitignore，內含逐字稿）
+- `data/logs/history.sqlite3` — 2026-08-12 起 tray 的轉錄紀錄都在這裡（`jobs` → `segments` → `asr_attempts`）。更早的 `data/logs/sessions/` 與 `transcripts.jsonl` 尚未匯入（`legacy_imports` 表是空的，2026-10-12 查）
+- 根目錄只放設定與文件，不放 `.py`。`scripts/` 放手動執行、可重複使用的工具；`experiments/` 放一次性實驗腳本，結果在 `experiments/results/`；`tests/` 放 pytest
 
 ### 擴展模式
 
@@ -209,15 +230,31 @@ ASR 模型若輸出簡體，預設只經 **OpenCC `s2t`** 做字形轉換，保�
 
 ## 目前狀態
 
-v0.3 — MVP 完成，進入後續改善階段。核心鏈路全數驗證通過：辨識／簡轉繁／台灣用語／串流辨識／VAD 切段／標點正規化／全域快捷鍵／轉錄 log／單元測試。
-功能細節見「架構」與「已確立的設計決策」；主路線與待決策見
-`docs/roadmap.md`，近期執行入口見 `TODO.md`。
-
-**模型橫向比較（2026-08-18 補測）**：Qwen3-ASR 0.6B／1.7B 已用五段固定 corpus 與 FW 同場重測。FW 維持預設；1.7B 保留可選研究引擎，0.6B 無速度、顯存或品質優勢。下一步改善方向仍以「把 FW 做得更好」為主。
+核心鏈路已驗證、日常使用中：辨識／簡轉繁／台灣用語／串流辨識／VAD 切段／標點正規化／全域快捷鍵／轉錄 log／單元測試。
+主路線、各線狀態與待決策見 `docs/roadmap.md`，近期執行入口見 `TODO.md`。
+（2026-06-17 起本段寫的「v0.3」只是當時的里程碑稱呼，之後沒再更新，也不是套件版本，2026-10-12 拿掉；
+套件版本以 `pyproject.toml` 為準）
 
 ## 注意事項
 
-- 開發環境在 Windows 11，RTX 4060，Claude Code 跑在虛擬機中
-- `uv run` 在虛擬機中可能有路徑問題，可直接用 `.venv\Scripts\python.exe` 替代
-- `data/test_audio/` 裡有測試音檔（.m4a / .wav），不要 commit 到 git（.gitignore 已整個資料夾排除 `data/test_audio/`）
+- 開發環境：Windows 11、RTX 4060。Claude Code Desktop 是 MSIX 打包，寫入行為見全域 CLAUDE.md
+- 安裝套件時用 `--python .venv\Scripts\python.exe` 指定環境。〔實測 2026-10-12〕在 repo 目錄下 `uv pip`
+  會自動用 `.venv`；在其他目錄執行會報「找不到虛擬環境」而不安裝；但若 shell 啟用了 conda，就會裝進
+  `~/miniconda3` 的 base（Python 3.13，與 `.venv` 的 3.12 不相容）。目前沒有任何 shell 會自動啟用 conda
+- numpy 不能升到 2.5：numba 不支援，`librosa` 會壞（檔案解碼路徑用到，麥克風路徑不受影響）。
+  `pyproject.toml` 沒設上限，靠 `uv.lock` 鎖在 2.4.6
+- 在 git worktree 跑 pytest 或任何 import `asr_input` 的檢查，要加 `PYTHONPATH=<worktree>/src`：
+  worktree 沒有自己的 `.venv`，借用主 checkout 的 `.venv` 時，editable install 會 import 到主 checkout 的
+  程式碼，測試看似全綠卻沒驗到改動（2026-09-01 實測）
+- 追辨識錯誤先用 SQL 查 `data/logs/history.sqlite3` 的 `asr_attempts`（含 original／rms_normalize／resegment
+  與 `adopted`），比跑 `scripts/search_logs.py` 快得多；原始音訊在 `data/logs/audio/<job_id>.wav`，
+  可用 `start_sample`／`end_sample` 切出重跑。`data/logs/launcher.log` 是 cp950 編碼；shell 印中文要設
+  `PYTHONIOENCODING=utf-8`
+- 長時間 GPU 任務（例如模型評測）不要配短週期排程：任務還沒 commit 時，排程用 `git log` 判斷進度會誤判成
+  「沒做」而再開一個，兩個行程搶 VRAM 會 OOM
+- 外部參考資料（例如某台機器的故障診斷紀錄）只取跟裝置無關的通用原則來改善一般體驗，不接手該案的工作，
+  也不針對特定裝置寫死。理由：個別機器的硬體問題不該變成本程式的責任，對其他使用者也沒有意義
+  （Harrison 2026-09-19）
+- `data/test_audio/` 裡有測試音檔（.m4a / .wav），主要是 `隊伍簡報日_8分鐘.m4a`；不要 commit
+  （.gitignore 已整個資料夾排除）
 - 模型權重不進 git（.gitignore 已排除 *.safetensors 等）
