@@ -5,18 +5,7 @@
 
 ## 文件責任
 
-| 文件 | 唯一責任 |
-|---|---|
-| 本文件 | A–F 路線、優先順序、狀態、跨線依賴與待決策 |
-| `TODO.md` | 指向本文件的近期執行入口，不另存一份完整 backlog |
-| `docs/asr-benchmark-proposal.md` | A 線資料、gold、指標、runner 與報告規格 |
-| `docs/faster-whisper-customization-plan.md` | B 線 Faster Whisper／CT2 修改層級與候選技術 |
-| `docs/vad-experiment-plan.md` | C 線 E0–E6 實驗與取代 Silero 的 gate |
-| `docs/macos-port-plan.md` | G 線 macOS 障礙清單、解法路線與待驗證未知數 |
-| `CLAUDE.md` | 現行架構、已落地能力與已確立的技術決策 |
-| `CHANGELOG.md` | 已完成且已提交的變更 |
-| `README.md` | 使用者安裝、使用方式與文件入口 |
-| `docs/index-html-gaps.md` | `docs/index.html` 與現況的落差清單（F 線翻新前的輸入） |
+各文件的分工只在 [`CLAUDE.md`](../CLAUDE.md)「文件職責分工」維護一份（2026-10-12 合併）。
 
 ## 狀態標示
 
