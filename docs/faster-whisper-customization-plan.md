@@ -111,7 +111,7 @@ dependency revision 與 patch 說明，不直接複製整包 source。
 
 ## 建議執行順序
 
-1. 先完成標準 benchmark v1 與人工 gold；沒有量尺不開始大規模調參。
+1. 先完成標準 benchmark v1 與 gold（2026-10-12 起改為 AI 主裁、人耳抽樣，見 roadmap「已確立共識」）；沒有量尺不開始大規模調參。
 2. 跑 baseline 解碼參數矩陣，優先解決 temperature fallback 不決定性。
 3. 做 VAD 後片段 dynamic batching prototype，只作離線模式，不動 tray 預設。
 4. 測 compute type、HF SDPA；只有本機 Pareto 明顯勝出才測 FlashAttention。

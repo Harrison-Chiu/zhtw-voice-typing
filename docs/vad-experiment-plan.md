@@ -53,8 +53,9 @@ Silero ONNX 是否能在維持品質下移除 PyTorch 依賴。Silero 是 baseli
 
 人工插入靜音可作合成 regression，但不能取代真實 noise-only 與環境轉換錄音。
 
-人工標註至少包含 speech interval、允許不確定區間、事件類型；重大候選分歧以音訊
-裁決，不能以 Silero decision 當 gold。
+標註至少包含 speech interval、允許不確定區間、事件類型，不能以 Silero decision 當 gold。
+2026-10-12 起 C 線評估改走不依賴人工標註的方法（下游端到端比較、合成資料、強制對齊；
+Harrison 的回應見 `TODO.md` 階段 3 第 8 項），人工標註不再是前置條件，重大候選分歧列入人耳抽樣。
 
 ## 分階段搜尋
 
@@ -74,7 +75,7 @@ decision 與切段邊界。先確認 score 是否能分離 speech/noise。
 300/500/800/1000 ms 與 min speech 150/250/400 ms。使用 successive halving 或逐階淘汰，
 不跑無界全排列。
 
-### Phase 4 — 分歧人工檢查
+### Phase 4 — 分歧檢查（人耳抽樣用）
 
 HTML 集中顯示 Silero/候選不一致、邊界差 >200/500 ms、合併/拆分差異、疑似鍵盤/風扇
 誤觸；可播放分歧時間窗並記錄裁決。
@@ -101,7 +102,7 @@ HTML 集中顯示 Silero/候選不一致、邊界差 >200/500 ms、合併/拆分
 
 ## 取代 Gate
 
-Gate 在第一輪人工標註後，以 baseline 分布凍結具體 non-inferiority margin；至少符合：
+Gate 在第一輪評估資料建好後，以 baseline 分布凍結具體 non-inferiority margin；至少符合：
 
 1. Speech-duration recall 與句首/尾裁切對 Silero 不構成實質退步，95% CI 通過預先定義
    的 non-inferiority margin。
