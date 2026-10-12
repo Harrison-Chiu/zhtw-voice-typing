@@ -161,7 +161,7 @@
   的來源 `(780a35d)`
 - 修正 fallback 段在 `segments` 表 `processed_text` 為 NULL：stat 補上 `raw`/`processed`，
   log 檢視器不再顯示「30 秒音訊、文字空白」的假象 `(780a35d)`
-- 回歸集：`tests/data/short_segment_cases.json` 凍結 143 筆真實 <3s 辨識嘗試（人工標註），
+- 回歸集：`tests/data/short_segment_cases.json` 凍結 143 筆真實 <3s 辨識嘗試（Claude 逐筆標註，Harrison 未複核；2026-10-13 更正原寫的「人工標註」），
   產生器 `experiments/extract_short_segment_cases.py`，測試 `tests/test_short_segment_hallucination.py`
   （修正前 8 個失敗、修正後全過）`(780a35d)`
 - 重現：`experiments/replay_short_segment_hallucination.py` 用存檔音訊重跑 job 364bdc50 seg3，

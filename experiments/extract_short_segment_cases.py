@@ -9,8 +9,8 @@
     python experiments/extract_short_segment_cases.py            # 印出候選，不寫檔
     python experiments/extract_short_segment_cases.py --write    # 覆寫 fixture 的 cases
 
-輸出檔 `tests/data/short_segment_cases.json` 的 `label` 欄是人工判讀結果，
-`--write` 會沿用既有檔案中相同 source 的 label／note，不會把人工標註洗掉。
+輸出檔 `tests/data/short_segment_cases.json` 的 `label` 欄是判讀結果（2026-09-01 由 Claude 逐筆判讀，
+Harrison 未複核），`--write` 會沿用既有檔案中相同 source 的 label／note，不會把標註洗掉。
 """
 
 from __future__ import annotations

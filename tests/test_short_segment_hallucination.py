@@ -1,7 +1,7 @@
 """短音訊幻覺處理回歸測試。
 
 資料來自 `tests/data/short_segment_cases.json`：從 `data/logs/history.sqlite3` 抽出
-143 筆 < 3 秒的真實辨識嘗試，label 為人工判讀（產生器見
+143 筆 < 3 秒的真實辨識嘗試，label 是 Claude 在 2026-09-01 逐筆判讀、Harrison 未複核（產生器見
 `experiments/extract_short_segment_cases.py`）。
 
 背景：`min_hallucination_audio_sec = 3.0` 原本讓 3 秒以下的段跳過整個幻覺偵測，

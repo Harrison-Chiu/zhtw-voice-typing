@@ -342,7 +342,7 @@ VAD／capture／gap metadata、error history、correction candidate、corpus lab
 秒並輸出 132 字等明顯異常，因此「3 秒以下一律不檢查」必須重驗。
 
 **2026-09-01 已處理。** 依上述要求先建測試再改規則：`tests/data/short_segment_cases.json`
-凍結 history log 中全部 143 筆 < 3 秒的辨識嘗試並人工標註（產生器
+凍結 history log 中全部 143 筆 < 3 秒的辨識嘗試，由 Claude 逐筆標註、Harrison 未複核（產生器
 `experiments/extract_short_segment_cases.py`）。這份資料上，判為可用輸出的段最慢 1.24 秒，
 7 筆明顯幻覺中 6 筆 >= 1.57 秒，既有 1.5 秒門檻零誤殺、單一漏抓是 0.80 秒→1.03 秒的
 `Duh.`（延遲落在正常範圍，需另一種訊號才抓得到，暫列已知限制）。因此採分級門檻而非新訊號：

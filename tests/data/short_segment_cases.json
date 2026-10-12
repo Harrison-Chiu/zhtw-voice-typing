@@ -5,7 +5,8 @@
   "source": "data/logs/history.sqlite3 · asr_attempts · audio_sec < 3",
   "extractor": "experiments/extract_short_segment_cases.py",
   "asr_config": "faster-whisper large-v3-turbo / float16 / cuda / beam_size 5 / initial_prompt 使用繁體中文，台灣用語。/ hotwords 詞表 待辦 清單 聲學 標點 主分支 逗號",
-  "labeling": "作者逐筆人工判讀 raw 文字；label 為觀察結論，不是模型輸出。 hallucination=明顯與語音無關或退化的輸出，filler=真實語助詞，normal=可用輸出。",
+  "labeling": "Claude 在 2026-09-01 夜間任務中逐筆判讀 raw 文字，Harrison 未複核；label 是判讀結論，不是模型輸出。hallucination=明顯與語音無關或退化的輸出，filler=真實語助詞，normal=可用輸出。",
+  "selection": "收 2026-09-01 當時 asr_attempts 裡全部 audio_sec < 3 的嘗試，沒有依內容挑選。2026-10-12 逐筆看過：都是零碎工作語句或模型亂碼，沒有姓名、聯絡方式、帳號等敏感資料，Harrison 決定保留在公開 repo。",
   "note": "音訊本身仍在 history.sqlite3 指向的 rolling pool，受 2 GiB 容量護欄可能被淘汰；本檔只凍結時間與文字，供不需重跑模型的規則回歸。"
  },
  "cases": [
