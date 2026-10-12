@@ -11,7 +11,7 @@ Harrison 的決定附原話。
 2026-10-13 夜間任務做的部分見 [`docs/nightly/2026-10-13_紀錄原則與階段3/`](docs/nightly/2026-10-13_紀錄原則與階段3/)。
 
 - 剩下段 4：確認每份記憶都有去處後刪記憶資料夾、刪工作檔、CHANGELOG 補條目。記憶的去處清單在夜間任務的 `report.md`，
-  刪不刪由 Harrison 確認（Harrison 2026-10-13：「嗯，記憶早上確認」）
+  刪不刪由 Harrison 確認〔Harrison 2026-10-13〕：「嗯，記憶早上確認」
 - 一併評估 Codex 約 2026-08-10 留下、從未提交也未經 Harrison 確認的方向提案（2026-10-12 清理 worktree 時只保留摘要，
   原文已隨 worktree 刪除）。提案者是 Codex〔推測〕，依據：提案只存在 Codex 的 worktree、從未提交（2026-10-12 清理時看到的）
   - A 線第一版 baseline 先用真實失敗案例（fallback、卡住、空輸出、漏段、爆量重複）量 severe-error、recovery、
@@ -25,7 +25,7 @@ Harrison 的決定附原話。
 ## 階段 3：log 與審核
 
 順序是 Harrison 2026-10-12 定的（工作檔「記憶分類結果」節末），FLAC 在 2026-10-13 提前到跟 log 一起做
-（Harrison 2026-10-13：「flac 切，你就跟 log 一起弄」）。2026-10-13 夜間任務的結果見該資料夾的 `report.md`。
+〔Harrison 2026-10-13〕：「flac 切，你就跟 log 一起弄」。2026-10-13 夜間任務的結果見該資料夾的 `report.md`。
 
 1. ~~併入 c2d4 的 155 個孤兒 job~~：2026-10-13 完成，`scripts/merge_history_db.py`。
    `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` 刪不刪由 Harrison 決定
