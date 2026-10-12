@@ -15,6 +15,8 @@ Usage:
 
 Claude: `~/.claude/projects/<project>/*.jsonl`, entries with type=user and text content;
 content starting with "<" (command/system wrappers) or a compaction summary is skipped.
+AskUserQuestion answers are tool results, not text content; they are kept too, since an
+answer typed into the "Other" box is often where a decision was stated.
 Codex: `~/.codex/sessions/**/*.jsonl`, `event_msg` / `user_message`; only sessions whose
 cwd or any message mentions `--match` are kept.
 `timestamp` in both is UTC; converted to Asia/Taipei (+8).
@@ -35,6 +37,16 @@ SKIP_PREFIXES = (
     "[Request interrupted",
     "The following is the Codex agent history",  # Codex 審批子代理的輸入，不是 Harrison 打的
 )
+
+
+ANSWER_PREFIX = "The user answered"
+
+
+def _answer_text(item: dict) -> str:
+    c = item.get("content")
+    if isinstance(c, list):
+        c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+    return c if isinstance(c, str) and c.startswith(ANSWER_PREFIX) else ""
 
 
 def tw_time(ts: str) -> str:
@@ -65,11 +77,12 @@ def claude_rows(project_dir: Path):
                     continue
                 c = o.get("message", {}).get("content")
                 if isinstance(c, list):
-                    c = " ".join(
-                        x.get("text", "")
-                        for x in c
-                        if isinstance(x, dict) and x.get("type") == "text"
-                    )
+                    items = [x for x in c if isinstance(x, dict)]
+                    c = " ".join(x.get("text", "") for x in items if x.get("type") == "text")
+                    if not c.strip():
+                        c = " ".join(
+                            _answer_text(x) for x in items if x.get("type") == "tool_result"
+                        ).strip()
                 if not isinstance(c, str) or not c.strip() or c.startswith(SKIP_PREFIXES):
                     continue
                 yield "claude", f.stem[:8], no, tw_time(o.get("timestamp", "")), c
