@@ -56,3 +56,8 @@
 - 05:22 B7 進行中：〔實測〕母體 `experiments/build_review_pool.py` → 525 段（候選 270、只被離群挑到 188、對照 67；舊段 213 段改用 `legacy_audio_path` 的分段 wav，長度與 DB 全部相符；音訊共 5276 秒，沒有段因缺音訊被丟）。三來源 `experiments/preannotate_review_queue.py`（smoke 6 段 53 秒、沒 OOM；全量約 11 分鐘）：候選平均分歧 1.69 vs 對照 0.08（normalized CER）。出題 `experiments/ai_review.py build`：170 題（候選 60、離群 40、對照 40、陽性對照 15、陰性對照 15，種子 20261013），兩個 Haiku 裁判各自打亂題序與 A/B/C
 - 05:26 B7 裁判計分（`experiments/ai_review.py score`，結果 `data/logs/review/ai_review_2026-10-13/summary.json`）：〔實測〕兩裁判 170 題全答、無缺漏。Cohen's κ：production 判定 0.75、三來源合計 0.72。兩裁判不一致的判「無法判斷」後，production 判有錯：候選 12/60（20%）、只被離群挑到 2/40（5%）、對照 4/40（10%）；陽性對照 10/15 有錯（2 可用、3 無法判斷）、陰性對照 15/15 可用。各訊號（候選內、n 小）：phrase-repeat 4/4、dominant-char 3/3、short-audio-slow 5/9、slow-transcription 5/14、no-comma-long 3/30、truncated 0/6。各來源被判有錯的比例：production 16%、fw_pinned 21%、qwen 3%
   - 還沒做：主代理覆核（陽性對照沒抓到的 5 題、對照組判有錯的 4 題、離群判有錯的 2 題，加種子 20%）、盲聽包（`ai_review.py listen`）、報告
+- 05:26 B7 主代理覆核（只看文字，跟裁判一樣不能聽；在本機讀，不抄進 repo）：
+  - 陽性對照的設計有誤：`rejected-segment` 段在 DB 裡存的 production 文字是短而通順的字詞，幻覺在被捨棄的那次嘗試、不在存下的文字；`prompt-echo` 的 2 段是正常句子剛好含 hotword。所以 production 沒被判有錯的 5 題，主代理同意裁判（3 題無法判斷、2 題可用）。改用「三來源裡有詞表／編曲回吐或同字連續 6 次以上」當陽性對照：25 份文字，裁判 25/25 判有錯
+  - 對照組判有錯的 4 題、離群判有錯的 2 題：主代理 6/6 同意，都是同音字錯誤（qwen 的版本通順、production 不通），既有訊號原理上抓不到這類錯
+  - 種子 20% 抽樣 34 題：同意 32 題；1 題裁判判可用、主代理判無法判斷（<1 秒的英文短輸出，就是 B6 那一類，沒有音訊分不出來）；1 題長段判有錯，前 50 字看不出理由，未定
+  - 盲聽包：`experiments/ai_review.py listen` → `data/logs/review/candidates_listen_2026-10-13.json`（不含陽性與陰性對照，依最終判定分層各抽最多 8 段，打亂順序，不帶裁判結論與訊號；對照答案在 `ai_review_2026-10-13/listen_key.json`）。開法：`uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json`
