@@ -31,3 +31,5 @@
     - TODO:44「先列清單給他確認再改」：已被 2026-10-13「檔案都你直接改，有問題我再改」取代
     - 長時間 GPU 任務不配短週期排程（CLAUDE.md 注意事項）：不是 Harrison 的決定，是事故經驗，來源未考；Harrison 自己常設 15–30 分鐘心跳，這條只限 GPU 長任務、用 git log 判斷進度的情境
 - 04:26 A1 完成（`a04b76b`）：`docs/rule-sources.md` 依 CLAUDE.md 各節列規則、標記與原話；CLAUDE.md 各節開頭指向它，節內舊格式的「（Harrison 日期）」移除（正本在 rule-sources）。〔實測〕54 段引文用腳本逐字比對語料，0 段找不到。另把 extractor 漏收 AskUserQuestion 的修正 commit 為 `49851b4`
+- 04:32 A3 完成（`891544e`）：`docs/decisions.md` D1–D26。D26 是新增的 FLAC 決策；繁中轉換段併進 D6；D12 改寫成「06-29 那輪告一段落」；D15 標籤改成 Claude 判讀、Harrison 未複核；D23 VID/PID 改標為助手延伸。〔實測〕44 段長度 ≥10 的引號內文字逐字比對語料，Harrison 原話全部找到（找不到的 10 段都是非引文的術語或釋義）。為守「不含逐字稿」，原 CLAUDE.md 裡引用的幻覺輸出文字與測試音檔裡的專名改成一般描述
+- 04:35 A4 完成：CLAUDE.md「已確立的設計決策」改成指向 decisions.md 的摘要、收尾加第 8 步（查本階段所有標籤）、新增「自動任務」節；rule-sources.md 補「自動任務」節與第 8 步、decisions 正本兩條（引文皆對過語料，同一段原話已在「來源追溯」的就只指過去）
