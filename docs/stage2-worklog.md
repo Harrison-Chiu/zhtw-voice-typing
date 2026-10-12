@@ -109,9 +109,18 @@
 段 1 定案補充（Harrison 2026-10-12）：
 - `mic-fault-diagnostics-folder` 刪除；`generic-fix-not-device-specific` 寫進 CLAUDE.md 注意事項（不放全域：全域規則的修改要 Harrison 手動確認驗證，這條不值得）
 - 「文件職責分工」名稱保留
-- 待 Harrison 回覆：要不要在 TODO 階段 3 加「匯入 2026-08-12 以前的舊 log」。〔實測 2026-10-12〕tray 自 08-12 起只寫
-  `history.sqlite3`；更早的 `data/logs/sessions/`（865 個）與 `transcripts.jsonl`（1391 行，06-17～08-12）沒匯入，
-  主庫與 c2d4 孤兒庫的 `legacy_imports` 都是空的；匯入工具 `scripts/import_legacy_logs.py` 已存在
+- 「（Harrison 日期）」要查得到原話、理由用他的，補了三條規則進 CLAUDE.md「來源追溯」。起因：「不針對特定裝置」的理由
+  有一半是記憶自己補的。原話在對話 `32462d3b`（2026-09-18 19:33 UTC），README 語氣原話在 `68605b8a`（2026-09-01 04:36 UTC）
+- 版本號停用，觸發條件（有人安裝發佈版）寫在 CLAUDE.md「目前狀態」
+- TODO 階段 3 的 log 主題，段 3 改寫 TODO 時照這個順序放（Harrison 2026-10-12）：
+  1. 併入 c2d4 的 155 個孤兒 job。其中 45 個是 `.flac`，先確認讀取端（審核佇列、重跑腳本）能讀 FLAC
+  2. 匯入 2026-08-12 以前的舊 log：`data/logs/sessions/`（865 個）與 `transcripts.jsonl`（1391 行，06-17～08-12）。
+     〔實測 2026-10-12〕主庫與孤兒庫的 `legacy_imports` 都是空的；`scripts/import_legacy_logs.py` 只把音訊路徑記在
+     `metadata.legacy_audio_path`，不填 `audio_path`，所以不會被 `enforce_audio_budget()` 的 2 GiB 回收刪掉
+  3. CLI 版（`python -m asr_input.main`）改成也寫進 `history.sqlite3`，目前只寫 `transcripts.jsonl`。
+     注意：桌面捷徑與 `start_tray.bat` 跑的都是 tray，已經寫 SQL；CLI 是另一個入口
+  4. 之後才做原第 1 項錯誤掃描（範圍涵蓋上面幾批），AI 主裁審核吃這次掃描結果
+  5. FLAC 切換決定（直接寫 FLAC 或背景轉換）放最後，可延後。主庫音訊 857 MB＋孤兒約 112 MB，離 2 GiB 護欄還遠
 
 ## CLAUDE.md 驗證測試（Harrison 2026-10-12 同意試做）
 
