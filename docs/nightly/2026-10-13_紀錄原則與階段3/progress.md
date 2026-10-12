@@ -9,6 +9,23 @@
 
 （夜間判斷不了、用保守做法處理的項目寫這裡）
 
+要刪的東西（都沒刪，等 Harrison 決定）：
+- 記憶資料夾 36 份：去處清單在 `docs/worklog-2026-10-record-principles.md`「段 4 前的去處核對」，只做到關鍵字層級的核對（A8）
+- `data/logs/orphan_c2d4_2026-08/` 與 `~/.codex/worktrees/c2d4/`：155 個 job 已併入主庫並逐列比對（B1）
+- `data/logs/wav_backup_2026-10-13/`（942 MiB）：轉成 FLAC 前的 wav，抽 28 個逐 sample 比對 0 不符（B3）
+- 舊 `data/logs/sessions/*/seg_*.wav`：沒轉 FLAC。B7 審核母體的 213 段舊音訊讀的就是這些檔，刪之前要先決定舊段音訊的去處
+
+要 Harrison 動手的：
+- B8 D 線情境 3、5、7：要真的對麥克風說話，夜裡跑不了（05:10 那條）
+- B7 盲聽包 24 段（可用／有錯／無法判斷各 8，順序打亂、不附結論）：
+  `uv run python scripts/build_review_queue.py --input data/logs/review/candidates_listen_2026-10-13.json`。
+  答案鍵在 `data/logs/review/ai_review_2026-10-13/listen_key.json`，聽完再對；這是估 AI 主裁漏抓率的唯一來源
+
+夜間的保守判斷（可能要改）：
+- B7 陽性對照改成「三來源裡有詞表回吐或同字連續 6 次以上」，原設計（已捨棄段的 production 文字）不成立，理由見 B7 計分那條
+- B7 覆核有 1 題（不到 1 秒、只有英文的輸出）主代理傾向判無法判斷，1 題長段沒有定論；都照兩個裁判的合併結果計分，沒改
+- A7 沒補：D14「早期實測」、D16、D17、D20 只有 commit 指向沒有腳本
+
 ## 紀錄
 
 - 04:04 開跑。起始 commit `fd90bb9`；tray 行程已不在（Harrison 關閉）；來源追溯 v3 已於開跑前定稿（`fd90bb9`）
