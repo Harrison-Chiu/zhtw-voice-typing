@@ -1,0 +1,77 @@
+# 階段 2 工作檔：紀錄原則整理與 CLAUDE.md 瘦身
+
+臨時檔。給跨 compact 的接手者（包括之後的助手）看：已定案的事、分段計畫、目前進度。
+階段 2 結束時刪除，內容要的部分都會落到正式文件；之後要查就看 git 歷史。
+
+## 目前進度
+
+- [x] 已定案事項記錄在本檔（2026-10-12）
+- [ ] 段 1：紀錄規則 + CLAUDE.md 非決策部分瘦身
+- [ ] 段 2：建立 `docs/decisions.md` + CLAUDE.md 決策段改成索引（可能拆 2a／2b）
+- [ ] 段 3：roadmap、TODO、規格文件
+- [ ] 段 4：收尾（刪專案外記憶、刪本檔、CHANGELOG）
+
+**下一步**：段 1，先派子代理分類記憶（見下方「子代理」），再出段 1 的修改提案給 Harrison 確認。
+
+## 已定案（Harrison 2026-10-12，於對話中確認）
+
+紀錄格式：
+- 標籤照 `spine-robot/CLAUDE.md` 的版本：〔實測〕〔文件〕〔口述〕〔推測〕四種來源，加〔建議〕標「提出了但還沒被採納」。
+  理由：spine-robot 用得比較久、改過比較多次；`record-rules` skill 少了〔建議〕，skill 暫不更新，Harrison 之後自己處理
+- Harrison 的決定寫在句尾「（Harrison YYYY-MM-DD）」，不另設標籤。不用「使用者」：repo 公開，「使用者」容易被讀成本軟體的使用者
+- 只標到「結論與決定」層級；整段來源一致就在段首標一次；附路徑的純事實不另標
+- 舊的【使用者】【推論】【查證】與 roadmap E 線的 `observed`／`derived`／`hypothesis` 都換成上述標籤
+- 查不到來源的條目標「來源未考」，其中影響方向的挑出來列給 Harrison
+
+文件結構：
+- 文件職責表只留 CLAUDE.md 一份（合併 roadmap 開頭的「文件責任」表）。理由：兩張表回答同一個問題且互相重複；CLAUDE.md 每次自動載入，新增文件只改一處
+- CLAUDE.md 加「執行中和準備執行的重要記事」段（一句話＋指向）
+- 決策細節移到 `docs/decisions.md`，每條固定編號 D1、D2…，編號不重複使用。CLAUDE.md 只留索引：每條一行「做什麼／不做什麼 + 編號」。
+  理由：問進度等無關工作不必載入全部細節；但「沒意識到自己碰到已決定的事」時，只有每次載入的索引擋得住（前例：幻覺門檻改比例的提案被反覆重提）。用固定編號而非 §N，因為插入新條目時 §N 會位移
+- 架構段的關鍵檔案清單：只照檔名重述功能的刪掉（程式碼即正本），會踩坑的（例：`device.py` CUDA 探測需惰性）留下
+- `Python 環境`／`src layout`／`程式碼風格` 改成指向 `pyproject.toml`
+- night-plan 兩份不改內文，只在開頭加「歷史快照，現況以 roadmap 為準」；CHANGELOG 不動
+- 修改流程：每段先出修改提案給 Harrison 確認再改，每個檔案一個 commit
+
+記憶（`~/.claude/projects/D--Harrison-code-test-asr-input/memory/`，34 份）：
+- 全部整併進 repo 後刪除整個資料夾。重要的進 CLAUDE.md（自動載入），其他進 `docs/`
+- repo 公開：搬之前逐份檢查逐字稿片段、個人路徑、裝置資訊；個人又該記的列給 Harrison 選（候選去處 `CLAUDE.local.md`，需先加進 `.gitignore`）
+- 已在 CLAUDE.md 的比對後刪；過時的查證後刪或改寫成現況；跨專案的歸全域或刪；`grep.exe.stackdump` 直接刪
+- 收尾流程第 D 步「更新 memory」拿掉，改成寫進 repo
+- `experiments/results/` 在 gitignore 內，記憶內容不能搬去那裡（原本的提案是錯的）
+
+方向裁決：
+- 「只由人工裁決高價值分歧」→ AI 主裁、人耳抽樣（理由見 TODO.md 階段 2）
+- Codex 提案：A 線失敗案例 baseline + 20–40 段 sentinel → 採用；B 線提早建 faster-whisper checkout → 暫緩，等 C 線 VAD 歸因結果
+
+環境（repo 外，已完成）：
+- `~/.claude/settings.json` 的 `cleanupPeriodDays` 由 90 改成 36500（2026-10-12）。Claude Code 不接受 0（舊版 0 代表不寫紀錄），長期保存只能填大數字
+
+## 子代理與分段原則（Harrison 2026-10-12）
+
+- 大量閱讀交給子代理（舊對話紀錄、34 份記憶），只帶回結論與確切位置（檔名＋行號或時間戳）；主代理只讀那些位置來驗證，不重讀全文
+- 載入同一批文字後能一起做的工作歸在同一段，段與段之間 compact。斷點條件：該段已 commit、本檔進度已更新、待確認的提案已寫進本檔
+
+舊對話紀錄位置〔實測 2026-10-12〕：
+- Claude：`~/.claude/projects/D--Harrison-code-test-asr-input/*.jsonl`（36 份，內文時間戳 2026-06-15 起；7/06–8/31 空檔）。檔案修改時間全是 10/05，不能拿來判斷日期，要讀內文的 `timestamp`
+- Codex：`~/.codex/sessions/2026/07`、`/08`（42 份提到本專案），補上 Claude 的空檔。空檔原因：那段期間 Harrison 用 Codex（Harrison 2026-10-12）
+
+## 分段內容
+
+**段 1**（載入：CLAUDE.md 非決策部分、roadmap 文件責任表、spine-robot 規則段、記憶分類結果）
+- 子代理先分類 34 份記憶：去向、是否已在 repo、是否過時、是否含個人資訊；結果寫進本檔
+- 寫紀錄規則、重要記事段、合併職責表
+- 瘦身架構／關鍵檔案、目前狀態、注意事項；收尾流程拿掉記憶步驟
+- 工作慣例類記憶併進 CLAUDE.md
+
+**段 2**（載入：CLAUDE.md 決策段全文、決策類記憶、子代理的來源查證結果）
+- 子代理逐條追 26 條決策的來源（誰決定、哪天、原話位置）
+- 建 `docs/decisions.md`（D 編號、補標籤），決策類記憶併入
+- CLAUDE.md 決策段改成索引
+
+**段 3**（載入：roadmap、TODO、規格文件、night-plan 開頭）
+- 狀態表、已確立共識、Codex 提案、E 線標籤換新
+- 規格文件裡「需人工 gold」的前提
+- night-plan 歷史快照註記；TODO「下一個執行批次」改寫
+
+**段 4**：確認每份記憶都有去處後刪資料夾；刪本檔；CHANGELOG 補條目
