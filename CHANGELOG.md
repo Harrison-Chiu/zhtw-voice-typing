@@ -3,6 +3,27 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-10-13
+
+- feat(history): CLI 版錄音寫進 `history.sqlite3`（一次錄音一個 job、一段，失敗記 failed），移除只剩 CLI 在用的 `transcript_log.py` (3a5d0da)
+- feat(storage): 轉錄紀錄的音訊改直接寫 FLAC（PCM16 無損，空錄音仍寫 wav），理由見 `docs/decisions.md` D26 (cb838fe)
+- feat(scripts): `migrate_audio_to_flac.py` 把既有 888 個 wav 轉成 FLAC（逐 sample 驗證、DB 改指向、原 wav 搬到備份資料夾）(53bdeda)
+- feat(scripts): `merge_history_db.py` 把其他 `history.sqlite3` 併入主庫；c2d4 worktree 的 155 個 job 已併入 (a9c38a7)
+- fix(scripts): 舊 log 匯入改成一次錄音一個 job，session 分段併成它的 segments（原設計會多出 1802 個重複 job）(688d54b)
+- feat(scripts): 來源查證工具：`extract_user_messages.py`（抽 Harrison 的訊息）、`list_source_marks.py`（列來源標記）、查證提示 `scripts/prompts/verify-source-tags.md` (0b58d47, c36cae9, 1ab8687, 49851b4, 0d05108)
+- docs: 新增 `docs/decisions.md`（D1–D26 設計決策正本）與 `docs/rule-sources.md`（工作規則的來源與原話），CLAUDE.md 改成指向兩者 (891544e, a04b76b, d5b4840)
+- docs: roadmap、TODO、規格文件改用新來源標記；gold 與審核改成 AI 主裁、人耳抽樣 (d643f4f, cf5913f, 0630db8, cc0b903)
+- docs: 短段回歸集的標註者改成實情（Claude 2026-09-01 判讀、Harrison 未複核）(5cfec94)
+- docs: 來源標記查證（Haiku 盲測＋對照題＋主代理覆核）後的修正，補 D26 量測腳本 `experiments/measure_flac_encode.py` (06f24fa)
+- docs: CLAUDE.md 來源追溯定稿（標籤、引用原文、舊紀錄標籤）(fd90bb9)
+
+## 2026-10-12
+
+- docs(CLAUDE.md): 段 1 整理：重要記事、來源追溯、文件職責表合併成一份、關鍵檔案瘦身、停用版本號 (db4f2e8, 9a85ca8, 69832e1)
+- docs: 從 Codex 未提交的 worktree 補回 `docs/faster-whisper-source-map.md` (75bdc44)
+- docs(todo): 記下分階段工作與孤兒 job 的位置 (1e37d6d, c7c2501, 3f557e5)
+- docs: 階段 2 工作檔 `docs/worklog-2026-10-record-principles.md` 的定案與分段紀錄（10-12～10-13，其餘 commit 見 `git log -- docs/worklog-2026-10-record-principles.md`）(8c70083 … 5a084fc)
+
 ## 2026-09-19
 
 - feat(tray): 麥克風無資料流的偵測改以秒為門檻並加上警示音。原本的 watchdog 固定每 2 秒

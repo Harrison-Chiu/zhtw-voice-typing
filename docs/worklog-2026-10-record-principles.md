@@ -132,6 +132,32 @@ D1–D25 的位置追溯已完成（見「段 2a」表）。
   4. 之後才做原第 1 項錯誤掃描（範圍涵蓋上面幾批），AI 主裁審核吃這次掃描結果
   5. FLAC 切換決定（直接寫 FLAC 或背景轉換）放最後，可延後。主庫音訊 857 MB＋孤兒約 112 MB，離 2 GiB 護欄還遠
 
+### 段 4 前的去處核對（2026-10-13 夜間任務）
+
+〔實測〕記憶資料夾現有 36 份（10-12 上方寫 34 份，但同一天的分類清單本身列了 36 份，是計數筆誤）。
+逐份用關鍵字查去處是否已在 repo（腳本在夜間任務的 scratchpad，不進 repo；做法是每份記憶對一個檔案與一個關鍵字）：
+
+- 33 份有對應內容，位置：
+  - `CLAUDE.md`：`commit-at-each-stage`、`cron-vs-loop-mechanism`、`docs-tone-facts-not-marketing`、
+    `generic-fix-not-device-specific`、`history-sqlite-is-the-debug-entrypoint`、`install-env-separation-nuance`、
+    `numpy25-numba-librosa-conflict`、`project-structure-convention`、`repo-is-public-no-transcript-corpus`、
+    `test-audio-file`、`worktree-venv-import-shadowing`
+  - `docs/decisions.md`：`absolute-time-beats-rtf-ratio`（D14）、`comma-experiment-2026-07-01`（D24）、
+    `dict-purpose-is-not-synonym`（D6）、`hallucination-fallback-experiment`／`hallucination-fallback-impl`／
+    `whisper-hallucination-detection`（D25、D15、D16）、`hotwords-experiment`（D8）、`model-eval-2026-06-29`（D7、D12）、
+    `punctuation-normalization`（D5）、`qwen-context-no-script-effect`（D10）、`short-segment-hallucination-fix`（D15）、
+    `smart-opencc-design`（D6）、`temperature-pinning-blinds-detector`（D22）、`whisper-initial-prompt-steers-script`（D4）、
+    `win11-ecoqos-headless-throttle`（D19）
+  - 其他：`feedback-no-show-widget`（全域 CLAUDE.md）、`linear-silence-ramp`（`config.yaml` 註解）、
+    `macos-port-planned`（`docs/macos-port-plan.md`）、`night-plan-2026-06-25`（`docs/night-plan-2026-06-25.md`）、
+    `pytest-setup`（`pyproject.toml`，記憶本身過時）、`roadmap-next-steps`（`docs/roadmap.md`，記憶本身過時）、
+    `whisper-space-output-anomaly`（`src/asr_input/processing/punct_norm.py`）
+- 3 份沒有對應也不需要：`MEMORY.md`（索引）、`grep.exe.stackdump`（當機傾印）、`mic-fault-diagnostics-folder`
+  （Harrison 2026-10-12 決定刪除）
+
+侷限：關鍵字命中只證明主題有落地，沒有逐句比對記憶裡的每個細節都搬過來；10-12 的分類與 10-13 段 2 併入時，
+子代理與主代理已逐份讀過。資料夾還沒刪，等 Harrison 確認（「嗯，記憶早上確認」，Harrison 2026-10-13）
+
 ## CLAUDE.md 驗證測試（Harrison 2026-10-12 同意試做）
 
 做法：改檔前後各派一個沒有上下文的 Haiku，回答同一組 13 題「要做某件事」的情境題，逐題分成一樣／變好／刻意改變／退化。
