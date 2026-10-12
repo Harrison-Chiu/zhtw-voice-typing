@@ -16,7 +16,7 @@ Harrison 的決定附原話。
   原文已隨 worktree 刪除）。提案者是 Codex〔推測〕，依據：提案只存在 Codex 的 worktree、從未提交（2026-10-12 清理時看到的）
   - A 線第一版 baseline 先用真實失敗案例（fallback、卡住、空輸出、漏段、爆量重複）量 severe-error、recovery、
     P50/P95、RTF、VRAM；文字品質只用 20–40 段小型 sentinel 當護欄，完整 gold 不擋工程 baseline。
-    方向和 Harrison 2026-10-12「人耳不當必經關卡」一致（roadmap「已確立共識」）
+    方向和 Harrison 2026-10-12 說的耳朵只當校驗或抽樣、「不要當作必經的阻礙」一致（roadmap「已確立共識」）
   - B 線可提早建立 faster-whisper 研究用 checkout，先做 diagnostics 與原始碼對照，不必等 A 線先證明有 bug；
     只有「產品正式依賴 fork」才需要 A 線的 benchmark 證據
   - 這次唯一補進 `main` 的成果是 [`docs/faster-whisper-source-map.md`](docs/faster-whisper-source-map.md)
@@ -24,7 +24,7 @@ Harrison 的決定附原話。
 
 ## 階段 3：log 與審核
 
-順序是 Harrison 2026-10-12 定的（工作檔「記憶分類結果」節末），FLAC 在 2026-10-13 提前到跟 log 一起做
+順序是 Harrison 2026-10-12 提的（工作檔「記憶分類結果」節末），FLAC 在 2026-10-13 提前到跟 log 一起做
 〔Harrison 2026-10-13〕：「flac 切，你就跟 log 一起弄」。2026-10-13 夜間任務的結果見該資料夾的 `report.md`。
 
 1. ~~併入 c2d4 的 155 個孤兒 job~~：2026-10-13 完成，`scripts/merge_history_db.py`。
@@ -47,7 +47,7 @@ Harrison 的決定附原話。
      > 「雖然說現有的三個來源畢竟是挑過我覺得最好的三個嘛，所以說以你說的三個比對和加上信心跟其他訊號綜合出的應該是有潛力，就，這可以再討論啦」
    - 獨立性限制〔推測〕：三來源中兩個同為 faster-whisper，共同偏誤可能一致。依據：同一模型、同一權重，只差解碼設定
    - 第三方來源〔Harrison 2026-10-12〕：雲端 STT 或能吃語音的 LLM 走 API，本機其他模型也算候選，先小型測試再挑。
-     雲端會把音訊外送，要 Harrison 同意才做
+     雲端會把音訊外送，做之前先問 Harrison〔推測〕。依據：音訊是 Harrison 本人的語音，repo 公開；改寫前的 TODO 把這句標為助手的推論
      > 「行呀，有可能會挑一些 stt 或是有語音的輸入的 llm 來當作其他的第三方，就到時候 api 路線來走⏎就會需要先小型測試之類的，本機的其他的也是，就是拿幾個測試用的錄音直接比對挑選之類的，到時候啦，看多樣性或可用性的效果。」
 8. **C 線 VAD 評估改走不依賴人工標註的方法**。助手 2026-10-12 提了三種（下游端到端比較、合成資料、強制對齊），
    Harrison 的回應〔Harrison 2026-10-12〕：
