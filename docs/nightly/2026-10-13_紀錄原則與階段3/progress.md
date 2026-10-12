@@ -30,3 +30,4 @@
     - CLAUDE.md:60：決定（記憶搬進 repo）有原話（2026-10-12 15:20 那則），理由「找得到、git 版控」出自全域 `~/.claude/CLAUDE.md` 的個人偏好，原話在本專案語料找不到，標〔文件〕指全域檔
     - TODO:44「先列清單給他確認再改」：已被 2026-10-13「檔案都你直接改，有問題我再改」取代
     - 長時間 GPU 任務不配短週期排程（CLAUDE.md 注意事項）：不是 Harrison 的決定，是事故經驗，來源未考；Harrison 自己常設 15–30 分鐘心跳，這條只限 GPU 長任務、用 git log 判斷進度的情境
+- 04:26 A1 完成（`a04b76b`）：`docs/rule-sources.md` 依 CLAUDE.md 各節列規則、標記與原話；CLAUDE.md 各節開頭指向它，節內舊格式的「（Harrison 日期）」移除（正本在 rule-sources）。〔實測〕54 段引文用腳本逐字比對語料，0 段找不到。另把 extractor 漏收 AskUserQuestion 的修正 commit 為 `49851b4`
