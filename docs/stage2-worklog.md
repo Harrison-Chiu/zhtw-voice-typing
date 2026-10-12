@@ -75,3 +75,29 @@
 - night-plan 歷史快照註記；TODO「下一個執行批次」改寫
 
 **段 4**：確認每份記憶都有去處後刪資料夾；刪本檔；CHANGELOG 補條目
+
+## 記憶分類結果（2026-10-12，Haiku 子代理分類、主代理核對關鍵位置）
+
+本檔進公開 repo，所以這裡只記檔名與去處，不記個人內容。
+
+- **刪除（已在 repo 或過時）**：`MEMORY.md`、`grep.exe.stackdump`、`absolute-time-beats-rtf-ratio`、
+  `commit-at-each-stage`、`feedback-no-show-widget`（已在全域）、`hotwords-experiment`、`linear-silence-ramp`
+  （config.yaml 註解為正本）、`macos-port-planned`、`model-eval-2026-06-29`、`night-plan-2026-06-25`、
+  `punctuation-normalization`、`pytest-setup`（過時）、`qwen-context-no-script-effect`、`roadmap-next-steps`（過時）、
+  `short-segment-hallucination-fix`、`smart-opencc-design`、`temperature-pinning-blinds-detector`、
+  `whisper-initial-prompt-steers-script`、`whisper-space-output-anomaly`（已由 punct_norm 處理）、`win11-ecoqos-headless-throttle`
+- **段 1 併進 CLAUDE.md（一行）**：`project-structure-convention`（根目錄不放 .py）、`repo-is-public-no-transcript-corpus`
+  （實驗結果含逐字稿，不 git add）、`install-env-separation-nuance`、`worktree-venv-import-shadowing`、`test-audio-file`、
+  `docs-tone-facts-not-marketing`（只寫規則，不引原話）、`cron-vs-loop-mechanism`（只留「長 GPU 任務別配短週期排程」）、
+  `numpy25-numba-librosa-conflict`、`history-sqlite-is-the-debug-entrypoint`
+- **段 2 併進 `docs/decisions.md`**：`comma-experiment-2026-07-01`、`hallucination-fallback-experiment`（不帶入舊音檔檔名）、
+  `hallucination-fallback-impl` + `whisper-hallucination-detection`（合併）、`dict-purpose-is-not-synonym`
+- **待 Harrison 決定**：`mic-fault-diagnostics-folder`（含私人路徑）、`generic-fix-not-device-specific`
+
+核對時順帶發現的 repo 內不一致〔實測 2026-10-12〕：
+- CLAUDE.md 關鍵檔案寫 OpenCC `s2twp`，實際設定是 `s2t`（`config.yaml:66`）→ 段 1
+- CLAUDE.md 收尾流程寫 pytest「只覆蓋 processing/」，`tests/` 實有 23 個測試檔 → 段 1
+- `TODO.md:95` 仍寫舊 remote URL、`data/tw_dict.yaml:3` 仍寫 s2twp → 段 3
+- numpy：`.venv` 是鎖檔版 2.4.6，librosa 可正常 import，衝突已不存在；但 `pyproject.toml` 沒有上限，
+  升到 2.5 會再壞 → CLAUDE.md 注意事項一行
+- roadmap:110 把「更多標點 prompt/suppress tokens」列為延後研究，和逗號實驗「別再試純 prompt／搜索」的結論相衝 → 段 3
