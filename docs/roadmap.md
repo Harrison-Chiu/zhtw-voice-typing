@@ -31,11 +31,11 @@
 
 | 線 | 規格 | 執行 | 前置／擋住的原因 |
 |---|---|---|---|
-| A 評測基礎 | `spec-ready` | `blocked` | 骨架已上線；真正的 gold 需人聽音訊 |
+| A 評測基礎 | `spec-ready` | `blocked` | 骨架已上線；gold 改走 AI 主裁、人耳抽樣，方法驗證中（TODO 階段 3） |
 | B ASR／CT2 | `spec-ready` | `not-started` | 等 A 的量尺 |
 | C VAD／音訊 | `exploration` | `in-progress` | ONNX 後端已上線；E0–E6 等 A 的 fixture／schema |
-| D 啟動／Tray | `spec-ready` | `validation` | 等 Windows 實機七情境驗收 |
-| E Log／回饋 | `exploration` | `blocked` | 資料底座與訊號已上線；等人工審核算 precision／recall |
+| D 啟動／Tray | `spec-ready` | `deferred` | 2026-10-12 列為不活躍：日常運作正常，遇到問題再拿出來 |
+| E Log／回饋 | `exploration` | `in-progress` | 資料底座與訊號已上線；AI 主裁審核進行中，用來算 precision／recall（TODO 階段 3） |
 | F 發布工程 | `needs-decision` | `deferred` | 等「確定對外發布」的決定 |
 | G macOS | `spec-ready` | `in-progress` | Phase 0 完成；Phase 1+ 等取得機器 |
 
@@ -44,8 +44,14 @@
 - 互動式預設維持 faster-whisper `large-v3-turbo` sequential。
 - batching 先限於離線／佇列；不得用漏段換吞吐。
 - 先完成 A 線量尺，再採用 B/C 的任何產品變更。
-- `外餐→外參` 是使用者確認的全域個人規則；「表點」使用完整詞組後處理。
-- Gold 採多來源預標註與風險分層，只由人工裁決高價值分歧。
+- `外餐→外參` 用單詞替換〔Harrison 2026-07-31〕，原話只針對這一個誤辨識，不是通則；「表點」使用完整詞組後處理。
+  > 「那外參就直接單詞替換好了，畢竟看起來這樣比較合理」
+- Gold 與審核以多來源比對的 AI 裁決為主，人耳只作抽樣校驗、不當必經關卡〔Harrison 2026-10-12〕。
+  2026-09-03 的舊寫法是「只由人工裁決高價值分歧」。
+  > 「但我要說用多模態的語言模型聽以及經過思考的結果不會比人耳聽還要差，就算完全處理不了的不代表人耳聽得出來，所以就當作耳朵是當作較驗或是抽樣的而已，不要當作必經的阻礙」〔補註：「較驗」即「校驗」〕
+
+  原話講的是讓多模態模型「聽」。〔推測〕Claude 子代理目前不能直接聽音訊，依據：2026-10-06 版 API 文件的能力欄位沒有音訊輸入，
+  沒有實際呼叫驗證。所以現行做法是讓模型讀幾個 ASR 來源的文字與訊號來裁決，跟原話設想的不完全相同，見 `TODO.md` 階段 3
 - 優先使用 faster-whisper／CT2 公開能力；有最小重現與 benchmark 證據才 fork。
 - 大型 UI、模型微調與 CT2 kernel 修改不是近期前置工作。
 
@@ -72,7 +78,8 @@ G macOS 支援（取得 mac 後啟動；Phase 0 可先做，不需要機器）
 runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smoke 層。
 
 **卡在 gold transcript**：目前唯一能用的「gold」是既有的已採用輸出，量到的是重現性
-而非準確率。真正的 gold 需要人聽音訊，與 E 線的人工審核是同一個瓶頸。
+而非準確率。原本規劃由人聽音訊做 gold，2026-10-12 改成 AI 主裁、人耳抽樣（見「已確立共識」），
+與 E 線的審核是同一件工作。
 
 剩餘交付：
 
@@ -96,8 +103,9 @@ runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smo
 4. token/segment diagnostics。
 5. 確認 API 缺口才 fork faster-whisper；profiler 證明 kernel 瓶頸才研究 CT2 fork。
 
-延後研究：更多標點 prompt/suppress tokens、台灣語料微調/LoRA、Fun-ASR 繁體鷹架補測、
-SenseVoice 等新引擎。既有模型橫評已收斂，沒有新需求或 A 線證據時不重啟模型競賽。
+延後研究：台灣語料微調/LoRA、Fun-ASR 繁體鷹架補測、SenseVoice 等新引擎。既有模型橫評已收斂，
+沒有新需求或 A 線證據時不重啟模型競賽。標點 prompt／suppress tokens 不列在這裡：已有實驗結論，
+見 `docs/decisions.md` D5、D24。
 
 詳細規格：`docs/faster-whisper-customization-plan.md`。
 
@@ -109,7 +117,8 @@ SenseVoice 等新引擎。既有模型橫評已收斂，沒有新需求或 A 線
 
 1. E0–E6：固定能量、oracle、自適應 noise tracking、robust statistics、頻譜規則與
    WebRTC，對照 Silero JIT/ONNX。
-2. 連續壓力錄音、人工語音區間標註、VAD-only sweep 與 Whisper 下游測試。
+2. 連續壓力錄音、VAD-only sweep 與 Whisper 下游測試。語音區間的評估 2026-10-12 改走不依賴人工標註的方法
+   （見 `TODO.md` 階段 3）。
 3. Codec 嚴格逐字交叉測試；先處理 production fallback 不決定性。
 4. 只有通過 non-inferiority gate 才取代 Silero；否則保留 Silero 並優先評估 ONNX。
 
@@ -123,7 +132,11 @@ torch，tray 到「可錄音」約 0.4s）。等價性證據見 `experiments/com
 
 ### D — 啟動／Tray／生命週期
 
-狀態：規格 `spec-ready`／執行 `validation`。
+狀態：規格 `spec-ready`／執行 `deferred`。2026-10-12 起列為不活躍〔Harrison 2026-10-12〕：
+> 「d 線先暫緩好了，反正目前正常運作，欸，我其實有印象有對話有討論過，說不定有都驗收過還是怎麼樣，但我忘記了，且看起來沒有記錄到嗎？所以說我可能先戰換這部份嗎？反正沒有影響，應該主要是如果有遇到問題再拿出來看，目前可以當作不活躍的任務。」〔補註：「戰換」即「暫緩」〕
+
+以下保留原規格與進度，遇到問題再拿出來時從這裡接。
+
 狀態機、主要生命週期實作與自動化測試已落地，正在做 Windows 實機情境
 驗收與 16×16 Tray 可讀性收斂；未完成項目仍保留在本節，不以單元測試通過冒充整條路線完成。
 
@@ -235,38 +248,38 @@ RMS 外環在 Windows 深／淺背景的最終視覺驗收。queue 容量與 cod
 
 ### E — Log／回饋／歷史介面
 
-狀態：規格 `exploration`／執行 `blocked`（卡在人工審核）。
+狀態：規格 `exploration`／執行 `in-progress`（AI 主裁審核，見 `TODO.md` 階段 3）。
 Phase 1 的資料底座已落地。2026-09-03 補上真實 log 的篩選工具：
 `src/asr_input/eval/signals.py`（18 條確定性訊號，門檻取自當時 1425 段的實測分位數）、
 `scripts/scan_error_candidates.py`（掃描 + 同時長分布對照組）與 `scripts/build_review_queue.py`
 （可播音訊、三態標記的審核佇列）。首次掃描 1425 段得 87 段候選（6.1%）+ 22 段對照。
-**下一步卡在人工審核**——訊號的 precision／recall 要有人聽過音訊才算得出來，也才知道哪些
-訊號該調整。凍結回歸集、codec 實驗、修正學習與完整 viewer 尚未完成。
+下一步是審核：訊號的 precision／recall 要有裁決結果才算得出來，也才知道哪些訊號該調整。
+2026-10-12 起改由 AI 主裁、人耳抽樣（見「已確立共識」）。凍結回歸集、codec 實驗、修正學習與完整 viewer 尚未完成。
 
 2026-09-03 另補上審核佇列的**排序訊號**（`experiments/preannotate_review_queue.py`，
 結果 JSON 在 gitignore 的 `data/logs/review/`，含逐字稿）。做法是對同一段音訊取三個獨立
 來源——production 既有輸出、faster-whisper 固定 `temperature=0`、Qwen3-ASR-1.7B（不同
 backend）——兩兩算 `normalized_cer`，以平均分歧排序。**這只是排序訊號**：不寫任何 corpus
 標籤、不裁決 gold，也不把任何來源當正確答案；分歧高只代表「值得先聽」。
-- **observed**：候選組平均分歧 0.853（n=87），對照組 0.065（n=22）。但平均值被少數極端段
+- 〔實測〕候選組平均分歧 0.853（n=87），對照組 0.065（n=22）。但平均值被少數極端段
   拉開（最高 38.3，來自重複退化使某來源長度暴增），**中位數其實接近**：候選 0.046 vs
   對照 0.027。9/87 候選超過對照組的最大值 0.667，那批是最明確該先聽的。
-- **observed**：47/87 候選的三來源分歧 <0.05，其中 40 段的訊號是 `no-comma-long`。
-- **量尺盲區（必讀，勿誤讀上一條）**：`normalized_cer` 會先摺疊空白、標點與字體再比對，
+- 〔實測〕47/87 候選的三來源分歧 <0.05，其中 40 段的訊號是 `no-comma-long`。
+- **量尺盲區**：`normalized_cer` 會先摺疊空白、標點與字體再比對，
   所以**純標點類訊號在這個量尺上必然接近零分歧**——`no-comma-long` 得分低是量尺看不見標點
   造成的，不能拿來當「該訊號誤報」的證據。要評 `no-comma-long` 要用
   `punctuation_f1`，而那需要 gold。
-- **derived**：三來源一致也不等於正確（共同偏誤仍可能一致），所以低分歧只能用來決定
-  審核順序，不能用來免除審核。
-- **踩坑（observed）**：faster-whisper（CTranslate2）與 Qwen（torch）各自帶 cuDNN，同一個
+- 〔推測〕三來源一致也不等於正確，所以低分歧只能用來決定審核順序，不能用來免除審核。
+  依據：共同偏誤仍可能一致（三來源中兩個同為 faster-whisper）。
+- **容易出錯的地方**〔實測〕：faster-whisper（CTranslate2）與 Qwen（torch）各自帶 cuDNN，同一個
   process 先後載入會在 `Could not load symbol cudnnGetLibConfig` 直接中止直譯器，先
   `unload()` 也無效（DLL 已常駐）。腳本因此讓每個引擎跑各自的子行程。
 
 核心目的不是保存一般使用歷史，而是從真實使用資料建立可重現的錯誤案例與回歸集，供後續
 ASR、VAD、後處理及 codec 實驗驗證。錯誤型態、案例價值與保留規則不得只靠想像設計；需要
-大量分析時，另開獨立工作使用便宜模型掃描實際 log，再由人工抽查重要問題與令人困擾的小問題。
-所有新規則與 schema 欄位應標明來源層級：`observed`（實際 log／實驗）、`derived`（由證據推導）
-或 `hypothesis`（尚待驗證的設計）。後續不得把 AI 提案或直覺假設改寫成既有實驗結論。
+大量分析時，另開獨立工作使用便宜模型掃描實際 log，再由 AI 主裁、人耳抽樣校驗（2026-10-12 改，
+原寫「由人工抽查」）。新規則與 schema 欄位的來源照 CLAUDE.md「來源追溯」標（2026-10-13 起取代本節原本的
+`observed`／`derived`／`hypothesis` 三層），重點一樣是不把 AI 提案或直覺假設寫成實驗結論。
 
 版本與資料邊界：
 
@@ -292,8 +305,8 @@ ASR 片段，仍不是整次錄音，也沒有保存完整的 VAD 決策與每�
   offset／長度參照同一來源，避免重複存放多份音訊。
 - 記錄 VAD 邊界、emit／discard 原因、RMS、必要的 probability 摘要、capture status／frame
   coverage，以及每次 ASR 嘗試使用的設定、輸出、耗時與採用結果。
-- 完整 capture 只屬開發／明確診斷模式；公開版維持預設不保存。先量測增加的容量，再與 FLAC
-  及 2 GiB retention 一起決定保存粒度。
+- 完整 capture 只屬開發／明確診斷模式；公開版維持預設不保存。先量測增加的容量，再與 2 GiB
+  retention 一起決定保存粒度（FLAC 已於 2026-10-13 切換，`docs/decisions.md` D26）。
 
 Metadata 已採 SQLite 作為新 history SSOT，音訊維持外部檔案：
 
@@ -331,17 +344,14 @@ VAD／capture／gap metadata、error history、correction candidate、corpus lab
 空格、重複、長段無逗號、短輸出及後處理差異產生標籤；它不會自動升格或永久保留案例。下一版
 應保留這些 deterministic tags 作候選訊號，但 corpus promotion 必須是明確、可稽核的動作。
 
-既有 1.5 秒判定是 production 上已反覆觀察到高相關性的有效 heuristic，不是尚未驗證的直覺：
-早期實測正常段轉錄中位數約 0.5 秒，21.8 秒的錯誤密集段耗時 2.5 秒，25.2 秒的嚴重重複幻覺
-耗時 3.5 秒；當時結論是非短段的「絕對轉錄時間 > 1.5 秒」都值得檢查。後續不得只因理論上
-可能受負載影響，就改用 transcribe/audio ratio、弱化或移除這個訊號；若要變更，必須先以凍結
-錯誤集與正常對照組證明不退化。它是高相關偵測訊號，不等於對所有錯誤型態的完整定義。
+既有 1.5 秒絕對轉錄時間門檻的依據、為什麼不改成轉錄時間÷音訊長度、要變更時要先拿出什麼證據，
+見 `docs/decisions.md` D14。它是高相關偵測訊號，不等於對所有錯誤型態的完整定義。
 
 `min_hallucination_audio_sec=3.0` 的歷史理由則較窄：32 段實驗中一個 2.15 秒的正常「呃……」
 花 2.22 秒，為避免該假陽性而加入短音訊排除。但後續真實 log 已出現 0.26 秒音訊轉錄 18.32
 秒並輸出 132 字等明顯異常，因此「3 秒以下一律不檢查」必須重驗。
 
-**2026-09-01 已處理。** 依上述要求先建測試再改規則：`tests/data/short_segment_cases.json`
+**2026-09-01 已處理**（決策正本 `docs/decisions.md` D15）。依上述要求先建測試再改規則：`tests/data/short_segment_cases.json`
 凍結 history log 中全部 143 筆 < 3 秒的辨識嘗試，由 Claude 逐筆標註、Harrison 未複核（產生器
 `experiments/extract_short_segment_cases.py`）。這份資料上，判為可用輸出的段最慢 1.24 秒，
 7 筆明顯幻覺中 6 筆 >= 1.57 秒，既有 1.5 秒門檻零誤殺、單一漏抓是 0.80 秒→1.03 秒的
@@ -355,7 +365,7 @@ VAD／capture／gap metadata、error history、correction candidate、corpus lab
 結果。下一版必須把 `fallback_succeeded` 與 `fallback_exhausted` 分開；後者保留原始音訊、
 各次嘗試與可見警告，不可把「已執行 fallback」誤記成「問題已解決」。
 
-**2026-09-01 已處理。** 兩個旗標本就分開記錄，缺的是「用盡之後怎麼辦」：仍偏慢且短於
+**2026-09-01 已處理**（決策正本 D16）。兩個旗標本就分開記錄，缺的是「用盡之後怎麼辦」：仍偏慢且短於
 `min_hallucination_audio_sec` 的子段不再併入輸出（`adopted=False` + `rejected=True`），
 原音訊、每次嘗試與 CLI 警告照舊保留，並寫入 `hallucination-rejected` corpus label
 （有標籤的 job 不受 2 GiB 容量護欄淘汰，證據不會被回收）。較長的偏慢子段仍然採用——
@@ -365,12 +375,10 @@ VAD／capture／gap metadata、error history、correction candidate、corpus lab
 
 音訊格式現況與下一步：
 
-- Codec 驗收排在 D 線即時轉錄與 Tray 修復之後，本輪不切換保存格式。
-- 現況仍保存 PCM WAV。無損 FLAC 是第一候選；三項驗證於 2026-09-03 完成（全量 542 檔，
-  539/539 有內容的檔 bit-exact，容量比 0.522，寫入失敗保留原檔的行為已設計並測試，
-  見 `src/asr_input/storage/flac_archive.py`）。**尚未決定是否切換**——驗證通過不等於
-  改格式，讀取端（審核頁、各腳本、`jobs.audio_path`）要一併處理才算完整方案。
-  已知邊界條件：0 frames 的 wav 無法編成 FLAC，遷移時必須略過而非視為失敗。
+- 2026-10-13 起新錄音直接寫 FLAC（PCM16 無損），既有 wav 已轉檔並改指向，決策與量測見
+  `docs/decisions.md` D26。前提是 2026-09-03 的三項驗證（全量 542 檔，539/539 有內容的檔 bit-exact，
+  容量比 0.522，寫入失敗保留原檔，見 `src/asr_input/storage/flac_archive.py`）。
+  0 frames 的錄音無法編成 FLAC，仍寫 wav。
 - Opus／MP3 等有損格式只有在固定且可重現的 Whisper 解碼設定下，對真實錯誤案例做嚴格逐字
   交叉測試全部通過後才列入候選。
 - 2026-07-31 前置實驗從 120 段中抽 16 段各重跑 3 次，只有一個疑難 WAV 出現兩種文字；該段
@@ -385,19 +393,19 @@ VAD／capture／gap metadata、error history、correction candidate、corpus lab
   報告組成。每段在兩組設定下各跑 5 次，唯一變因是 `temperature`：production 的 fallback
   階梯 `(0.0, 0.2, …, 1.0)` vs 固定 `(0.0,)`；其餘皆為 production config，音訊直接由 job
   的完整錄音 wav 依 `start_sample:end_sample` 切出。
-  - **observed**：production 組 97/100 逐字一致，3 段不一致且全部落在 <1s 帶（該帶 20 段中
+  - 〔實測〕production 組 97/100 逐字一致，3 段不一致且全部落在 <1s 帶（該帶 20 段中
     3 段，其餘四帶 0/80），不一致的段都是 5 次跑出 5 種輸出。固定 `temperature=0` 後
     100/100 一致。這證實 2026-07-31 的方向性結論，並補上前次做不到的普遍性：**在預設
     fallback 下，不具逐字決定性的是極短音訊，不是一般音訊**。
-  - **observed，且是不能只看決定性的理由**：那 3 段的內容全是幻覺（沒有可用文字），固定
+  - 〔實測〕這也是不能只看決定性的理由：那 3 段的內容全是幻覺（沒有可用文字），固定
     `temperature=0` 只是把它們變成**穩定的**幻覺——三段的 pinned 輸出都是 config 裡的
     hotwords 被整串回吐（「詞表 詞表 詞表…」）。決定性與正確性是兩件事，不可用「輸出一致」
     當品質改善的證據。
-  - **observed**：固定 temperature 也大幅改變轉錄耗時。production 組有 29 段的 median
+  - 〔實測〕固定 temperature 也大幅改變轉錄耗時。production 組有 29 段的 median
     轉錄時間 >=1.5 秒，其中 **12 段在 pinned 後掉到 1.5 秒以下**（多為 <1s 音訊，
     production 端跑掉 2.8–15.2 秒，pinned 只要 0.4–0.7 秒）；反向也有 7 段由 <1.5s 變成
     >=1.5s。原因是 fallback 階梯在門檻不過時會逐一提高 temperature 重解，耗時來自重試次數。
-  - **derived**：現行幻覺偵測用的是**絕對轉錄時間 >1.5 秒**，而上述 12 段裡有 2 段正是
+  - 〔推測〕現行幻覺偵測用的是**絕對轉錄時間 >1.5 秒**，而上述 12 段裡有 2 段正是
     production 靠 `hallucination-rejected` 擋下來的。因此**把 temperature 固定成 0 會讓這個
     偵測訊號在部分短段失效**，幻覺反而會直接進剪貼簿。這是由 median 時間是否跨越門檻推得，
     尚未實際跑一次完整 pipeline 端到端驗證。**結論：`temperature=0` 可作為 codec／回歸實驗
@@ -416,8 +424,8 @@ Codec／fallback 回歸集應先從真實 log 的 fallback、絕對轉錄時間 
 
 1. 收斂 log schema、故障安全寫入、2 GiB 容量統計及可供分析工具讀取的穩定資料介面。
 2. 依真實 log 建立高 recall 的候選集，優先降低漏掉真正錯誤的 false negative，容許初篩有較多
-   false positive；可用便宜模型批次初審，再由人工複核有爭議或準備升格的案例。人工待審超過
-   三段時應使用批次 viewer／審核佇列，不以逐檔手工作業作長期流程。
+   false positive；以多來源 AI 裁決為主，人耳抽樣校驗（2026-10-12 改，原寫「由人工複核」）。
+   人工抽樣超過三段時應使用批次 viewer／審核佇列，不以逐檔手工作業作長期流程。
 3. 將確認後的代表性錯誤與少量正常對照升格為獨立、凍結的回歸集；rotating log 受 2 GiB
    限制照常回收，不靠「永遠不要刪特定 live log」維持測試資料。再依實際分析結果決定 retention
    標籤與淘汰策略。
@@ -427,6 +435,15 @@ Codec／fallback 回歸集應先從真實 log 的 fallback、絕對轉錄時間 
 5. 最後才做完整歷史 viewer：搜尋、播放、raw/processed/final、從任意紀錄複製與修正。D 線
    只先提供最近 5 筆的 Tray 巢狀選單作多 job 安全網，不另做「複製上一筆」快捷鍵，也不提前
    擴張成大型 Web UI。
+
+不靠人工標註的離群偵測〔建議〕：對每段算特徵（轉錄秒數、音訊長度、每秒字數、avg logprob、
+no_speech_prob、壓縮比、重複率等），用 kNN 距離、isolation forest 這類快速方法挑離群段，
+取代手標或「3 秒」這類人工定的門檻。主題是 Harrison 2026-10-13 提的：
+> 「實際上或許，像是說如果安排的第三階段做完（喔對，你檔名不可以只標階段，會重名， stage2 這個 md 需要改名一下，差異化），的話，或許可以用比較可用的方式嗎？像是找一些指標去 knn 或 k mean 之類的？舉例啦，就是比較快的分析模型？或印象有些離群的數據分析辨識方式？就不用人工標這種三秒之類的？但要快的之類的。嗯，好主題，看要不要進待辦。」
+
+排在錯誤掃描之後，依據：特徵來自同一批掃描，也能當 D15 那 143 筆助手標籤的獨立交叉檢查。
+離群不等於錯誤，挑出來的仍要經 AI 主裁與人耳抽樣；絕對轉錄秒數是特徵之一，不是被取代（D14）。
+2026-10-13 夜間任務做了第一輪，結果見 `docs/nightly/2026-10-13_紀錄原則與階段3/report.md`。
 
 延後點子：Profile、應用程式感知、選取文字語音修改、信心詞高亮、OpenCC 差異標示、浮動
 狀態／波形、多語言切換與輸出前預覽編輯。競品研究在具體 UI 決策前按題目進行，不另立泛用
@@ -444,12 +461,10 @@ Codec／fallback 回歸集應先從真實 log 的 fallback、絕對轉錄時間 
   所有狀態組合測試；
   再做多 job FIFO、麥克風靜音／拔除與異常關閉復原的受控 Windows 驗收。
 - **E 線資料／實驗後續**：先用真實大量 log 建立高 recall 錯誤候選與少量正常對照，再進行
-  人工／便宜模型複核，升格並凍結 engine-specific、cross-model 與 capture/VAD corpus。不得只靠
+  AI 主裁與人耳抽樣，升格並凍結 engine-specific、cross-model 與 capture/VAD corpus。不得只靠
   AI 想像錯誤類型，也不得把 >1.5 秒高相關 heuristic 誤寫成錯誤的完整定義。
-- **E 線 codec／容量後續**：目前維持 PCM16 WAV。FLAC 的 lossless round-trip、失敗保留原檔
-  與容量實測**已完成**（2026-09-03，容量比 0.522 → 同一個 2 GiB 護欄約 18.6 小時提高到
-  約 35.7 小時），待決的是切換方式（直接寫 FLAC 或背景轉換）與讀取端改動；
-  Opus／MP3 必須通過固定解碼設定下的真實錯誤案例逐字交叉測試。queue 容量上限、
+- **E 線 codec／容量後續**：2026-10-13 已切換為 FLAC（D26；容量比 0.522，同一個 2 GiB 護欄約
+  18.6 小時提高到約 35.7 小時）。Opus／MP3 必須通過固定解碼設定下的真實錯誤案例逐字交叉測試。queue 容量上限、
   接近上限警告與更細 retention 淘汰順序，待 codec 與實際容量資料一起決定；不得靜默刪除工作。
 - **E 線修正／介面後續**：從已確認案例提出替換字或完整詞組，使用者確認後才寫規則並做整句
   回歸；不從修正紀錄自動修改 hotwords。待審超過三段時建立批次審核介面；完整歷史 viewer、
