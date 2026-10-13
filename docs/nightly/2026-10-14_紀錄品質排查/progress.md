@@ -68,3 +68,23 @@
   - 汙染風險：第 1、3 組 grep 時命中 `scripts/prompts/memory-probe.md`（只有題目）與今晚資料夾的 plan／progress（當時還沒有答案），都說沒開啟。
     下次把題目檔放在子代理讀不到的地方再派〔建議〕
   - 記憶資料夾沒刪，給 Harrison 決定；要補進 repo 的是上面 repo 沒寫的 7 題（列進 report）
+- 01:08 第 6 項（轉 FLAC 後盲聽包路徑壞掉）〔實測〕。範圍：本 session 對話紀錄
+  （`999a57ae-16ea-442f-ae58-af5902037234.jsonl`，2026-10-13 23:05–10-14 00:31）、上一場對話紀錄（2fbd7020，B3 那段 04:13–04:19）、
+  `scripts/migrate_audio_to_flac.py`、上一場 `plan.md` B3；現況用 scratchpad 腳本掃 `data/logs/review/` 與 `experiments/results/` 的 JSON／HTML 裡的 `.wav` 路徑
+  - 轉檔腳本的設計假設「音檔路徑只存在資料庫」：docstring 寫「Convert the wav files referenced by history jobs to FLAC, then point the DB at them」，
+    只改 `jobs.audio_path` 與 `segments` 的 `legacy_audio_path`，wav 搬進備份資料夾。審核母體、盲聽包這類 JSON 是產生當下從資料庫抄出的路徑快照，不會跟著改
+  - 兩次轉檔查的範圍都是「讀音訊的程式」，不是「存了路徑的檔案」：
+    - 上一場 B3（10-13 04:13–04:19）grep 的是 `src`、`scripts` 的讀檔函式與 MIME，計畫 B3 也寫「所有讀音訊的地方（審核佇列、重跑腳本、檢視器、`enforce_audio_budget()`）都要能讀 `.flac`」
+    - 本 session 舊分段轉檔（10-13 23:47–23:49）只 grep `*.py`（`legacy_audio_path|seg_\d|audio_file`）；轉完的驗證只查資料庫引用（1802 段指向 FLAC、0 缺檔、抽 60 段逐點比對），沒掃 `data/logs/review/`
+  - 線索其實在：上一場 progress「早上要看」寫「B7 審核母體的 213 段舊音訊讀的就是這些檔，刪之前要先決定舊段音訊的去處」，
+    本 session 23:05 讀過。23:28 主代理跟 Harrison 解釋成「這是附帶的資訊，不是重點」，把它讀成「這些檔有人用」，沒讀成「有檔案存著這些路徑」〔推測〕依據：該句回覆原文與之後的轉檔步驟
+  - 10-14 00:29 讀上一場 progress 才發現盲聽包 11 段指向已搬走的 wav，修了盲聽包（11 段）與母體檔（213 段）。當時同一個 grep 也列出其他檔，沒有處理
+  - 現況（01:08 掃描）：路徑還指向 `.wav`、wav 已不在、同名 `.flac` 在的：
+    - `data/logs/review/candidates_20260903_015905.json`：101 個路徑（整段 job 音訊，B3 轉檔後壞的）。`build_review_queue.py` 預設取檔名排序最後一份（現在是 `candidates_pool_2026-10-13.json`），不會自動讀到它
+    - `data/logs/review/queue.html`：11 個，是 10-13 05:30 產生的舊頁面；`--serve` 每次都會重新產生，照 progress 的指令跑不受影響
+    - `experiments/results/` 9 個 2026-07～09 的實驗結果檔，共 639 個；另 `experiment_comma_params.json` 2 個只有檔名（`seg_000.wav`）、對不到位置
+    - wav 備份資料夾 10-14 00:29 已由 Harrison 刪除，這些路徑只能改副檔名接回 FLAC
+  - 相關規則：nightly skill 收工自檢的「改了一個東西，用到它的其他結果有沒有跟著重跑」最接近，但寫的是「結果重跑」、位置在收工，
+    轉檔是在互動中做的。CLAUDE.md 與 D26 沒有「搬動或改名檔案前，先找出所有存著這個路徑的檔案」這類規則
+  - 〔建議〕（不改檔，列進 report）：轉檔或搬檔前，先在 `data/logs/`、`experiments/results/` 全文搜尋舊路徑，列出命中的檔案再決定要不要一起改；
+    `migrate_audio_to_flac.py` 的 docstring 寫明它只改資料庫。剩下 101＋639 個舊路徑要不要改，給 Harrison 決定
