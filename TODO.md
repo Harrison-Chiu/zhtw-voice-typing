@@ -28,8 +28,8 @@ Harrison 的決定附原話。
 〔Harrison 2026-10-13〕：「flac 切，你就跟 log 一起弄」。2026-10-13 夜間任務的結果見該資料夾的 `report.md`。
 
 1. ~~併入 c2d4 的 155 個孤兒 job~~：2026-10-13 完成，`scripts/merge_history_db.py`。
-   `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` Harrison 2026-10-13 決定刪除（他自己執行）；
-   裡面多 1 筆主庫沒有的舊格式錄音，見 CLAUDE.md「重要記事」
+   裡面另有 1 筆主庫沒有的舊格式錄音，2026-10-14 用 `import_legacy_logs.py` 匯入。
+   `data/logs/orphan_c2d4_2026-08/` 已刪；`~/.codex/worktrees/c2d4/` 待 Harrison 用系統管理員身分刪，見 CLAUDE.md「重要記事」
 2. ~~匯入 2026-08-12 以前的舊 log~~（`data/logs/sessions/`、`transcripts.jsonl`）：2026-10-13 完成，
    `scripts/import_legacy_logs.py` 改成一次錄音一個 job
 3. ~~FLAC 切換~~：2026-10-13 完成，新錄音直接寫 FLAC；既有 wav 與舊版逐段 wav 都已轉檔，決策見 `docs/decisions.md` D26。

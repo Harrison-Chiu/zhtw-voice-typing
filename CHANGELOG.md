@@ -3,6 +3,10 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-10-14
+
+- data: c2d4 裡主庫沒有的 1 筆 2026-08-12 舊格式錄音用 `import_legacy_logs.py` 匯入（jobs 2373→2374），逐段音檔轉 FLAC；舊逐段 FLAC 1803 個、job 音檔 979 個的路徑都查過，0 缺檔 (pending)
+
 ## 2026-10-13
 
 - feat(scripts): `migrate_audio_to_flac.py --segments` 把 2026-08-12 以前的舊版逐段音檔 1802 個轉成 FLAC（670→283 MB，抽 60 個逐 sample 比對 0 不符，原 wav 搬到 `data/logs/wav_backup_sessions_2026-10-13/`），補測試 (cb2f40e)
