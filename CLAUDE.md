@@ -14,7 +14,8 @@
   已列入 `.gitignore`，不要 `git add`，也不要為了讓引用可驗證而把結果檔加回版控（2026-09-01 已用
   git-filter-repo 清過歷史）。新增會寫出轉錄文字的產物時，輸出路徑要落在這幾個目錄
 - `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` 的 155 個 job 已於 2026-10-13 併入主資料庫並驗證
-  （`docs/nightly/2026-10-13_紀錄原則與階段3/progress.md`）。刪不刪由 Harrison 決定，決定前不要刪
+  （`docs/nightly/2026-10-13_紀錄原則與階段3/progress.md`），Harrison 2026-10-13 晚上決定刪除，由他自己執行。
+  兩者另有 1 筆 2026-08-12 的舊格式錄音不在主庫，已複製到 `data/logs/sessions_orphan_c2d4/`，還沒匯入（寫主庫被權限擋下，待 Harrison 確認）
 - 階段 2（紀錄原則整理）進行中，進度與定案見 `docs/worklog-2026-10-record-principles.md`；階段 2 結束時刪除本條
 - 審核方向是 AI 主裁、人耳抽樣（`docs/roadmap.md`「已確立共識」）。roadmap 與規格文件的舊寫法已於 2026-10-13 改掉；
   `CHANGELOG.md`、`docs/night-plan-*.md` 這類歷史紀錄裡的「人工 gold」「人工裁決」是當時的做法，不代表現況
@@ -261,7 +262,8 @@ Harrison 不在時跑的長任務（夜間任務），做法照 `nightly` skill�
   worktree 沒有自己的 `.venv`，借用主 checkout 的 `.venv` 時，editable install 會 import 到主 checkout 的
   程式碼，測試看似全綠卻沒驗到改動（2026-09-01 實測）
 - 追辨識錯誤先用 SQL 查 `data/logs/history.sqlite3` 的 `asr_attempts`（含 original／rms_normalize／resegment
-  與 `adopted`），比跑 `scripts/search_logs.py` 快得多；原始音訊在 `data/logs/audio/<job_id>.flac`（2026-10-13 前是 `.wav`，以 `jobs.audio_path` 為準），
+  與 `adopted`），比跑 `scripts/search_logs.py` 快得多；原始音訊在 `data/logs/audio/<job_id>.flac`（2026-10-13 前是 `.wav`，以 `jobs.audio_path` 為準；
+  2026-08-12 以前的錄音沒有整段音訊，只有逐段 FLAC，路徑在 `segments.metadata_json` 的 `legacy_audio_path`），
   可用 `start_sample`／`end_sample` 切出重跑。`data/logs/launcher.log` 是 cp950 編碼；shell 印中文要設
   `PYTHONIOENCODING=utf-8`
 - 長時間 GPU 任務（例如模型評測）不要配用 `git log` 判斷進度的短週期排程：任務還沒 commit 時，排程會誤判成

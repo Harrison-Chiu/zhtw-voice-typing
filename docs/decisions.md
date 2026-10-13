@@ -382,10 +382,15 @@ API 事實，不是決策：引導文字用 `context` 參數（不是 `prompt`�
   - 切換是 Harrison 定的〔Harrison 2026-10-13〕：「flac 切，你就跟 log 一起弄」
   - 〔實測〕2026-10-13 編碼約每秒音訊 0.3 ms（5.8 s→1.7 ms、23.5 s→7.1 ms、208 s→67 ms，各 5 次中位數），大小約 wav 的 0.47–0.54。
     耗時小到可以在寫檔處同步做，所以不用背景元件。重現：`experiments/measure_flac_encode.py`
-    （當時是轉檔前在 shell 直接跑同一段迴圈，事後存成腳本；原 wav 在 `data/logs/wav_backup_2026-10-13/`）
+    （當時是轉檔前在 shell 直接跑同一段迴圈，事後存成腳本；重跑方法寫在腳本檔頭）
   - 〔實測〕既有 905 個 wav job：888 個轉成 FLAC，每個都經 `storage.flac_archive.convert_to_flac` 逐 sample 比對；17 個 0 frame 保留 wav；
-    984 MB→511 MB。原 wav 搬到 `data/logs/wav_backup_2026-10-13/`，沒刪
+    984 MB→511 MB。原 wav 搬到 `data/logs/wav_backup_2026-10-13/`
+  - 〔實測〕2026-08-12 以前的舊版逐段音檔（`data/logs/sessions/*/seg_*.wav`，那批錄音只有這份音訊）1802 個，
+    同一支腳本加 `--segments` 轉成 FLAC，670 MB→283 MB；事後所有指向的檔案都存在、抽 60 個與備份 wav 逐 sample 比對 0 不符。
+    原 wav 搬到 `data/logs/wav_backup_sessions_2026-10-13/`
+  - 兩批轉檔驗證過後，`wav_backup_2026-10-13/` 由 Harrison 決定刪除〔Harrison 2026-10-13〕：「重複的副本跟備份就可以刪掉了」。
+    `wav_backup_sessions_2026-10-13/` 是之後才產生的，刪不刪還沒問
   - 選無損：log 留音訊是為了能重跑重現錯誤（D22 Harrison 2026-07-31 的原話），有損 codec 要先證明不影響辨識。
     有損是 Harrison 說要等實驗結果再考慮的〔Harrison 2026-07-31〕：「全部通過我就會考慮用有損的，到時候考慮」
 - **前提與重議條件**：要改有損，先完成 C 線的 codec 嚴格逐字交叉測試（`docs/roadmap.md` C 線第 3 項）
-- **來源**：`cb838fe`、`53bdeda`（2026-10-13）
+- **來源**：`cb838fe`、`53bdeda`（2026-10-13）；舊版逐段音檔見 CHANGELOG 2026-10-13 `migrate_audio_to_flac.py --segments` 那條

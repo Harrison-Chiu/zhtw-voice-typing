@@ -28,11 +28,12 @@ Harrison 的決定附原話。
 〔Harrison 2026-10-13〕：「flac 切，你就跟 log 一起弄」。2026-10-13 夜間任務的結果見該資料夾的 `report.md`。
 
 1. ~~併入 c2d4 的 155 個孤兒 job~~：2026-10-13 完成，`scripts/merge_history_db.py`。
-   `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` 刪不刪由 Harrison 決定
+   `~/.codex/worktrees/c2d4/` 與 `data/logs/orphan_c2d4_2026-08/` Harrison 2026-10-13 決定刪除（他自己執行）；
+   裡面多 1 筆主庫沒有的舊格式錄音，見 CLAUDE.md「重要記事」
 2. ~~匯入 2026-08-12 以前的舊 log~~（`data/logs/sessions/`、`transcripts.jsonl`）：2026-10-13 完成，
    `scripts/import_legacy_logs.py` 改成一次錄音一個 job
-3. ~~FLAC 切換~~：2026-10-13 完成，新錄音直接寫 FLAC，既有 wav 轉檔後搬到 `data/logs/wav_backup_2026-10-13/`
-   （刪不刪由 Harrison 決定），決策見 `docs/decisions.md` D26
+3. ~~FLAC 切換~~：2026-10-13 完成，新錄音直接寫 FLAC；既有 wav 與舊版逐段 wav 都已轉檔，決策見 `docs/decisions.md` D26。
+   備份 `data/logs/wav_backup_2026-10-13/` Harrison 決定刪除；`data/logs/wav_backup_sessions_2026-10-13/` 還沒問
 4. ~~CLI 版（`python -m asr_input.main`）也寫進 `history.sqlite3`~~：2026-10-13 完成，不再寫 `transcripts.jsonl`（避免之後匯入時重複）
 5. **錯誤掃描**：範圍涵蓋上面併入的幾批。起因〔Harrison 2026-10-12〕：
    > 「喔還有，目前最近啦，我覺得有時候準確率較低，我也不確定是不是什麼問題，所以說等一下新的六百多份如果你有觀察到異樣的話在跟我說，說不定可以監控到一些線索或模式嗎？」

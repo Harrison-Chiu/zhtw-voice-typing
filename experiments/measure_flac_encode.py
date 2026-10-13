@@ -5,8 +5,10 @@ each 5 times into memory as FLAC and as WAV (both PCM16), and prints the medians
 only durations, times and size ratios, no transcript content.
 
 2026-10-13 the numbers in docs/decisions.md D26 came from this exact loop, run inline
-before the migration; after the migration most recordings are .flac, so pass --glob
-'data/logs/wav_backup_2026-10-13/*.wav' to rerun on the same originals.
+before the migration. After the migration the recordings are .flac and the wav backup was
+deleted (Harrison 2026-10-13), so pass --glob 'data/logs/audio/*.flac': the decoded samples
+are the same as the old wavs (checked sample-for-sample), but picking by file size may land
+on slightly different recordings than the original run.
 
 Usage:
     python experiments/measure_flac_encode.py [--glob PATTERN]
