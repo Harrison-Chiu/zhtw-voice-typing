@@ -12,6 +12,8 @@ Harrison 的決定附原話。
 
 - 剩下段 4：確認每份記憶都有去處後刪記憶資料夾、刪工作檔、CHANGELOG 補條目。記憶的去處清單在夜間任務的 `report.md`，
   刪不刪由 Harrison 確認〔Harrison 2026-10-13〕：「嗯，記憶早上確認」
+  - 2026-10-14 夜間任務用情境題逐份驗證：37 題答對 28，repo 還缺 7 題的內容、1 題自相矛盾，清單在
+    [`docs/nightly/2026-10-14_紀錄品質排查/report.md`](docs/nightly/2026-10-14_紀錄品質排查/report.md)，補完才算每份都有去處
 - 一併評估 Codex 約 2026-08-10 留下、從未提交也未經 Harrison 確認的方向提案（2026-10-12 清理 worktree 時只保留摘要，
   原文已隨 worktree 刪除）。提案者是 Codex〔推測〕，依據：提案只存在 Codex 的 worktree、從未提交（2026-10-12 清理時看到的）
   - A 線第一版 baseline 先用真實失敗案例（fallback、卡住、空輸出、漏段、爆量重複）量 severe-error、recovery、
