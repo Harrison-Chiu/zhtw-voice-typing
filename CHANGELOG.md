@@ -5,7 +5,7 @@
 
 ## 2026-10-13
 
-- feat(scripts): `migrate_audio_to_flac.py --segments` 把 2026-08-12 以前的舊版逐段音檔 1802 個轉成 FLAC（670→283 MB，抽 60 個逐 sample 比對 0 不符，原 wav 搬到 `data/logs/wav_backup_sessions_2026-10-13/`），補測試 (pending)
+- feat(scripts): `migrate_audio_to_flac.py --segments` 把 2026-08-12 以前的舊版逐段音檔 1802 個轉成 FLAC（670→283 MB，抽 60 個逐 sample 比對 0 不符，原 wav 搬到 `data/logs/wav_backup_sessions_2026-10-13/`），補測試 (cb2f40e)
 - docs(nightly): 夜間任務收工報告與「早上要看」(02f7766, 3619456)
 - feat(experiments): AI 主裁第一輪工具：`build_review_pool.py`（候選＋離群＋對照的審核母體）、`ai_review.py`（出題、計分、盲聽包）、裁判提示 `scripts/prompts/ai-review-judge.md`；計分結果記在夜間 progress (c6b7b1d, 13969cd, 1c0d61a)
 - feat(experiments): `outlier_detection.py` 離群偵測與錯誤掃描候選的重疊分析 (fafcce4)
