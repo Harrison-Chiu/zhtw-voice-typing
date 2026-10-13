@@ -5,7 +5,7 @@
 
 ## 2026-10-14
 
-- data: c2d4 裡主庫沒有的 1 筆 2026-08-12 舊格式錄音用 `import_legacy_logs.py` 匯入（jobs 2373→2374），逐段音檔轉 FLAC；舊逐段 FLAC 1803 個、job 音檔 979 個的路徑都查過，0 缺檔 (pending)
+- data: c2d4 裡主庫沒有的 1 筆 2026-08-12 舊格式錄音用 `import_legacy_logs.py` 匯入（jobs 2373→2374），逐段音檔轉 FLAC；舊逐段 FLAC 1803 個、job 音檔 979 個的路徑都查過，0 缺檔 (e52fd57)
 
 ## 2026-10-13
 
