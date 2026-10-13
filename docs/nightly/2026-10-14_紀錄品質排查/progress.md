@@ -50,3 +50,21 @@
     「沒做的部分」與次要數字被拿掉〔推測〕依據：B6、B7 兩列與 progress 原文的對照；沒有找到挑選的理由
   - report 第 3 行寫「本檔的數字都抄自 progress.md」，這句只保證寫進去的數字有出處，不保證該寫的有寫
   - 相關規則：skill 要求寫報告前先讀進度檔、報告寫「要使用者動手或判斷的事」；D15 沒做屬於後者。沒有規則要求「計畫裡有、沒做的要列」
+- 01:04 第 1 項完成（記憶情境驗證）〔實測〕：
+  - 母體：`experiments/list_memory_files.py` 列出 36 個檔，34 份記憶加 `MEMORY.md`（索引）、`grep.exe.stackdump`（不是記憶）。
+    每份記憶至少一題，共 37 題，題目與給子代理的指示在 `scripts/prompts/memory-probe.md`；三個 Haiku Explore 子代理各答一組，只讀 repo
+  - 評分：主代理拿答案鍵（從記憶原文寫）逐題對。結果與答案鍵在 `data/logs/review/memory_probe_2026-10-14/`（gitignore）
+  - 37 題：答對 28、部分 8、答不出 1、答錯 0。部分與答不出的 9 題主代理再 grep repo：
+    - repo 沒寫（7 題）：`feedback-no-show-widget`（在全域 CLAUDE.md，正常 session 會載入）、`hotwords-experiment`（數量上限）、
+      `numpy25-numba-librosa-conflict`（繞法）、`smart-opencc-design`（不用比例門檻的理由）、`test-audio-file`（已知幻覺位置）、
+      `whisper-initial-prompt-steers-script`（prompt 管不到的部分）、`worktree-venv-import-shadowing`（確認測到哪份程式碼的指令）
+    - repo 寫了但互相矛盾（1 題）：`pytest-setup`。CLAUDE.md「階段收尾流程」A 組標題寫「動到程式碼才需要」，pytest 那行寫「每次都跑」，
+      子代理推成只改文件可以跳過
+    - repo 寫了、子代理沒拼起來（1 題）：`whisper-hallucination-detection`（decisions.md D25、D16 與 roadmap 都有）
+  - 記憶內容已過時、repo 是新版的有 3 份（`roadmap-next-steps`、`pytest-setup` 的秒數、`short-segment-hallucination-fix` 的標註者），子代理答的是 repo 的新版
+  - 三個子代理都回報：開場內容裡沒有 repo 的 CLAUDE.md，也沒有 MEMORY.md；CLAUDE.md 是自己讀檔讀到的。
+    這跟 CLAUDE.md「自動任務」寫的「子代理載入的是 session 開場時的 CLAUDE.md」不一致〔實測〕依據：三個 Explore 型子代理的自述，
+    沒有用其他型別的子代理對照
+  - 汙染風險：第 1、3 組 grep 時命中 `scripts/prompts/memory-probe.md`（只有題目）與今晚資料夾的 plan／progress（當時還沒有答案），都說沒開啟。
+    下次把題目檔放在子代理讀不到的地方再派〔建議〕
+  - 記憶資料夾沒刪，給 Harrison 決定；要補進 repo 的是上面 repo 沒寫的 7 題（列進 report）
