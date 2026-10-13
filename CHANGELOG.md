@@ -5,6 +5,7 @@
 
 ## 2026-10-14
 
+- docs(nightly): 紀錄品質排查夜間任務：上一場 report 缺漏的原因 5 項、記憶情境驗證 37 題（答對 28，repo 缺 7 題、矛盾 1 題）；加 `experiments/list_memory_files.py` 與 `scripts/prompts/memory-probe.md` (7a43b1c, ef3dfed, 903bda1, db04957)
 - data: c2d4 裡主庫沒有的 1 筆 2026-08-12 舊格式錄音用 `import_legacy_logs.py` 匯入（jobs 2373→2374），逐段音檔轉 FLAC；舊逐段 FLAC 1803 個、job 音檔 979 個的路徑都查過，0 缺檔 (e52fd57)
 
 ## 2026-10-13
