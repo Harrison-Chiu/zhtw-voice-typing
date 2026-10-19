@@ -470,9 +470,22 @@ AssemblyAI（`assemblyai/universal-3-6-pro`，ZDR），算本機輸出和雲端�
 - 選 AssemblyAI 的依據：同一段（Harrison 在 marks.json 寫了逐字稿的 9.5 秒段）試了 6 個 ZDR 轉錄模型，
   它的 CER 2.6%，本機三個來源都是 5.1%，Chirp 3 5.1%、Scribe v2 與 Deepgram nova-3 15.4%；
   Deepgram 不給 `language=zh` 會回空白，Parakeet 不支援中文回空白，Voxtral mini 沒有 ZDR endpoint。
-  只有一段，不足以說它整體比本機準（`scripts/compare_transcribers.py`）
-- 〔建議〕下一步：對歷史裡被採用的 < 3 秒段（2026-10-20 共 771 段、1328 秒，AssemblyAI 約 US$0.11）
-  跑第二聽者，分歧高的就是「逃過門檻的幻覺」候選，再交 AI 主裁確認，得到 kNN／離群偵測需要的標籤
+  只有一段，不足以說它整體比本機準（`scripts/compare_transcribers.py`）。
+  OpenRouter 轉錄頁面上有 ZDR 的模型 2026-10-20 共 19 個，沒測的：fish-audio 兩個、nemotron 多語、
+  voxtral-small-24b、voxtral-mini-3b（DeepInfra 有 ZDR，和沒 ZDR 的 voxtral-mini-transcribe 是不同 endpoint）、
+  MAI transcribe 兩個（價格欄 0.1／0.36，單位看不懂）、AssemblyAI 舊版 3-5、Scribe medical，
+  以及和本機同模型的 whisper-large-v3(-turbo)、qwen3-asr。前四類是漏測，沒有排除理由
+- 那 7 段 gold 有 5 段是拿 Harrison 標「可用」的 production 原文當答案，違反 `docs/asr-benchmark-proposal.md`
+  §3.1「不以任何單一候選輸出直接當答案」，只能當粗略對照
+- 雲端引擎接進 tray／CLI 的落差〔實測 2026-10-20〕：延遲類的幻覺偵測與 fallback 都有用
+  `transcription_latency_is_quality_signal` 擋掉，雲端不會套到；但 `PunctuationNormalizer` 的
+  「CJK 字 空格 CJK 字 → 逗號」是針對 Whisper 把逗號輸出成空格的規則，對雲端照樣套用。AssemblyAI 會在詞中間
+  斷空格、Chirp 3 每個字之間都有空格，套上去會變成「重，疊」「理，論，上」。上面的實驗沒經過 pipeline，不受影響；
+  `asr.engine: openrouter` 預設停用，目前也沒有人在用
+- 〔建議〕下一步，照 2026-10-20 定的「先用免費的、逐步擴大」：先拿本機 Qwen 當第二聽者跑同樣 44 段
+  （preannotation 已有一部分段的 Qwen 輸出，其餘要 GPU），若分歧一樣分得開幻覺，就不必送雲端。
+  雲端或 Qwen 確認可用後，再從歷史裡被採用的 < 3 秒段（2026-10-20 共 771 段、1328 秒，AssemblyAI 約 US$0.11）
+  先抽一小批，分歧高的當「逃過門檻的幻覺」候選交 AI 主裁確認，得到 kNN／離群偵測需要的標籤
 
 延後點子：Profile、應用程式感知、選取文字語音修改、信心詞高亮、OpenCC 差異標示、浮動
 狀態／波形、多語言切換與輸出前預覽編輯。競品研究在具體 UI 決策前按題目進行，不另立泛用
