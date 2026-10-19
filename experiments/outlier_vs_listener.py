@@ -121,6 +121,16 @@ def main() -> int:
     for j, name in enumerate(FEATURES):
         print(f"  {name:14} {auc(y, raw[idx, j]):.3f}")
 
+    # Short audio alone already separates well; compare at equal numbers flagged.
+    n_err = int(y.sum())
+    print(f"\n各取前 {n_err} 段（= 錯誤數）時抓到的錯：")
+    for name, s in (
+        ("最短音訊", -raw[idx, FEATURES.index("log_audio")]),
+        ("isolation forest", iso[idx]),
+        ("kNN 平均距離", knn_dist[idx]),
+    ):
+        print(f"  {name:16} {int(y[np.argsort(-s)[:n_err]].sum())}")
+
     Xl = X[idx]
     _, nb = NearestNeighbors(n_neighbors=args.k + 1).fit(Xl).kneighbors(Xl)
     loo = np.array([y[row[1:]].mean() for row in nb])
