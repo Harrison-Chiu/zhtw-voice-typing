@@ -39,10 +39,10 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 
 每個階段做完，依序執行（B 組視這次做了什麼挑需要的，不必每次硬湊）：
 
-**A. 程式碼乾淨**（動到程式碼才需要）
+**A. 程式碼乾淨**（1、2 動到程式碼才需要；3 每次都跑）
 1. `ruff format src/` — 自動排版
 2. `ruff check src/` — 檢查，有報錯就修
-3. `pytest` — 跑測試（每次都跑；2026-10-12 全部 `tests/` 約 15 秒）
+3. `pytest` — 跑測試。每次都跑，省掉判斷「這次有沒有動到被測的程式碼」；2026-10-12 全部 `tests/` 約 15 秒
 
 **B. 記錄更新**（repo 內檔案，會進同一個 commit；各檔職責見下方「文件職責分工」表）
 4. `CHANGELOG.md` — 這次完成的事各加一條（倒序、一行＋commit hash；hash 在 commit 後補，或先寫 `(pending)` 下次補）
@@ -257,7 +257,8 @@ Harrison 不在時跑的長任務（夜間任務），做法照 `nightly` skill�
   `pyproject.toml` 沒設上限，靠 `uv.lock` 鎖在 2.4.6
 - 在 git worktree 跑 pytest 或任何 import `asr_input` 的檢查，要加 `PYTHONPATH=<worktree>/src`：
   worktree 沒有自己的 `.venv`，借用主 checkout 的 `.venv` 時，editable install 會 import 到主 checkout 的
-  程式碼，測試看似全綠卻沒驗到改動（2026-09-01 實測）
+  程式碼，測試看似全綠卻沒驗到改動（2026-09-01 實測）。確認方法：
+  `python -c "import asr_input.tray as t; print(t.__file__)"` 印出的路徑要落在 worktree 裡
 - 追辨識錯誤先用 SQL 查 `data/logs/history.sqlite3` 的 `asr_attempts`（含 original／rms_normalize／resegment
   與 `adopted`），比跑 `scripts/search_logs.py` 快得多；原始音訊在 `data/logs/audio/<job_id>.flac`（2026-10-13 前是 `.wav`，以 `jobs.audio_path` 為準；
   2026-08-12 以前的錄音沒有整段音訊，只有逐段 FLAC，路徑在 `segments.metadata_json` 的 `legacy_audio_path`），

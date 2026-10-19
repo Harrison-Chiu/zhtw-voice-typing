@@ -3,6 +3,10 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-10-20
+
+- docs: 記憶情境驗證找到的缺漏補進 repo：D6 加白名單不用比例門檻的原話、D4 加 `initial_prompt` 管不到的部分、CLAUDE.md 補 worktree 確認方法，並修正 pytest「動到程式碼才需要」與「每次都跑」的矛盾 (pending)
+
 ## 2026-10-14
 
 - docs(nightly): 紀錄品質排查夜間任務：上一場 report 缺漏的原因 5 項、記憶情境驗證 37 題（答對 28，repo 缺 7 題、矛盾 1 題）；加 `experiments/list_memory_files.py` 與 `scripts/prompts/memory-probe.md` (7a43b1c, ef3dfed, 903bda1, db04957)
