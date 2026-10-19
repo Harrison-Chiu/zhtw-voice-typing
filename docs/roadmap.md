@@ -494,9 +494,11 @@ AssemblyAI（`assemblyai/universal-3-6-pro`，ZDR），算本機輸出和雲端�
   監督式 kNN（留一）0.79，沒有比非監督好。特徵不看音訊，同音錯字抓不到〔推測〕
 - AI 評審（`scripts/api_judge.py`，gemini-3.8-flash）不適合單獨當確認：跟 Harrison 的 8 段標記一致 5 段，
   還在 5 個評語裡指出不存在的「時間戳」〔實測 2026-10-20〕，所以確認改用第二個獨立聽者
+- FW 自己的信心值也分得開〔實測 2026-10-20〕（`experiments/fw_confidence.py --limit 747`，用 config.yaml 設定重跑 FW）：
+  逾時重送後的 730 段（錯 91），avg_logprob 最低的前 91 段抓到 56 段（同一組上 kNN 距離 58），AUC 0.876；temperature > 0 的 97 段裡 59 段是錯。
+  no_speech_prob 全為 0，沒用。這些值 tray 本來就會算、目前沒存
 - 〔建議〕下一步：
-  - 用 `experiments/fw_confidence.py` 看 FW 自己的 avg_logprob／no_speech_prob／compression_ratio 能不能分出這 90 段
-    （要 GPU；2026-10-20 夜間任務排隊等別的 GPU 工作，結果見該次 progress.md）。分得開的話，tray 可以本機記錄這些欄位當訊號
+  - tray 把 avg_logprob、temperature 存進 history.sqlite3，之後能直接當訊號；跟 kNN 距離合起來的效果還沒算
   - 這 90 段＋620 段可以當凍結錯誤集，之後改 D14 門檻或加 kNN 檢查時拿來比；要不要凍結、放哪裡，等 Harrison 決定
   - 兩聽者彼此也不同的 31 段，FW 錯但正確答案不確定，要人耳或第三個聽者才知道
 

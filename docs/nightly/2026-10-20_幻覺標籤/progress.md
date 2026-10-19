@@ -186,3 +186,29 @@ AssemblyAI 只查了 20 段對照，都乾淨）。
 兩聽者都 ≥ 0.5 共 91 段。雲端累計 Qwen US$0.0072＋AssemblyAI US$0.0148。
 `outlier_vs_listener.py --limit 747`：有標籤 730 段（錯 91、乾淨 639），AUC 與前 91 段的抓錯數跟 04:50 相同
 （kNN 距離 0.871／58、isolation forest 0.852／45、最短音訊 41）。結論不變
+
+## 06:28 階段 3：FW 信心值
+
+isaac-lab 的 d5c 06:16 結束、沒有 isaac 的 python 行程後才開跑。`fw_confidence.py --limit 747` 重跑 784 段，
+06:27 跑完；GPU 已釋出。另有一個舊的排隊迴圈沒停乾淨，同時跑了 `--limit 200`，結果檔有重複列，讀檔時同 key 取最後一筆，數字不受影響。
+
+〔實測〕`fw_confidence.py --limit 747 --report-only`：有欄位 766 段（錯 108＝掃描 91＋驗證集已知幻覺 17，乾淨 658），重跑沒有輸出 1 段。
+AUC：min_avg_logprob 0.115（反過來看 0.885）、max_temperature 0.821、max_compression_ratio 0.398、max_no_speech_prob 0.500。
+
+〔實測〕只看掃描標籤的 730 段（錯 91、乾淨 639），跟 04:55 的離群分數同一組，用 scratchpad 的一次性腳本算：
+- AUC：min_avg_logprob 0.124（反過來 0.876）、max_temperature 0.794
+- 取前 91 段抓到的錯：avg_logprob 最低 56、temperature 最高 54、compression_ratio 18；對照 kNN 距離 58、最短音訊 41
+- temperature > 0（有退回取樣）的 97 段裡 59 段是錯
+- 重跑文字跟 production 相同（分歧 < 0.5）的 694 段（錯 63）上，avg_logprob AUC 0.151（反過來 0.849），
+  所以不是「重跑換了文字」造成的
+- no_speech_prob 在 1018 筆裡全部是 0.0，沒有資訊。〔推測〕原因沒查；可能是 faster-whisper 在給了 initial_prompt 或 hotwords 時
+  沒算這個值，依據只有「全為 0」這一點
+
+判讀：
+- avg_logprob 單獨就跟 kNN 距離差不多（56 比 58），而且是 tray 本來就算出來、只是沒存的值〔實測〕
+- 兩者看的東西不同（一個看解碼信心，一個看文字形狀與長度），合起來可能更好，這次沒算〔推測〕
+- 重跑有取樣，個別段的欄位跟當時 production 不一定相同（D22）〔推測〕
+
+## 06:30 收工
+
+到這裡計畫內的三個階段都做完。收工步驟 8（來源標籤子代理查證）為了省用量沒跑，寫在 report.md。

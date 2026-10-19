@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- docs: 夜間任務「幻覺標籤」：歷史 747 段短段的第二聽者掃描、AssemblyAI 確認、離群分數比較，結論補進 roadmap E 線離群偵測段 (pending)
+- docs: 夜間任務「幻覺標籤」階段 3：FW 的 avg_logprob 分出兩聽者標的錯（前 91 段抓到 56，kNN 距離 58），補進 roadmap 與 report (pending)
+- docs: 夜間任務「幻覺標籤」：歷史 747 段短段的第二聽者掃描、AssemblyAI 確認、離群分數比較，結論補進 roadmap E 線離群偵測段 (d064d0b)
 - feat(experiments): `experiments/outlier_vs_listener.py` 用兩聽者標籤比離群分數；`experiments/fw_confidence.py` 重跑 FW 讀信心值欄位 (c30ec9a)
 - feat(experiments): `experiments/scan_short_segments.py` 歷史 < 3 秒段逐步擴大的第二聽者掃描，`--confirm` 送第二個聽者確認 (b3fa7f5)
 - feat(experiments): `second_listener.py` 加 `--preannotation-source`，Qwen 當第二聽者；OpenRouter adapter 讀回應逾時改丟 RuntimeError (b493977)
