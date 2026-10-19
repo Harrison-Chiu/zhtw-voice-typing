@@ -71,3 +71,42 @@
 - 決定：第 4 項的聽者用 Qwen。理由：分得一樣開；已有輸出的段不必重轉；GPU 被隔壁佔著時雲端同模型
   每段約 US$0.00002。AssemblyAI 留給「Qwen 跟 FW 分歧」的段做第二次確認（兩個聽者都不同才算強候選）
 
+## 04:02 第 4 項第一步（50 段）＋第 5 項評審驗證
+
+**第 4 項 50 段**〔實測〕`experiments/scan_short_segments.py --limit 50`（新腳本：被採用、< 3 秒、
+processed_text 非空的段 771 段扣掉驗證用的 44 段，固定種子洗牌取前 N 段）。17 段用 preannotation 已有的 Qwen，
+33 段送雲端 Qwen，US$0.0005。分歧分布：< 0.2 有 36 段、0.2–0.5 有 6 段、≥ 0.5 有 8 段（其中 ≥ 0.8 有 4 段）。
+主代理讀了這 8 段的兩邊輸出（終端，不寫進 repo）：
+- 明顯是 FW 錯的 4 段：0.6 秒段 FW 出一整句、0.8 秒段 FW 出不存在的英文詞、英文術語被 FW 寫成音譯怪字、
+  「以及其他」被 FW 寫成別的詞
+- 看不出誰對的 4 段：2 字以內的短句差 1 字（分歧 0.5 是因為分母小）、FW 寫「在……」而 Qwen 寫另一個詞
+- 判讀：分歧 ≥ 0.5 抓到的不只幻覺，也有同音錯字；極短句差 1 字就到 0.5，會混進雜訊
+
+**第 5 項：先驗證 AI 評審**。`scripts/api_judge.py` 之前只跑過 plan（估費用）、沒實際送過，
+不知道它判得準不準，所以先拿 Harrison 在 marks.json 標過的 10 段驗（1 段 → 其餘 9 段）。
+〔實測〕`api_judge.py send --marks --pre data/logs/review/preannotation_20261012_212150.json --run judge_marks10`，
+gemini-3.8-flash，US$0.0295（1 段回覆 JSON 格式壞掉）。
+- 每段約 US$0.003，比 plan 估的貴 5 倍以上：大部分是推理 token（第一段 963 個輸出 token 裡 739 個是推理）
+- 跟 Harrison 的標記比（production）：一致 5 段，不一致 3 段（Harrison 可用／評審有錯 2，Harrison 有錯／評審可用 1），
+  Harrison 標無法判斷的 1 段評審判有錯
+- 27 個候選的評語裡有 5 個說「多出時間戳／時間標記」，主代理查了其中 3 段送出的文字，裡面沒有任何時間戳。
+  有一段 production 和 fw_pinned 文字完全相同，評審只在 production 那邊說多了時間標記
+- 判讀：這個評審現在不能單獨當確認標籤的依據。一致率 5/8，還會編出不存在的錯誤。
+  原因沒查（提示詞、模型、推理設定都有可能）〔推測〕
+- 換路：第 5 項改成用**第二個獨立聽者**確認。44 段驗證裡 AssemblyAI 和 Qwen 的判定逐段一致，
+  兩個不同家的聽者都跟 FW 不同、彼此又相同，比評審可靠，也便宜（AssemblyAI 每秒 US$0.000083）
+
+## 04:03 第 5 項（改版）：AssemblyAI 確認 50 段的候選
+
+〔實測〕`scan_short_segments.py --limit 50 --model assemblyai/universal-3-6-pro --preannotation-source none
+--confirm qwen__qwen3-asr-1.7b+pre-qwen.jsonl --controls 8`：Qwen 標出的 8 段＋8 段沒標出的對照，US$0.0019。
+- 對照 8 段：AssemblyAI 也都 < 0.5，兩聽者彼此相同。這 8 段裡沒看到 Qwen 漏掉的
+- 被標出的 8 段：
+  - 兩個聽者都跟 FW 分歧 ≥ 0.5：6 段。其中 5 段兩聽者聽出同一句；1 段是 0.6 秒的段 FW 出一整句、
+    AssemblyAI 空白、Qwen 一個字，比較像幻覺
+  - AssemblyAI 跟 FW 一樣、只有 Qwen 不同：1 段（Qwen 自己錯）
+  - AssemblyAI 0.33：1 段（「以及其他」那段；AssemblyAI 也聽成跟 FW 不同的詞，只是字數少，分歧沒到 0.5）
+- 判讀：Qwen 單獨標出的，6/8 有第二個聽者支持。主代理讀過 6 段的三方輸出，都像 FW 真的錯了；
+  其中 1 段像幻覺，其餘是同音或近音的錯〔推測〕依據：兩家模型獨立聽出相同內容；沒有人耳確認
+- 擴大到 200 段的理由：第一步的候選有六成以上被獨立確認，對照沒有漏報，雲端費用每 50 段不到 US$0.003
+
