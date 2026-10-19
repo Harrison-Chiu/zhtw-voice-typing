@@ -29,6 +29,13 @@ segments not yet done. Output (contains transcripts) goes to
 Usage:
     python experiments/second_listener.py --model assemblyai/universal-3-6-pro --max-cost 0.1
     python experiments/second_listener.py --model ... --report-only
+    python experiments/second_listener.py --model qwen/qwen3-asr-1.7b --preannotation-source qwen
+
+`--preannotation-source` takes the texts an earlier run already produced for that source
+(`data/logs/review/preannotation_*.json`, newest file wins) and only sends the segments
+those files lack. Use it when the cloud model is the same model as that source (the cloud
+Qwen fills in for local Qwen while the GPU is busy), so nothing already transcribed is paid
+for again. Each record keeps `origin` (preannotation file or cloud).
 """
 
 from __future__ import annotations
@@ -54,6 +61,7 @@ from asr_input.asr.openrouter import OpenRouterASREngine  # noqa: E402
 from asr_input.eval.metrics import error_rate, normalize_text, strip_punctuation  # noqa: E402
 
 OUT_DIR = ROOT / "experiments" / "results" / "second_listener"
+REVIEW_DIR = ROOT / "data" / "logs" / "review"
 CASES = ROOT / "tests" / "data" / "short_segment_cases.json"
 FILLERS = re.compile(r"[呃嗯]|\b(?:um|uh|hmm)\b", re.IGNORECASE)
 NORMAL_SAMPLE = 20
@@ -130,6 +138,16 @@ def audio_spec(conn: sqlite3.Connection, key: str) -> tuple[dict, float] | None:
     return None
 
 
+def preannotation_texts(source: str) -> dict[str, tuple[str, str]]:
+    texts: dict[str, tuple[str, str]] = {}
+    for f in sorted(REVIEW_DIR.glob("preannotation_*.json")):
+        for r in json.loads(f.read_text(encoding="utf-8"))["records"]:
+            text = r["texts"].get(source)
+            if text is not None:
+                texts[f"{r['job_id']}:{r['segment_index']}"] = (text, f.name)
+    return texts
+
+
 def report(items: list[dict], done: dict[str, dict]) -> None:
     groups: dict[str, list[tuple[float, dict]]] = {}
     for it in items:
@@ -164,18 +182,36 @@ def main() -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--max-cost", type=float, default=0.1, help="本次累計費用上限（美元）")
     ap.add_argument("--report-only", action="store_true")
+    ap.add_argument(
+        "--preannotation-source", help="先用 preannotation 檔裡這個來源的輸出，缺的才送 --model"
+    )
     ap.add_argument("--detail", action="store_true", help="逐段列出分歧（含逐字稿，只印在終端）")
     args = ap.parse_args()
 
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     items = build_set(conn)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / f"{args.model.replace('/', '__')}.jsonl"
+    name = args.model.replace("/", "__")
+    if args.preannotation_source:
+        name += f"+pre-{args.preannotation_source}"
+    out = OUT_DIR / f"{name}.jsonl"
     done = {}
     if out.exists():
         for line in out.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             done[r["key"]] = r
+
+    if args.preannotation_source and not args.report_only:
+        pre = preannotation_texts(args.preannotation_source)
+        for it in items:
+            if it["key"] not in done and it["key"] in pre:
+                text, origin = pre[it["key"]]
+                rec = {"key": it["key"], "group": it["group"], "text": text, "origin": origin}
+                with out.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                done[it["key"]] = rec
+        n_pre = sum(r.get("origin", "cloud") != "cloud" for r in done.values())
+        print(f"preannotation 取得 {n_pre} 段")
 
     if not args.report_only:
         engine = OpenRouterASREngine(args.model)
@@ -192,7 +228,7 @@ def main() -> int:
                 print(f"  {it['key']} 沒有音訊，略過")
                 continue
             audio, sr = read_audio(spec[0])
-            rec = {"key": it["key"], "group": it["group"], "audio_sec": spec[1]}
+            rec = {"key": it["key"], "group": it["group"], "audio_sec": spec[1], "origin": "cloud"}
             t0 = time.monotonic()
             try:
                 rec["text"] = engine.transcribe(audio, sr)

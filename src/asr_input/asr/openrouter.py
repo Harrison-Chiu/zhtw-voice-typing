@@ -104,6 +104,11 @@ class OpenRouterASREngine(ASREngine):
             raise RuntimeError(f"OpenRouter transcription failed ({exc.code}): {detail}") from exc
         except urllib.error.URLError as exc:
             raise RuntimeError(f"OpenRouter transcription connection failed: {exc.reason}") from exc
+        except TimeoutError as exc:
+            # A timeout while reading the response is raised by the socket, not wrapped in URLError.
+            raise RuntimeError(
+                f"OpenRouter transcription timed out after {self.timeout_sec}s"
+            ) from exc
 
         usage = payload.get("usage") or {}
         self._last_usage = OpenRouterUsage(

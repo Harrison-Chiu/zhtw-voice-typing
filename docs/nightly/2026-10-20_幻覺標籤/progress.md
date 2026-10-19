@@ -1,0 +1,73 @@
+# 進度：2026-10-20 幻覺標籤
+
+心跳 cron id：`4ca25284`（`17,47 4-11 * * *`）
+
+## 03:51 開跑
+
+- 0 關 tray：最後一筆 job 2026-10-19 02:02（UTC 10-18 18:02），閒置；結束 pid 46220／44960。
+  GPU 3556 → 3399 MiB，其餘是 isaac-lab 的訓練（pid 54720／48832 仍在跑），GPU 項目排隊
+- 用量：5 小時視窗 71%（07:09 重置），週用量 83%（10-22 05:59 重置）。週 90% 收工
+- 雲端花費，開跑前這週累計約 US$0.025（q744 比較 US$0.0112、第二聽者 AssemblyAI US$0.0134、MAI 計價試探 US$0.00003）
+
+## OpenRouter 轉錄頁面 26 個模型（2026-10-20 `/api/v1/models?output_modalities=transcription` 共 26 個）
+
+〔實測 2026-10-20〕同一段：q744（marks.json 有 Harrison 逐字稿的 9.5 秒段，39 字），
+`scripts/compare_transcribers.py --key ce28d6fa11ed5389b095f5f253cecd83:0 --gold-from-mark`，
+結果在 `data/logs/review/transcriber_compare/`。本機 production／fw_pinned／qwen 都是 5.1%（2 字錯）。
+一段只有 39 字，1 字 ≈ 2.6%，差一兩個字不代表整體準度差異。
+
+| # | 模型 | ZDR | CER | 費用 US$ | 選／不選的理由 |
+|---|---|---|---|---|---|
+| 1 | assemblyai/universal-3-6-pro | 有 | 2.6% | 0.00079 | 這段最準；第二聽者實驗用它（17/18 vs 1/19）。保留為雲端主聽者 |
+| 2 | assemblyai/universal-3-5-pro | 有 | 10.3% | 0.00079 | 同家舊版，價格一樣、這段較差，沒理由用 |
+| 3 | elevenlabs/scribe-v2 | 有 | 15.4% | 0.00058 | 錯 6 字 |
+| 4 | elevenlabs/scribe-v2-medical | 有 | 15.4% | 0.00058 | 醫療版，輸出同 scribe-v2 |
+| 5 | fish-audio/transcribe-1-pro | 有 | 35.9%（去掉 `<\|speaker:0\|>` 標記後 5.1%） | 0.001 | 會夾說話者標記，要另外清；比 transcribe-1 貴沒多得什麼 |
+| 6 | fish-audio/transcribe-1 | 有 | 5.1% | 0.001 | 跟本機一樣準、和 AssemblyAI 不同家。候選的第三聽者 |
+| 7 | microsoft/mai-transcribe-2 | 有 | 7.7% | 0.00028 | 計價每小時 US$0.10（1 秒試探實付 US$0.0000278） |
+| 8 | microsoft/mai-transcribe-1.5 | 有 | 5.1% | 0.001 | 準，但每小時 US$0.36，比 transcribe-2 貴 3.6 倍 |
+| 9 | google/chirp-3 | 有 | 5.1% | 0.00267 | 準，但最貴（AssemblyAI 的 3.4 倍）；每個字中間輸出空格 |
+| 10 | deepgram/nova-3 | 有 | 15.4%（不給 `language=zh` 回空白） | 0.00068 | 錯 6 字 |
+| 11 | nvidia/nemotron-3.5-asr-streaming-multilingual-0.6b | 有 | 20.5% | 0.00003 | 便宜但錯 8 字，回應 6.7 秒 |
+| 12 | nvidia/parakeet-tdt-0.6b-v3 | 有 | 空白 | 0.00024 | 不支援中文 |
+| 13 | mistralai/voxtral-small-24b-2507-stt | 有 | 15.4% | 0.00048 | 錯 6 字 |
+| 14 | mistralai/voxtral-mini-3b-2507 | 有 | 23.1% | 0.00016 | 錯 9 字 |
+| 15 | mistralai/voxtral-mini-transcribe | 名單有，實際 404 | — | — | 唯一能過 ZDR 的 endpoint 被「區域加價」篩掉，另一個沒有 ZDR；不放寬 |
+| 16 | qwen/qwen3-asr-1.7b | 有 | 5.1% | 0.00007 | 和本機 Qwen 同模型。GPU 被佔時當 Qwen 的替代，本場第 2 項用它 |
+| 17 | qwen/qwen3-asr-0.6b | 有 | 10.3% | 0.00003 | 小一號，較差 |
+| 18 | openai/whisper-large-v3 | 有 | 48.7% | 0.00007 | 輸出被截斷，跟本機 FW 結果不同，原因未查；和本機同家族，當第二聽者也不獨立 |
+| 19 | openai/whisper-large-v3-turbo | 有 | 33.3% | 0.00003 | 同上（本機 production 就是這個模型） |
+| 20 | google/gemini-3.5-transcribe | 無 | 沒測 | — | 沒有 ZDR endpoint |
+| 21 | meta/muse-voice-transcribe-1.0 | 無 | 沒測 | — | 沒有 ZDR endpoint |
+| 22 | x-ai/grok-stt-1.0 | 無 | 沒測 | — | 沒有 ZDR endpoint |
+| 23 | openai/gpt-transcribe | 無 | 沒測 | — | 沒有 ZDR endpoint |
+| 24 | openai/gpt-4o-transcribe | 無 | 沒測 | — | 沒有 ZDR endpoint |
+| 25 | openai/gpt-4o-mini-transcribe | 無 | 沒測 | — | 沒有 ZDR endpoint |
+| 26 | openai/whisper-1 | 無 | 沒測 | — | 沒有 ZDR endpoint；且是 Whisper 家族 |
+
+20–26 不測的原因只有一個：音訊是 Harrison 本人的聲音，2026-10-20 定的是只走 ZDR。要放寬要 Harrison 決定，
+他睡前沒有放寬，這場不送。
+
+選法：第二聽者要的是「跟本機獨立、中文準」，價格差在這個量級（每段不到 US$0.003）不是重點。
+1 號 AssemblyAI 已驗證；6 號 fish transcribe-1 是準度相當的第三家，留作「兩個雲端互相比」時用；
+16 號雲端 Qwen 是本機 Qwen 的替代。
+
+## 03:57 第 1、2 項：Qwen 當第二聽者
+
+〔實測 2026-10-20〕`experiments/second_listener.py --model qwen/qwen3-asr-1.7b --preannotation-source qwen`
+（新選項：先拿 preannotation 檔已有的 Qwen 輸出，缺的才送雲端同模型）。
+- 第 1 項（免費）：44 段裡 32 段已有本機 Qwen 輸出（18 段幻覺全有、正常 7 段、gold 7 段）。
+  幻覺 17/18 分歧 ≥ 0.5，正常 0/7
+- 第 2 項：缺的 12 段正常段送雲端 qwen3-asr-1.7b，US$0.0002。前 3 段雲端 45 秒逾時，重試成功
+  - 逾時時 `OpenRouterASREngine` 丟的是沒包起來的 `TimeoutError`（讀回應時 socket 逾時，不是 URLError），
+    腳本只接 RuntimeError 所以整支停掉。改成包成 RuntimeError，加測試 `test_read_timeout_becomes_runtime_error`。
+    tray 用雲端引擎時也會碰到同樣的問題（雲端引擎預設停用）
+- 結果：幻覺 17/18、正常 1/19，**過關**（門檻 ≥ 16/18、≤ 2/19）
+- 跟 AssemblyAI 逐段交叉：44 段的「≥ 0.5」判定兩個聽者**完全一致**（兩個都標 18 段、都不標 26 段）
+  - 沒被標出的那段幻覺（門檻擋下）兩邊都聽到同一個英文詞，跟 AssemblyAI 那次的推測一致
+  - 被標出的那段正常段：AssemblyAI 和 Qwen 都聽成同一句、跟 FW 差一個詞，兩者彼此分歧 0。
+    比較像 FW 在這段錯了、而不是聽者誤報〔推測〕依據：兩個不同家的模型獨立聽出同一句；沒人耳確認。
+    這段在 short_segment_cases.json 標的是 normal（2026-09-01 Claude 判的），標籤可能要改
+- 決定：第 4 項的聽者用 Qwen。理由：分得一樣開；已有輸出的段不必重轉；GPU 被隔壁佔著時雲端同模型
+  每段約 US$0.00002。AssemblyAI 留給「Qwen 跟 FW 分歧」的段做第二次確認（兩個聽者都不同才算強候選）
+

@@ -72,3 +72,17 @@ def test_load_requires_key(monkeypatch):
 
     with pytest.raises(RuntimeError, match="API key not found"):
         engine.load()
+
+
+def test_read_timeout_becomes_runtime_error(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-secret")
+
+    def fake_urlopen(request, timeout):
+        raise TimeoutError("The read operation timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    engine = OpenRouterASREngine("test/model", timeout_sec=5)
+    engine.load()
+
+    with pytest.raises(RuntimeError, match="timed out after 5"):
+        engine.transcribe(np.zeros(3, dtype=np.float32), 16000)
