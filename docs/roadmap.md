@@ -471,10 +471,8 @@ AssemblyAI（`assemblyai/universal-3-6-pro`，ZDR），算本機輸出和雲端�
   它的 CER 2.6%，本機三個來源都是 5.1%，Chirp 3 5.1%、Scribe v2 與 Deepgram nova-3 15.4%；
   Deepgram 不給 `language=zh` 會回空白，Parakeet 不支援中文回空白，Voxtral mini 沒有 ZDR endpoint。
   只有一段，不足以說它整體比本機準（`scripts/compare_transcribers.py`）。
-  OpenRouter 轉錄頁面上有 ZDR 的模型 2026-10-20 共 19 個，沒測的：fish-audio 兩個、nemotron 多語、
-  voxtral-small-24b、voxtral-mini-3b（DeepInfra 有 ZDR，和沒 ZDR 的 voxtral-mini-transcribe 是不同 endpoint）、
-  MAI transcribe 兩個（價格欄 0.1／0.36，單位看不懂）、AssemblyAI 舊版 3-5、Scribe medical，
-  以及和本機同模型的 whisper-large-v3(-turbo)、qwen3-asr。前四類是漏測，沒有排除理由
+  OpenRouter 上 26 個轉錄模型逐一的測試結果與沒測／沒選的理由，見
+  `docs/nightly/2026-10-20_幻覺標籤/progress.md` 的模型表（沒有 ZDR 的 7 個沒送）
 - 那 7 段 gold 有 5 段是拿 Harrison 標「可用」的 production 原文當答案，違反 `docs/asr-benchmark-proposal.md`
   §3.1「不以任何單一候選輸出直接當答案」，只能當粗略對照
 - 雲端引擎接進 tray／CLI 的落差〔實測 2026-10-20〕：延遲類的幻覺偵測與 fallback 都有用
@@ -482,10 +480,25 @@ AssemblyAI（`assemblyai/universal-3-6-pro`，ZDR），算本機輸出和雲端�
   「CJK 字 空格 CJK 字 → 逗號」是針對 Whisper 把逗號輸出成空格的規則，對雲端照樣套用。AssemblyAI 會在詞中間
   斷空格、Chirp 3 每個字之間都有空格，套上去會變成「重，疊」「理，論，上」。上面的實驗沒經過 pipeline，不受影響；
   `asr.engine: openrouter` 預設停用，目前也沒有人在用
-- 〔建議〕下一步，照 2026-10-20 定的「先用免費的、逐步擴大」：先拿本機 Qwen 當第二聽者跑同樣 44 段
-  （preannotation 已有一部分段的 Qwen 輸出，其餘要 GPU），若分歧一樣分得開幻覺，就不必送雲端。
-  雲端或 Qwen 確認可用後，再從歷史裡被採用的 < 3 秒段（2026-10-20 共 771 段、1328 秒，AssemblyAI 約 US$0.11）
-  先抽一小批，分歧高的當「逃過門檻的幻覺」候選交 AI 主裁確認，得到 kNN／離群偵測需要的標籤
+- Qwen3-ASR 當第二聽者，同樣 44 段的判定跟 AssemblyAI 逐段一致（幻覺 17/18、正常 1/19）〔實測 2026-10-20〕。
+  44 段裡 32 段用 preannotation 已有的本機 Qwen 輸出，其餘 12 段送雲端 qwen3-asr（同模型）
+- 歷史短段掃描〔實測 2026-10-20〕：被採用的 < 3 秒段扣掉上面 44 段共 747 段，逐步 50 → 200 → 747 段送 Qwen，
+  分歧 ≥ 0.5 的再送 AssemblyAI 確認（另抽沒標出的當對照）。722 段有結果，102 段被 Qwen 標出，90 段 AssemblyAI
+  也 ≥ 0.5；40 段對照兩邊都 < 0.5。雲端合計約 US$0.022。重現：`experiments/scan_short_segments.py`，
+  結果在 `experiments/results/scan_short/`；逐步的數字與判讀見 `docs/nightly/2026-10-20_幻覺標籤/progress.md`
+  - 看得出的類型：1 秒左右輸出英文短句或感嘆詞、hotwords 重複輸出、同字重複、極短段出長句、同音錯字〔推測〕。
+    依據：只讀文字，沒有人耳
+- 這 90 段當正例、兩聽者都 < 0.5 的 620 段當負例，比較離群分數〔實測 2026-10-20〕
+  （`experiments/outlier_vs_listener.py --limit 747`，特徵沿用 `outlier_detection.py`）：
+  kNN 平均距離 AUC 0.871、isolation forest 0.852；取前 90 段時 kNN 距離抓到 58 段、只看音訊最短抓到 41 段。
+  監督式 kNN（留一）0.79，沒有比非監督好。特徵不看音訊，同音錯字抓不到〔推測〕
+- AI 評審（`scripts/api_judge.py`，gemini-3.8-flash）不適合單獨當確認：跟 Harrison 的 8 段標記一致 5 段，
+  還在 5 個評語裡指出不存在的「時間戳」〔實測 2026-10-20〕，所以確認改用第二個獨立聽者
+- 〔建議〕下一步：
+  - 用 `experiments/fw_confidence.py` 看 FW 自己的 avg_logprob／no_speech_prob／compression_ratio 能不能分出這 90 段
+    （要 GPU；2026-10-20 夜間任務排隊等別的 GPU 工作，結果見該次 progress.md）。分得開的話，tray 可以本機記錄這些欄位當訊號
+  - 這 90 段＋620 段可以當凍結錯誤集，之後改 D14 門檻或加 kNN 檢查時拿來比；要不要凍結、放哪裡，等 Harrison 決定
+  - 兩聽者彼此也不同的 31 段，FW 錯但正確答案不確定，要人耳或第三個聽者才知道
 
 延後點子：Profile、應用程式感知、選取文字語音修改、信心詞高亮、OpenCC 差異標示、浮動
 狀態／波形、多語言切換與輸出前預覽編輯。競品研究在具體 UI 決策前按題目進行，不另立泛用

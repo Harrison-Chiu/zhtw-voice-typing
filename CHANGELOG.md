@@ -5,7 +5,11 @@
 
 ## 2026-10-20
 
-- docs: CLAUDE.md 加「批量逐步擴大、轉錄要有用途才轉」；roadmap 補上沒測的 ZDR 轉錄模型、gold 用 production 原文的限制，以及標點正規化的「空格→逗號」對雲端引擎會誤套 (pending)
+- docs: 夜間任務「幻覺標籤」：歷史 747 段短段的第二聽者掃描、AssemblyAI 確認、離群分數比較，結論補進 roadmap E 線離群偵測段 (pending)
+- feat(experiments): `experiments/outlier_vs_listener.py` 用兩聽者標籤比離群分數；`experiments/fw_confidence.py` 重跑 FW 讀信心值欄位 (c30ec9a)
+- feat(experiments): `experiments/scan_short_segments.py` 歷史 < 3 秒段逐步擴大的第二聽者掃描，`--confirm` 送第二個聽者確認 (b3fa7f5)
+- feat(experiments): `second_listener.py` 加 `--preannotation-source`，Qwen 當第二聽者；OpenRouter adapter 讀回應逾時改丟 RuntimeError (b493977)
+- docs: CLAUDE.md 加「批量逐步擴大、轉錄要有用途才轉」；roadmap 補上沒測的 ZDR 轉錄模型、gold 用 production 原文的限制，以及標點正規化的「空格→逗號」對雲端引擎會誤套 (933eefa)
 - feat(experiments): `experiments/second_listener.py` 雲端轉錄當第二聽者：已知幻覺 18 段有 17 段和雲端分歧 ≥ 0.5，正常短段 19 段只有 1 段；結論與限制記在 roadmap E 線離群偵測段 (2e2c310)
 - feat(scripts): `scripts/compare_transcribers.py` 一次送一段、一個 OpenRouter 轉錄模型，用 Harrison 在 marks.json 寫的逐字稿當答案算 CER，結果累積在 `data/logs/review/transcriber_compare/` (b8881aa)
 - feat(eval): `scripts/api_judge.py` 用 OpenRouter 能聽音訊的模型當評審（plan 只估費用不送出、send 才上傳且要求 ZDR、score 對照 Harrison 的標記）；OpenRouter adapter 抽出 `read_credential`、`encode_wav` 共用 (0e398f3)
