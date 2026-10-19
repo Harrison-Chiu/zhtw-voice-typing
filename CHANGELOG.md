@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- docs: 記憶情境驗證找到的缺漏補進 repo：D6 加白名單不用比例門檻的原話、D4 加 `initial_prompt` 管不到的部分、CLAUDE.md 補 worktree 確認方法，並修正 pytest「動到程式碼才需要」與「每次都跑」的矛盾 (pending)
+- feat(eval): `scripts/api_judge.py` 用 OpenRouter 能聽音訊的模型當評審（plan 只估費用不送出、send 才上傳且要求 ZDR、score 對照 Harrison 的標記）；OpenRouter adapter 抽出 `read_credential`、`encode_wav` 共用 (pending)
+- docs: 記憶情境驗證找到的缺漏補進 repo：D6 加白名單不用比例門檻的原話、D4 加 `initial_prompt` 管不到的部分、CLAUDE.md 補 worktree 確認方法，並修正 pytest「動到程式碼才需要」與「每次都跑」的矛盾 (0c45156)
 
 ## 2026-10-14
 

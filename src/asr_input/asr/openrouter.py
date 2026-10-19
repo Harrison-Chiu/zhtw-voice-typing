@@ -79,7 +79,7 @@ class OpenRouterASREngine(ASREngine):
         body: dict[str, Any] = {
             "model": self.model_id,
             "input_audio": {
-                "data": base64.b64encode(_encode_wav(audio, sample_rate)).decode("ascii"),
+                "data": base64.b64encode(encode_wav(audio, sample_rate)).decode("ascii"),
                 "format": "wav",
             },
             "provider": {"zdr": self.zdr},
@@ -120,16 +120,21 @@ class OpenRouterASREngine(ASREngine):
         self._last_usage = None
 
     def _read_credential(self) -> str | None:
-        try:
-            import keyring
-        except ImportError as exc:
-            raise RuntimeError(
-                "Credential Manager support requires the optional 'keyring' package."
-            ) from exc
-        return keyring.get_password(self.credential_service, self.credential_username)
+        return read_credential(self.credential_service, self.credential_username)
 
 
-def _encode_wav(audio: np.ndarray, sample_rate: int) -> bytes:
+def read_credential(service: str, username: str) -> str | None:
+    """Read a secret from Windows Credential Manager (or the platform keyring)."""
+    try:
+        import keyring
+    except ImportError as exc:
+        raise RuntimeError(
+            "Credential Manager support requires the optional 'keyring' package."
+        ) from exc
+    return keyring.get_password(service, username)
+
+
+def encode_wav(audio: np.ndarray, sample_rate: int) -> bytes:
     samples = np.asarray(audio, dtype=np.float32).reshape(-1)
     pcm16 = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
     output = io.BytesIO()
