@@ -5,7 +5,14 @@
 
 ## 2026-10-20
 
-- feat: 意思配對：只差寫法加語尾助詞、的得地、兩邊都只是語助詞；規則判不了的 411 對交給 Sonnet 子代理判語意（對照題 50／50 答對）；診斷網頁加「看之前先讀」、語意裁定圖表與篩選，見 `docs/error-labels-plan.md` 9.7 (pending)
+- docs: 自動任務「正規化」收尾：`docs/error-labels-plan.md` 9.8、roadmap、本場報告；`experiments/s2t_artifacts.py`：s2t 一對多轉換在真實資料造成的假差異 0 處 (pending)
+- feat(experiments): 語助詞開關風險（輸出端只有呃、嗯抽樣沒有該留的；語尾助詞幾乎全部有作用）與各家寫法習性表 (cdee5f5)
+- feat(experiments): 不到 1 秒的段有沒有內容：聽者全空 35 段多是語助詞音，音訊特徵只能安全排除 ≤ 0.32 秒的 8 段 (c431f0a)
+- feat(experiments): 診斷網頁加新正規化的層級與距離欄 (443bdd4)
+- feat(eval): 步驟式正規化 `eval/normalize.py` 與 N 來源一致判定 `eval/consensus.py`；方法競爭 M3（s2t）三個評估集誤合併都是 0，見 `docs/error-labels-plan.md` 9.8 (d887489)
+- feat(experiments): 多來源兩兩寫法差異盤點 (3a85423)
+- docs(nightly): 自動任務「正規化」計畫 (74d327c)
+- feat: 意思配對：只差寫法加語尾助詞、的得地、兩邊都只是語助詞；規則判不了的 411 對交給 Sonnet 子代理判語意（對照題 50／50 答對）；診斷網頁加「看之前先讀」、語意裁定圖表與篩選，見 `docs/error-labels-plan.md` 9.7 (8ab36ce)
 - feat: 三聽者文字診斷：`eval/diagnose.py`（跨文字、語助詞、字形、錯的位置、聽者一致結構）、`experiments/three_way_diagnosis.py` 出主題×層級統計與本機網頁；第三聽者補到乾淨以外的所有層級；建議裁定見 `docs/error-labels-plan.md` 9.6 (fd8fc8e)
 - docs: 自動任務「特徵蒐集」收工：`report.md`、`docs/error-labels-plan.md` 7.6 與 9.3 的結果、本場來源標籤查證 (072840f)
 - feat(experiments): 聽者重現性（Qwen、AssemblyAI 各 20／20 相同）與第三聽者 `fish-audio/transcribe-1`（強錯 20／20、乾淨 0／20），9.3 前兩條通過；`blind_listen_queue.py` 產生 45 段人耳盲聽隊列 (e7f49a0)

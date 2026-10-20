@@ -16,11 +16,11 @@
   - 對計畫的影響：寫法差異本身不多，「先刪語助詞再折字形」這種轉文字的做法可以處理複合片段，逐片段分類做不到 → 第 3 項 M3 要比的重點。
     剩下的差異多是真的聽法不同，正規化不該消掉；「幾乎消除誤判」要量的是寫法部分
 - 17:06 第 2 項：E1 合成 696 對（寫法 13 類、內容 7 類，種子 20261020）；修了 repeat 會把 2000 收成 20 的問題（改成只收漢字）。E3 強錯段 FW 對聽者 135 對。E2 裁判提示 scripts/prompts/normalize-judge.md，試答 10 題合理（留在 data/logs/review/normalize/try1/），全量 729 題（實際 675、陽性 27、陰性 27）8 批送 Sonnet
-- 晚間碰到每週用量上限，8 個裁判子代理都停在 429；Harrison 重置後接回，8 批全部答完
-- 17:15 **2. E2 裁判結果**〔實測〕（`normalize_eval.py judge-score`，答案存 `data/logs/review/normalize/e2_answers.json`）
+- 17:06 之後碰到每週用量上限，8 個裁判子代理都停在 429；Harrison 重置後接回，8 批全部答完
+- 17:15 **2. E2 裁判結果**〔實測〕（`uv run python experiments/normalize_eval.py judge-score`，答案存 `data/logs/review/normalize/e2_answers.json`）
   - 對照：陽性 27/27 判只差寫法；陰性 25 判聽法不同、2 判同音異字（換成同音字的那類，算合理）→ 裁判可用
   - 真實 675 對：聽法不同 327、只差寫法 187、同音異字 114、判斷不了 47。符合預期（寫法以外的差異是主體，寫法差異約 28%）
-- 17:15 **3. 方法競爭**〔實測〕（`normalize_eval.py compare`）
+- 17:15 **3. 方法競爭**〔實測〕（`uv run --with pypinyin python experiments/normalize_eval.py compare`）
   - E1（合成）：M3（s2t）寫法對 100% 判同、內容對 0% 誤合併；M2（diagnose 分類）寫法 80%、內容誤合併 9%（數字改值 50%）；
     M5＝M3＋diagnose 繼承數字改值 22% 誤合併；M4（加拼音）同音字對 92% 被合併
   - E3（強錯 135 對）：M3 合併 0、M4 合併 6
@@ -35,8 +35,8 @@
     想過補「阿」當語助詞、「唄／嘅」當語尾助詞，全資料只出現 3 次，不改
 - 17:17 **4. 進 src** 完成〔實測〕：`src/asr_input/eval/normalize.py`（七步、各自開關）、`consensus.py`（N 來源距離、一致群、層級），
   `tests/test_normalize.py` 30 個測試含假的第 4 家；全部 pytest 綠。commit d887489
-  - 回歸：`consensus.tier` 用 9.2 的 norm／loose、只 QW＋AA，747/747 段跟凍結層級一致
-  - 新正規化、QW＋AA＋F3 重算 747 段（只統計，凍結不改）：改變 39 段——split→strong 18、boundary_error→clean 7、split→one 2、
+  - 回歸：`consensus.tier` 用 9.2 的 norm／loose、只 QW＋AA，747/747 段跟凍結層級一致（`uv run --with pypinyin python experiments/normalize_eval.py tiers`，下一條同）
+  - 新正規化、QW＋AA＋F3 重算 747 段（只統計，凍結不改）：改變 35 段——split→strong 18、boundary_error→clean 7、split→one 2、
     boundary_other→clean 2，其餘各 1（boundary_other→boundary_error、clean→boundary_error、spelling→clean、boundary_other→one、strong→boundary_error、one→clean）。
     split→strong 18 段裡 15 段是 F3 跟 QW 一致、3 段是新正規化後 QW 與 AA 也一致（三家同群）〔實測〕；新層級沒有 spelling 那步（新正規化已經含寫法）
   - 網頁 `three_way_diagnosis.py` 加「新：層級」、每家「／新 距離」與新層級篩選，重新產生（gitignore），頁內 JS 語法檢查通過，沒在瀏覽器開過
@@ -67,3 +67,19 @@
     英文字母 FW 5.95、QW 2.44、AA 19.86、F3 6.90；語助詞 FW 1.26、QW 3.01、AA 5.45、F3 6.47；口吃重複 FW 4.61、fr 4.98、QW 0.94
   - 五家都有的 105 段（都是有分歧的段）：FW 的重複 25.21／100 字、英文 23.41，是幻覺段的特徵（重複詞、亂湊英文），不是一般寫法習性
   - 讀法：AA、F3 只有分歧段，全部段那張表它們的比例偏高是抽樣造成的；比各家時看 105 段那張
+- 17:25 收尾自查：9.8 原本寫「語助詞 F3、AA 比 QW、FW 多」是全部段那張表，五家共有的 105 段是 QW 13.27、F3 8.71、AA 6.57、FW 0.72（每 100 字），已改正 9.8
+- 17:28 清單 1–7 做完（report 已寫，來源標籤查核派出 2 個 Haiku 子代理），照 plan「就盡量進展」開始補時間的項目：
+  - **補 1. s2t 一對多轉換在真實資料造成的假差異**。為什麼選：E1 合成對有 5% 是 s2t 把「系」轉成「繫」才沒收回，9.8 寫了「真實資料有沒有沒查」；
+    聽者三家都輸出簡體，如果真實資料常見，M3 的收回數被低估、或該在 s2t 之後補一步。對誰有用：決定正規化要不要再加一步、層級統計可不可信
+- 17:28 **補 1 結果**〔實測〕（`uv run python experiments/s2t_artifacts.py`）：747 段來源兩兩比 3155 對、正規化後不同 973 對；
+  不同的對裡「替換的字轉簡後相同」0 處、「兩邊再轉簡後整段相同」0 對。s2t 一對多造成的假差異在真實資料沒有出現，
+  E1 那 5% 是合成時把單字「系」插在「系統」前面造成的（s2t 按詞轉，孤立的字才會轉錯）。不需要補一步
+- 17:29 **補 2. 讀換層級的 35 段，逐段看新層級對不對**。為什麼選：report 要 Harrison 決定「層級要不要改用新正規化＋F3」，
+  目前只給了換層級的計數；助手先讀過、分成看起來對／錯／判不了並寫出錯的那類長什麼樣，他決定時可以只看有疑問的段。對誰有用：Harrison 的第 1 個決定
+- 17:30 更正：第 4 項寫的「換層級 39 段」是加錯，細項加起來是 35（`normalize_eval.py tiers` 印的是 712／747 不變），網頁的「新：層級」也是 35 段。已改 progress、9.8、roadmap、report
+- 17:30 **來源標籤查核**〔實測〕（照 `scripts/prompts/verify-source-tags.md`；母體 `scripts/list_source_marks.py --since 74d327c` 指定 9.8、roadmap、CHANGELOG、這場三份檔，report 未追蹤另列，共 23 行）：
+  - H 題 4 題＋對照 2，Haiku 子代理查 Harrison 訊息語料 446 則：真題 3 題一致、1 題非標記；對照 2 題都抓到（相反、日期錯）。主代理逐題對過語料，全部同意。
+    採納一個意見：9.8「要求來源數不寫死」比原話「要考量」強，改成「提到來源數要考慮之後加模型」
+  - O 題 19 題＋對照 2：完整 8、缺附件 11、標籤不符 2；對照 2 題都抓到。主代理逐題複查非「完整」的 13 題真題：
+    補了 progress 第 2、3、4 項缺的完整指令（含 `tiers` 子指令）、report 四條結論各指向 progress 第幾項；
+    其餘不改：9.8 標題、report 結論、roadmap 那行是因為題目只給一段，重現指令在同節或正本（9.8）裡；plan 的〔推測〕標的是助手對 Harrison 問句的解讀，種類沒錯
