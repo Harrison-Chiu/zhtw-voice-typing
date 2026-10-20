@@ -5,6 +5,7 @@
 
 ## 2026-10-20
 
+- feat: tray 每段存低成本音訊特徵（音節估計、有聲秒數、訊噪比、削波、頻譜平坦度、高頻比例、基頻比例），新鍵 `logging.audio_features`；`experiments/feature_cost.py` 量得合計約轉錄時間 4%（p90 7.7%），word_timestamps 會改文字所以不加 (pending)
 - feat: faster-whisper 每次轉錄的解碼資訊（avg_logprob、temperature、compression_ratio、no_speech_prob、token 數、segment 起訖）跟著每次嘗試存進 `asr_attempts.metadata_json` 的 `decode`，不增加推論；自動任務「特徵蒐集」計畫 (pending)
 - docs: `docs/error-labels-plan.md` 補第 7–9 節：特徵輸入盤點（含 tray 記錄 avg_logprob／temperature 的成本）、無傷大雅差異的字層級分類、凍結前的驗證機制與標籤分層；`experiments/label_robustness.py` 算門檻敏感度、FW 與聽者重現性、差異分類 (b5b34dd)
 - docs: `docs/error-labels-plan.md` 錯誤標籤的把握與失效分型、工具清點、推測規劃；`experiments/disagreement_patterns.py` 分型並比對各型被哪個訊號抓到，`outlier_vs_listener.py` 抽出 `outlier_scores` (3230e7d)

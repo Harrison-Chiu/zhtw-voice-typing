@@ -1014,6 +1014,7 @@ class TrayApp:
             min_hallucination_audio_sec=streaming_cfg.get("min_hallucination_audio_sec", 3.0),
             fallback_silence_ms=streaming_cfg.get("fallback_silence_ms", [500, 300]),
             fallback_rms_target=streaming_cfg.get("fallback_rms_target", 0.05),
+            audio_features=self._config.get("logging", {}).get("audio_features", True),
             on_partial=self._on_partial_result,
             on_transcribing=self._on_transcribing,
             on_segment_done=self._on_segment_done,

@@ -43,6 +43,7 @@ class StreamingSession:
         min_hallucination_audio_sec: float = 3.0,
         fallback_silence_ms: list[int] | None = None,
         fallback_rms_target: float = 0.05,
+        audio_features: bool = True,
         on_partial: Callable[[str, str], None] | None = None,
         on_transcribing: Callable[[float], None] | None = None,
         on_segment_done: Callable[[], None] | None = None,
@@ -60,6 +61,7 @@ class StreamingSession:
         self._min_hallucination_audio_sec = min_hallucination_audio_sec
         self._fallback_silence_ms = fallback_silence_ms or [500, 300]
         self._fallback_rms_target = fallback_rms_target
+        self._audio_features = audio_features
         self._on_partial = on_partial
         self._on_transcribing = on_transcribing
         self._on_segment_done = on_segment_done
@@ -208,6 +210,26 @@ class StreamingSession:
         dt = time.time() - t0
         return raw_text, dt
 
+    def _segment_features(self, audio: np.ndarray) -> dict | None:
+        """Cheap audio features for later error analysis (asr_input.audio.features).
+
+        About 4% of transcription time per segment (experiments/feature_cost.py, 2026-10-20).
+        Logging only: a failure here must never cost the transcription.
+        """
+        if not self._audio_features or len(audio) == 0:
+            return None
+        try:
+            from asr_input.audio import features as af
+
+            sr = self._sample_rate
+            return {
+                **af.basic_features(audio, sr),
+                **af.spectral_features(audio, sr),
+                **af.pitch_features(audio, sr),
+            }
+        except Exception:
+            return None
+
     def _engine_decode(self) -> dict | None:
         decode = getattr(self._engine, "last_decode", None)
         return dict(decode) if isinstance(decode, dict) else None
@@ -342,6 +364,7 @@ class StreamingSession:
             raw_text, dt = self._transcribe_one(segment_audio)
             usage = self._engine_usage()
             decode = self._engine_decode()
+            features = self._segment_features(segment_audio)
             attempts = [
                 {
                     "kind": "original",
@@ -463,6 +486,7 @@ class StreamingSession:
                                 "audio_sec": round(audio_sec, 2),
                                 "transcribe_sec": round(dt, 2),
                                 "rms": round(rms, 5),
+                                **({"audio_features": features} if features else {}),
                                 "fallback": True,
                                 "fallback_succeeded": fallback_succeeded,
                                 "fallback_exhausted": not fallback_succeeded,
@@ -521,6 +545,7 @@ class StreamingSession:
                         "transcribe_sec": round(dt, 2),
                         "ratio": round(dt / audio_sec, 3) if audio_sec > 0 else 0,
                         "rms": round(rms, 5),
+                        **({"audio_features": features} if features else {}),
                         "raw": raw_text,
                         "processed": "",
                         "empty": False,
@@ -554,6 +579,7 @@ class StreamingSession:
                         "transcribe_sec": round(dt, 2),
                         "ratio": round(dt / audio_sec, 3) if audio_sec > 0 else 0,
                         "rms": round(rms, 5),
+                        **({"audio_features": features} if features else {}),
                         "raw": "",
                         "processed": "",
                         "empty": True,
@@ -583,6 +609,7 @@ class StreamingSession:
                     "transcribe_sec": round(dt, 2),
                     "ratio": round(dt / audio_sec, 3) if audio_sec > 0 else 0,
                     "rms": round(rms, 5),
+                    **({"audio_features": features} if features else {}),
                     "raw": raw_text,
                     "processed": processed,
                     "empty": False,

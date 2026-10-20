@@ -91,6 +91,7 @@ streaming:
 logging:
   mode: full        # off / errors / full；目前個人開發環境保留完整診斷資料
   max_audio_gib: 2 # 淘汰 rolling pool 最舊音訊；metadata 與已升格 corpus 不刪
+  audio_features: true # 每段存音節估計、有聲秒數、訊噪比等，供錯誤分析；約轉錄時間的 4%（experiments/feature_cost.py）
 
 recovery:
   enabled: true     # 異常關閉後復原尚未辨識完成的錄音；成功後依 logging.mode 清理音訊
