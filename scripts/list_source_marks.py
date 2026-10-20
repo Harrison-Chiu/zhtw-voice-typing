@@ -8,7 +8,7 @@ Usage:
     python scripts/list_source_marks.py                       # 預設文件的全部標記
     python scripts/list_source_marks.py --since fd90bb9       # 只列該 commit 之後改到的行（收尾查證用）
     python scripts/list_source_marks.py CLAUDE.md TODO.md     # 指定檔案
-    python scripts/list_source_marks.py --json out.json
+    python scripts/list_source_marks.py --json out.json     # 每題多一欄 para：該行所在的整段
 
 The pattern deliberately over-matches (any 「使用者」, any `observed`): the checker
 decides whether a hit is a real mark; a missed mark cannot be recovered later.
@@ -37,6 +37,7 @@ DEFAULT_FILES = [
     "docs/vad-experiment-plan.md",
     "docs/macos-port-plan.md",
     "docs/index-html-gaps.md",
+    "docs/error-labels-plan.md",
     "README.md",
     "experiments/README.md",
 ]
@@ -48,6 +49,26 @@ MARK_RE = re.compile(
     r"|\b(?:observed|derived|hypothesis)\b"
     r"|來源未考"
 )
+
+
+def paragraph(lines: list[str], i: int) -> str:
+    """The block around line index `i`, bounded by blank lines and headings.
+
+    For a heading, the heading and the block under it (a mark on a heading covers its section).
+    """
+    if lines[i].startswith("#"):
+        j = i + 1
+        while j < len(lines) and not lines[j].strip():
+            j += 1
+        if j >= len(lines) or lines[j].startswith("#"):
+            return lines[i]
+        return lines[i] + "\n\n" + paragraph(lines, j)
+    a = b = i
+    while a > 0 and lines[a - 1].strip() and not lines[a - 1].startswith("#"):
+        a -= 1
+    while b + 1 < len(lines) and lines[b + 1].strip() and not lines[b + 1].startswith("#"):
+        b += 1
+    return "\n".join(lines[a : b + 1])
 
 
 def changed_lines(since: str, path: str) -> set[int] | None:
@@ -80,7 +101,8 @@ def main() -> int:
         if not path.exists():
             continue
         only = changed_lines(args.since, rel) if args.since else None
-        for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for no, line in enumerate(lines, 1):
             if only is not None and no not in only:
                 continue
             marks = MARK_RE.findall(line)
@@ -92,6 +114,7 @@ def main() -> int:
                         "line": no,
                         "marks": marks,
                         "text": line.strip(),
+                        "para": paragraph(lines, no - 1),
                     }
                 )
 
