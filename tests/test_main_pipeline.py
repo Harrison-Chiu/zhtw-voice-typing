@@ -61,3 +61,26 @@ def test_tw_glyphs_can_be_turned_off():
     pipeline = build_pipeline(config, include_output=False)
 
     assert pipeline.run("因为") == "因爲"
+
+
+def test_hesitations_kept_by_default():
+    pipeline = build_pipeline(make_config(localize=False), include_output=False)
+
+    assert pipeline.run("呃，我觉得嗯这个") == "呃，我覺得嗯這個"
+
+
+def test_hesitations_dropped_when_enabled_and_punctuation_tidied():
+    """只刪呃、嗯；留下的停頓標點不能變成「，好」「好，，那」。"""
+    config = make_config(localize=False)
+    config["processing"]["drop_hesitations"] = True
+    pipeline = build_pipeline(config, include_output=False)
+
+    assert pipeline.run("嗯，好。") == "好。"
+    assert pipeline.run("好，嗯，那个") == "好，那個"
+    assert pipeline.run("所以，呃。") == "所以。"
+    assert pipeline.run("好。嗯，那个") == "好。那個"
+    assert pipeline.run("对吗？嗯……然后") == "對嗎？然後"
+    assert pipeline.run("我觉得呃这个") == "我覺得這個"
+    assert pipeline.run("呃……我想") == "我想"
+    assert pipeline.run("嗯嗯。") == ""
+    assert pipeline.run("啊，对吧？") == "啊，對吧？"

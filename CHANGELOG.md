@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- docs: 自動任務「正規化」補 8：診斷網頁在瀏覽器開過，新層級篩選的數字一致、沒有 JS 錯誤 (pending)
+- feat(processing): 「呃、嗯」輸出開關 `processing.drop_hesitations`（預設關），刪完整理停頓標點；全部 4469 段檢查沒有怪標點 (pending)
+- docs: 自動任務「正規化」補 8：診斷網頁在瀏覽器開過，新層級篩選的數字一致、沒有 JS 錯誤 (3045a5c)
 - feat(experiments): kNN 特徵消融：拿掉轉錄耗時 AUC 0.917 → 0.734，kNN 分得開主要靠 D14 已在看的延遲 (6b15f38)
 - feat(experiments): kNN 距離跟 FW 信心值合起來 `experiments/knn_plus_confidence.py`：AUC 0.917 → 0.929，但最可疑那一頭沒多抓到（重疊 19／25） (e9c7c41)
 - feat(experiments): 合起來的建議層級 `experiments/proposed_tiers.py`：對凍結換 24 段，FW 信心值 AUC 0.878 → 0.896，之前的結論不用重算 (31e7f56)
