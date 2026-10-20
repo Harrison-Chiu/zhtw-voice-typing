@@ -13,6 +13,10 @@ negative controls (identical after normalisation, at least 8 characters) and pos
 
     uv run python experiments/disagreement_judge.py build      # batches for two judges
     uv run python experiments/disagreement_judge.py score      # after the judges wrote answers
+    uv run python experiments/disagreement_judge.py build --min-sec 10 --max-sec 10000  # item 28
+
+The default range is 3-10 s (item 26, files directly in the output folder); another range writes to
+a subfolder named after it. If a range has more than N_BIG large disagreements, N_BIG are sampled.
 
 Batches, keys and answers stay in `data/logs/review/disagreement_judge/` (gitignored, they hold
 transcripts). Printed output is counts only.
@@ -37,15 +41,19 @@ from asr_input.eval.signals import scan_segment  # noqa: E402
 
 OUT = REVIEW / "disagreement_judge"
 MID = 0.1
-N_MID, N_NEG, N_POS = 40, 15, 10
+N_BIG, N_MID, N_NEG, N_POS = 40, 40, 15, 10
 JUDGES = (1, 2)
 
 
-def population() -> tuple[dict, dict, dict]:
+def out_dir(lo: float, hi: float) -> Path:
+    return OUT if (lo, hi) == (3.0, 10.0) else OUT / f"{lo:g}-{hi:g}"
+
+
+def population(lo: float, hi: float) -> tuple[dict, dict, dict]:
     recs = {
         f"{r['job_id']}:{r['segment_index']}": r
         for r in load_segments(DB)
-        if 3.0 <= (r["audio_sec"] or 0) < 10.0 and r["processed_text"].strip()
+        if lo <= (r["audio_sec"] or 0) < hi and r["processed_text"].strip()
     }
     qw = {**baseline(), **load_new()}
     keys = [k for k in recs if k in qw]
@@ -59,10 +67,13 @@ def loop(text: str, rng: random.Random) -> str:
     return text[: i + n] + text[i : i + n] * 3 + text[i + n :]
 
 
-def build() -> None:
-    recs, qw, cer = population()
+def build(lo: float, hi: float) -> None:
+    recs, qw, cer = population(lo, hi)
+    out = out_dir(lo, hi)
     rng = random.Random(0)
     big = sorted(k for k in cer if cer[k] > BIG)
+    if len(big) > N_BIG:
+        big = sorted(rng.sample(big, N_BIG))
     mid = sorted(k for k in cer if MID < cer[k] <= BIG)
     zero = sorted(
         k for k in cer if cer[k] == 0 and len(normalize(recs[k]["processed_text"], S2T)) >= 8
@@ -83,7 +94,7 @@ def build() -> None:
                     "sec": round(recs[k]["audio_sec"], 2),
                 }
             )
-    OUT.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for j in JUDGES:
         r = random.Random(100 + j)
         order = items[:]
@@ -101,25 +112,26 @@ def build() -> None:
                     "fw": "A" if fw_is_a else "B",
                 }
             )
-        (OUT / f"batch_{j}.jsonl").write_text(
+        (out / f"batch_{j}.jsonl").write_text(
             "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8"
         )
-        (OUT / f"key_{j}.json").write_text(json.dumps(keyrows, indent=1), encoding="utf-8")
+        (out / f"key_{j}.json").write_text(json.dumps(keyrows, indent=1), encoding="utf-8")
     print(
         f"題目 {len(items)}：差異 > {BIG:.0%} {len(big)}、{MID:.0%}–{BIG:.0%} 抽 {len(mid)}、陰性 {len(neg)}、陽性 {len(pos)}"
     )
-    print(f"批次寫到 {OUT}（batch_1／batch_2）")
+    print(f"有 Qwen 的段 {len(cer)}；批次寫到 {out}（batch_1／batch_2）")
 
 
-def score() -> None:
-    recs, _, cer = population()
+def score(lo: float, hi: float) -> None:
+    recs, _, cer = population(lo, hi)
+    out = out_dir(lo, hi)
     judged: dict[str, list[tuple[str, str]]] = {}
     group: dict[str, str] = {}
     for j in JUDGES:
         keyrows = {
-            r["id"]: r for r in json.loads((OUT / f"key_{j}.json").read_text(encoding="utf-8"))
+            r["id"]: r for r in json.loads((out / f"key_{j}.json").read_text(encoding="utf-8"))
         }
-        for line in (OUT / f"answer_{j}.jsonl").read_text(encoding="utf-8").splitlines():
+        for line in (out / f"answer_{j}.jsonl").read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             a = json.loads(line)
@@ -159,8 +171,10 @@ def score() -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=("build", "score"))
+    ap.add_argument("--min-sec", type=float, default=3.0)
+    ap.add_argument("--max-sec", type=float, default=10.0)
     args = ap.parse_args()
-    build() if args.cmd == "build" else score()
+    (build if args.cmd == "build" else score)(args.min_sec, args.max_sec)
     return 0
 
 
