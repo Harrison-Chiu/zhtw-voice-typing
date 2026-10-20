@@ -11,6 +11,8 @@ repeat: 10 error + 10 clean segments (base labels of `outlier_vs_listener.labels
 third: all `split` segments + 20 `strong` + 20 `clean` (tiers of 9.2) sent to
   `fish-audio/transcribe-1`. Pass: >= 18/20 strong also >= 0.5 from faster-whisper by the third
   listener; <= 1/20 clean >= 0.5. Split segments: which listener's answer the third one agrees with.
+fill: the third listener for every segment of the given tiers it has not heard yet (2026-10-20,
+  for `three_way_diagnosis.py`, so every tier but clean has three listeners). Counts only.
 
 `--n` takes a prefix of the fixed-seed selection so sending grows 1 -> 10 -> all and reuses what
 earlier steps sent. Results (contain transcripts) go to `experiments/results/listener_checks/`;
@@ -19,6 +21,7 @@ the terminal gets counts only.
 Usage:
     python experiments/listener_checks.py repeat --n 1
     python experiments/listener_checks.py third --n 10
+    python experiments/listener_checks.py fill --n 10 --tiers strong boundary_error boundary_other one
 """
 
 from __future__ import annotations
@@ -188,18 +191,35 @@ def third(conn, n: int, max_cost: float, timeout: float) -> None:
     print(f"  答案未定 {len(got)} 段：" + "、".join(f"{k} {v}" for k, v in out.items()))
 
 
+def fill(conn, n: int, max_cost: float, timeout: float, names: list[str]) -> None:
+    items = population(conn)[:LIMIT]
+    t = tiers(items, load_results(OUT_DIR / FIRST), load_results(OUT_DIR / SECOND))
+    out = RESULTS / f"third__{THIRD.replace('/', '__')}.jsonl"
+    before = load_results(out)
+    todo = sorted(k for k, v in t.items() if v in names and not has_text(before, k))
+    rng = random.Random(SEED)
+    rng.shuffle(todo)
+    print(f"還沒聽過的 {len(todo)} 段（{'、'.join(names)}），這次送前 {min(n, len(todo))} 段")
+    done = send(THIRD, todo[:n], out, conn, max_cost, timeout)
+    print(f"  有文字的 {sum(has_text(done, k) for k in todo[:n])} 段")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("check", choices=("repeat", "third"))
+    ap.add_argument("check", choices=("repeat", "third", "fill"))
     ap.add_argument("--n", type=int, required=True, help="取固定順序的前幾段")
     ap.add_argument("--max-cost", type=float, default=0.05, help="每個結果檔的累計費用上限（美元）")
     ap.add_argument("--timeout", type=float, default=45.0, help="每段請求逾時秒數")
+    ap.add_argument("--tiers", nargs="+", default=["strong"], help="fill 用：要補的層級")
     args = ap.parse_args()
     RESULTS.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
-    (repeat if args.check == "repeat" else third)(conn, args.n, args.max_cost, args.timeout)
+    if args.check == "fill":
+        fill(conn, args.n, args.max_cost, args.timeout, args.tiers)
+    else:
+        (repeat if args.check == "repeat" else third)(conn, args.n, args.max_cost, args.timeout)
     conn.close()
     return 0
 
