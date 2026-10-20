@@ -11,6 +11,28 @@ import numpy as np
 from asr_input.asr.base import ASREngine
 
 
+def decode_summary(segments) -> dict:
+    """Per-segment values faster-whisper computes anyway; keeping them costs no inference.
+
+    avg_logprob and the fallback temperature separate errors from clean short segments
+    (docs/error-labels-plan.md section 3); the rest is kept for later analysis.
+    """
+    return {
+        "segments": [
+            {
+                "start": round(seg.start, 2),
+                "end": round(seg.end, 2),
+                "avg_logprob": round(seg.avg_logprob, 4),
+                "temperature": seg.temperature,
+                "compression_ratio": round(seg.compression_ratio, 3),
+                "no_speech_prob": round(seg.no_speech_prob, 4),
+                "tokens": len(seg.tokens),
+            }
+            for seg in segments
+        ]
+    }
+
+
 class WhisperFWEngine(ASREngine):
     def __init__(
         self,
@@ -46,6 +68,7 @@ class WhisperFWEngine(ASREngine):
         if self._model is None:
             raise RuntimeError("Model not loaded. Call load() first.")
 
+        self.last_decode = None
         segments, _ = self._model.transcribe(
             audio.astype(np.float32),
             language=self.language,
@@ -54,6 +77,8 @@ class WhisperFWEngine(ASREngine):
             initial_prompt=self.initial_prompt or None,
             hotwords=self.hotwords or None,
         )
+        segments = list(segments)
+        self.last_decode = decode_summary(segments)
         return "".join(seg.text for seg in segments).strip()
 
     def unload(self) -> None:

@@ -98,6 +98,11 @@ def capture_and_transcribe(
                     "transcribe_sec": round(transcribe_sec, 3),
                     "raw": raw_text,
                     "processed": processed_text,
+                    **(
+                        {"decode": decode}
+                        if (decode := getattr(engine, "last_decode", None))
+                        else {}
+                    ),
                 }
             ],
         )

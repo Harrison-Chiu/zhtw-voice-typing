@@ -208,6 +208,10 @@ class StreamingSession:
         dt = time.time() - t0
         return raw_text, dt
 
+    def _engine_decode(self) -> dict | None:
+        decode = getattr(self._engine, "last_decode", None)
+        return dict(decode) if isinstance(decode, dict) else None
+
     def _engine_usage(self) -> dict | None:
         usage = getattr(self._engine, "last_usage", None)
         if usage is None:
@@ -237,6 +241,8 @@ class StreamingSession:
         step_ms = 100
 
         last_results: list[tuple[str, float, float]] = []
+        # Decoder by-products of last_results, in the same order (tuples stay 3-wide for callers).
+        self._last_fallback_decodes: list[dict | None] = []
         prev_seg_lens: tuple[int, ...] = (len(audio),)
 
         silence_ms = start_ms
@@ -271,11 +277,13 @@ class StreamingSession:
                 )
 
             results: list[tuple[str, float, float]] = []
+            decodes: list[dict | None] = []
             any_hallucination = False
 
             for sub_audio in sub_segments:
                 sub_sec = len(sub_audio) / self._sample_rate
                 raw, dt = self._transcribe_one(sub_audio)
+                decodes.append(self._engine_decode())
                 if self._verbose:
                     warn = " ⚠仍幻覺" if dt > self._hallucination_threshold else ""
                     print(
@@ -287,6 +295,7 @@ class StreamingSession:
                     any_hallucination = True
 
             last_results = results
+            self._last_fallback_decodes = decodes
             if not any_hallucination:
                 return results, True
 
@@ -332,6 +341,7 @@ class StreamingSession:
 
             raw_text, dt = self._transcribe_one(segment_audio)
             usage = self._engine_usage()
+            decode = self._engine_decode()
             attempts = [
                 {
                     "kind": "original",
@@ -341,6 +351,7 @@ class StreamingSession:
                     "adopted": False,
                     "settings": {"sample_rate": self._sample_rate},
                     **({"usage": usage} if usage else {}),
+                    **({"decode": decode} if decode else {}),
                 }
             ]
             adopted_attempt = 0
@@ -360,6 +371,7 @@ class StreamingSession:
                 normalized_attempt = self._try_rms_normalize(segment_audio)
                 if normalized_attempt is not None:
                     normalized, raw_norm, dt_norm = normalized_attempt
+                    norm_decode = self._engine_decode()
                     attempts.append(
                         {
                             "kind": "rms_normalize",
@@ -371,6 +383,7 @@ class StreamingSession:
                                 "target_rms": self._fallback_rms_target,
                                 "samples_changed": not np.array_equal(normalized, segment_audio),
                             },
+                            **({"decode": norm_decode} if norm_decode else {}),
                         }
                     )
                     if dt_norm <= self._hallucination_threshold:
@@ -405,7 +418,9 @@ class StreamingSession:
 
                     if fallback_results:
                         sub_stats = []
-                        for sub_raw, sub_sec, sub_dt in fallback_results:
+                        sub_decodes = getattr(self, "_last_fallback_decodes", [])
+                        for sub_i, (sub_raw, sub_sec, sub_dt) in enumerate(fallback_results):
+                            sub_decode = sub_decodes[sub_i] if sub_i < len(sub_decodes) else None
                             rejected = self._is_unrecoverable_hallucination(sub_sec, sub_dt)
                             if sub_raw.strip() and not rejected:
                                 processed = self._pipeline.run(sub_raw)
@@ -436,6 +451,7 @@ class StreamingSession:
                                     "adopted": not rejected,
                                     "rejected": rejected,
                                     "settings": {"fallback_silence_ms": self._fallback_silence_ms},
+                                    **({"decode": sub_decode} if sub_decode else {}),
                                 }
                             )
 

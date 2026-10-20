@@ -12,6 +12,10 @@ class ASREngine(ABC):
     # engines must override this because transport latency is not a quality signal.
     transcription_latency_is_quality_signal = True
 
+    # Decoder by-products of the last transcribe() call (confidence, sampling fallback),
+    # stored with each attempt for later error analysis. None when the engine has none.
+    last_decode: dict | None = None
+
     @abstractmethod
     def load(self) -> None:
         """Load model into memory / GPU."""
