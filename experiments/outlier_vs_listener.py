@@ -72,6 +72,26 @@ def auc(y: np.ndarray, s: np.ndarray) -> float:
     return float(roc_auc_score(y, s)) if 0 < y.sum() < len(y) else float("nan")
 
 
+def outlier_scores(conn: sqlite3.Connection, k: int = 10, seed: int = 20261013):
+    """Features and unsupervised scores for every segment in the DB, in one key order."""
+    rows = conn.execute(
+        "SELECT job_id, segment_index, audio_sec, transcribe_sec, "
+        "COALESCE(processed_text, raw_text, '') FROM segments WHERE audio_sec > 0"
+    ).fetchall()
+    keys, feats = [], []
+    for job, idx, a, dt, text in rows:
+        f = text_features(text, a)
+        f["log_audio"] = math.log(a)
+        f["log_dt"] = math.log(max(dt or 0.0, 0.01))
+        keys.append(f"{job}:{idx}")
+        feats.append([f[name] for name in FEATURES])
+    raw = np.array(feats)
+    X = robust_z(raw)
+    iso = -IsolationForest(n_estimators=300, random_state=seed).fit(X).score_samples(X)
+    dist, _ = NearestNeighbors(n_neighbors=k + 1).fit(X).kneighbors(X)
+    return keys, raw, X, iso, dist[:, 1:].mean(axis=1)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -85,25 +105,9 @@ def main() -> int:
 
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     lab = labels(conn, args.limit)
-    rows = conn.execute(
-        "SELECT job_id, segment_index, audio_sec, transcribe_sec, "
-        "COALESCE(processed_text, raw_text, '') FROM segments WHERE audio_sec > 0"
-    ).fetchall()
+    keys, raw, X, iso, knn_dist = outlier_scores(conn, args.k, args.seed)
     conn.close()
-    keys, feats = [], []
-    for job, idx, a, dt, text in rows:
-        f = text_features(text, a)
-        f["log_audio"] = math.log(a)
-        f["log_dt"] = math.log(max(dt or 0.0, 0.01))
-        keys.append(f"{job}:{idx}")
-        feats.append([f[name] for name in FEATURES])
-    raw = np.array(feats)
-    X = robust_z(raw)
     pos = {k: i for i, k in enumerate(keys)}
-
-    iso = -IsolationForest(n_estimators=300, random_state=args.seed).fit(X).score_samples(X)
-    dist, _ = NearestNeighbors(n_neighbors=args.k + 1).fit(X).kneighbors(X)
-    knn_dist = dist[:, 1:].mean(axis=1)
 
     idx = np.array([pos[k] for k in lab if k in pos])
     y = np.array([lab[k] for k in lab if k in pos])

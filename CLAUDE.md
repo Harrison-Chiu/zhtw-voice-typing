@@ -88,6 +88,7 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 | `docs/asr-benchmark-proposal.md` | A 線資料、gold、指標、runner 與報告規格 | — |
 | `docs/faster-whisper-customization-plan.md` | B 線 faster-whisper／CT2 修改層級與候選技術 | — |
 | `docs/faster-whisper-source-map.md` | B 線上游原始碼對照（sequential 與 batched 的差異） | — |
+| `docs/error-labels-plan.md` | E 線錯誤標籤的把握、失效類型、工具清點、推測規劃與待討論點子 | 狀態與定案（→roadmap） |
 | `docs/vad-experiment-plan.md` | C 線 E0–E6 實驗與取代 Silero 的 gate | — |
 | `docs/macos-port-plan.md` | G 線 macOS 障礙清單、解法路線與待驗證未知數 | — |
 | `docs/index-html-gaps.md` | `docs/index.html` 與現況的落差清單（F 線翻新前的輸入） | — |
