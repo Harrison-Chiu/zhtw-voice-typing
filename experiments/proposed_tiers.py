@@ -41,7 +41,7 @@ def auc(pos: list[float], neg: list[float]) -> float:
     return wins / (len(pos) * len(neg))
 
 
-def main() -> int:
+def proposed_tiers() -> dict[str, str]:
     sources, meta = load_sources()
     common = [k for k, s in sources.items() if all(s.get(x) is not None for x in SOURCES)]
     fam = families_at(identical_rates(sources, common), len(common), RATIO)
@@ -60,6 +60,12 @@ def main() -> int:
         if t == EMPTY and sec > 0 and len(m3(s.get("fw") or "")) / sec >= CPS:
             t = "strong"
         proposed[key] = t
+    return proposed
+
+
+def main() -> int:
+    _, meta = load_sources()
+    proposed = proposed_tiers()
     frozen = {k: m["tier"] for k, m in meta.items()}
     print("建議層級：", dict(Counter(proposed.values()).most_common()))
     moves = Counter(f"{frozen[k]}→{t}" for k, t in proposed.items() if t != frozen[k])
