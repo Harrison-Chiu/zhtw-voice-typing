@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- docs: 自動任務「正規化」補 4：聽者全空時 FW 每秒 10 字以上仍算強錯（乾淨段最多 7.8）；D15 上線後這類段都已被捨棄 (pending)
+- feat(experiments): 合起來的建議層級 `experiments/proposed_tiers.py`：對凍結換 24 段，FW 信心值 AUC 0.878 → 0.896，之前的結論不用重算 (pending)
+- docs: 自動任務「正規化」補 4：聽者全空時 FW 每秒 10 字以上仍算強錯（乾淨段最多 7.8）；D15 上線後這類段都已被捨棄 (0963344)
 - feat(eval): 層級規則加「同族一票」與「聽者全空另標」（預設關）；fish-audio 跟 Qwen 併成一族後加 F3 只多 2 段換層級，`experiments/correlated_sources.py` (e275975)
 - docs: 自動任務「正規化」補 2：換層級的 35 段逐段讀過；F3 跟 QW 原文一致率高、不像獨立聽者，層級建議先只用 QW＋AA（19 段換層級） (7279cc7)
 - docs: 自動任務「正規化」收尾：`docs/error-labels-plan.md` 9.8、roadmap、本場報告；`experiments/s2t_artifacts.py`：s2t 一對多轉換在真實資料造成的假差異 0 處 (a5ebe4a)
