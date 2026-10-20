@@ -197,6 +197,8 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
 - `scripts/scan_error_candidates.py`、`build_review_queue.py`、`run_benchmark.py` — 輸出寫到 `data/logs/review/`、`data/logs/benchmark/`（gitignore，內含逐字稿）
 - `data/logs/history.sqlite3` — 2026-08-12 起 tray 的轉錄紀錄都在這裡（`jobs` → `segments` → `asr_attempts`），2026-10-13 起 CLI 版也寫這裡（`metadata_json` 的 `entry_point` 是 `cli`，一次錄音一段）。更早的 `data/logs/sessions/` 與 `transcripts.jsonl`
   已於 2026-10-13 用 `scripts/import_legacy_logs.py` 匯入：一次錄音一個 job，session 分段成為它的 segments，來源記在 `legacy_imports`
+  〔實測 2026-10-20〕2026-09-01 以前走過 fallback 重切的 23 段，`segments.processed_text` 是空的，輸出在 `jobs.text`；
+  逐段算字數或比對時要排除或改讀 `jobs.text`（`experiments/long_segment_qwen.py` 把它們分開算）
 - 根目錄只放設定與文件，不放 `.py`。`scripts/` 放手動執行、可重複使用的工具；`experiments/` 放一次性實驗腳本，結果在 `experiments/results/`；`tests/` 放 pytest
 
 ### 擴展模式
