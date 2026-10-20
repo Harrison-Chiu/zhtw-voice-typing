@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- docs: 本場改到的 79 行來源標籤查核，對照題 5／5 抓到，補 9 處重現方法指向與 2 處原話用詞；`list_source_marks.py` 加列 error-labels-plan、JSON 帶整段（自動任務「正規化」補 22） (pending)
+- feat(experiments): 長段 Qwen 基準可用 CPU 跑；10 月下 232 段 FW／QW 字數比 0.997，長段字數變少不是 FW 漏字（自動任務「正規化」補 23） (pending)
+- docs: 本場改到的 79 行來源標籤查核，對照題 5／5 抓到，補 9 處重現方法指向與 2 處原話用詞；`list_source_marks.py` 加列 error-labels-plan、JSON 帶整段（自動任務「正規化」補 22） (dcfaa5a)
 - feat(experiments): E2 寫法裁判重判一致率：675 對一致 86.8%、kappa 0.80，兩次都判只差寫法的 170 對正規化收回 144（自動任務「正規化」補 21） (3bb63f5)
 - feat(experiments): 長段上的正規化：≥ 3 秒段 FW／Qwen CER base 7.02% → 七步 3.21%，剩下的差異只差寫法約 3%（自動任務「正規化」補 20） (d168d82)
 - feat(experiments): 長段 FW／本機 Qwen 字數比的基準（6 月到 10 月上都在 0.99）與 10 月下的現成檢查（要 GPU，約 7 分鐘）；查到 9 月以前 fallback 段的逐段文字是空的（自動任務「正規化」補 19） (089d857)

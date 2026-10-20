@@ -12,8 +12,12 @@ FW text is `segments.processed_text` from `data/logs/history.sqlite3` (read-only
 
     uv run python experiments/long_segment_qwen.py                # report only, no GPU
     uv run python experiments/long_segment_qwen.py --run          # transcribe what is missing
+    CUDA_VISIBLE_DEVICES= uv run python experiments/long_segment_qwen.py --run --device cpu --limit 3
 
-`--run` needs the GPU: close the tray first (FW in the tray and Qwen 1.7B together do not fit
+`--device cpu` runs Qwen on the CPU and leaves the GPU and the tray alone (slower; the control
+segments, which run first, show whether the CPU text matches the GPU baseline). `--limit N` stops
+after N segments, for timing a run before committing to it.
+On the GPU `--run` needs the tray closed first (FW in the tray and Qwen 1.7B together do not fit
 in 8 GB). It transcribes every segment of 3 s or more in `--month` (default the late-October bin,
 232 segments, 36 minutes of audio, about 6 minutes at the RTF 0.145 of
 `experiments/results/qwen_size_benchmark_2026-08-18.md`) plus `--control` baseline segments, whose
@@ -34,6 +38,7 @@ import json
 import random
 import sqlite3
 import statistics
+import time
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -44,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from accuracy_trend import month  # noqa: E402
 from second_listener import audio_spec, read_audio  # noqa: E402
 
+from asr_input.eval.metrics import error_rate  # noqa: E402
 from asr_input.eval.normalize import normalize  # noqa: E402
 from asr_input.paths import logs_dir, project_root  # noqa: E402
 
@@ -79,24 +85,32 @@ def load_new() -> dict[str, str]:
     return {r["key"]: r["text"] for r in rows}
 
 
-def transcribe(con: sqlite3.Connection, keys: list[str]) -> None:
+def transcribe(con: sqlite3.Connection, keys: list[str], device: str) -> None:
     from asr_input.asr.qwen import QwenASREngine
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    engine = QwenASREngine(model_id=MODEL, device="cuda", language="Chinese")
+    t0 = time.perf_counter()
+    engine = QwenASREngine(model_id=MODEL, device=device, language="Chinese")
     engine.load()
+    print(f"  載入 {time.perf_counter() - t0:.0f} 秒", flush=True)
+    done_audio = done_sec = 0.0
     try:
         for i, key in enumerate(keys, start=1):
             spec = audio_spec(con, key)
             if spec is None:
                 continue
             audio, sr = read_audio(spec[0])
+            t0 = time.perf_counter()
             text = engine.transcribe(audio, sr)
+            done_sec += time.perf_counter() - t0
+            done_audio += len(audio) / sr
+            row = {"key": key, "model": MODEL, "device": device, "text": text}
             with OUT.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"key": key, "model": MODEL, "text": text}, ensure_ascii=False))
+                f.write(json.dumps(row, ensure_ascii=False))
                 f.write("\n")
-            if i % 20 == 0 or i == len(keys):
-                print(f"  {i}/{len(keys)}", flush=True)
+            if i % 10 == 0 or i == len(keys) or i <= 3:
+                rtf = done_sec / max(done_audio, 1e-9)
+                print(f"  {i}/{len(keys)}  RTF {rtf:.2f}", flush=True)
     finally:
         engine.unload()
 
@@ -106,6 +120,8 @@ def main() -> int:
     ap.add_argument("--run", action="store_true", help="transcribe missing segments (GPU)")
     ap.add_argument("--month", default="2026-10 下", help="bin label of accuracy_trend.month")
     ap.add_argument("--control", type=int, default=30, help="baseline segments to rerun")
+    ap.add_argument("--device", default="cuda", help="cuda, or cpu to leave the GPU alone")
+    ap.add_argument("--limit", type=int, default=0, help="stop after this many segments")
     args = ap.parse_args()
 
     con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
@@ -122,14 +138,16 @@ def main() -> int:
     new = load_new()
     target = sorted(k for k, s in segs.items() if s[0] == args.month)
     control = random.Random(0).sample(sorted(old), min(args.control, len(old)))
-    missing = [k for k in target + control if k not in new]
+    missing = [k for k in control + target if k not in new]  # control first: is the run comparable?
+    if args.limit:
+        missing = missing[: args.limit]
     minutes = sum(segs[k][1] for k in missing) / 60
     print(
         f"{args.month} 的 ≥ {LONG:g} 秒段 {len(target)}、對照 {len(control)}；還沒跑 {len(missing)} 段，"
         f"音訊 {minutes:.1f} 分，估計 {minutes * RTF + 0.5:.1f} 分鐘（含載入）"
     )
     if args.run and missing:
-        transcribe(con, missing)
+        transcribe(con, missing, args.device)
         new = load_new()
 
     by = defaultdict(list)
@@ -154,6 +172,14 @@ def main() -> int:
         ratio = sum(a for a, _ in pairs) / max(sum(b for _, b in pairs), 1)
         print(
             f"\n對照 {len(pairs)} 段：本次 Qwen／舊 Qwen 總字數比 {ratio:.3f}，字數相同 {same} 段"
+        )
+        rates = [
+            error_rate(normalize(old[k], S2T), normalize(new[k], S2T)) for k in control if k in new
+        ]
+        errors = sum(r.substitutions + r.deletions + r.insertions for r in rates)
+        print(
+            f"正規化後逐字：舊 Qwen 當參考 CER {errors / max(sum(r.ref_length for r in rates), 1):.2%}，"
+            f"完全相同 {sum(r.ref_length > 0 and r.substitutions + r.deletions + r.insertions == 0 for r in rates)} 段"
         )
     return 0
 
