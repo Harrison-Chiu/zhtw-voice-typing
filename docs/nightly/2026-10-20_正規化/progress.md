@@ -33,3 +33,10 @@
   - M3 沒收的 37 對讀過（片段存 `data/logs/review/normalize/e2_missed.txt`）：外文字（印地文、日文假名對漢字）、裁判寬鬆判成寫法的同音字（分份、界介、幾機、記紀）、
     多一個的／這樣／這個、英文對中文的 why、英文拼法、數字對不上、句中的哈。多數不是寫法層能收的或不該收。
     想過補「阿」當語助詞、「唄／嘅」當語尾助詞，全資料只出現 3 次，不改
+- 17:17 **4. 進 src** 完成〔實測〕：`src/asr_input/eval/normalize.py`（七步、各自開關）、`consensus.py`（N 來源距離、一致群、層級），
+  `tests/test_normalize.py` 30 個測試含假的第 4 家；全部 pytest 綠。commit d887489
+  - 回歸：`consensus.tier` 用 9.2 的 norm／loose、只 QW＋AA，747/747 段跟凍結層級一致
+  - 新正規化、QW＋AA＋F3 重算 747 段（只統計，凍結不改）：改變 39 段——split→strong 18、boundary_error→clean 7、split→one 2、
+    boundary_other→clean 2，其餘各 1（boundary_other→boundary_error、clean→boundary_error、spelling→clean、boundary_other→one、strong→boundary_error、one→clean）。
+    split→strong 多是 F3 跟另一家聽者一致，補上了「別的答案」；新層級沒有 spelling 那步（新正規化已經含寫法）
+  - 網頁 `three_way_diagnosis.py` 加「新：層級」、每家「／新 距離」與新層級篩選，重新產生（gitignore），頁內 JS 語法檢查通過，沒在瀏覽器開過

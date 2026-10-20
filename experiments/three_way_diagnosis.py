@@ -52,7 +52,10 @@ from outlier_vs_listener import FIRST, SECOND  # noqa: E402
 from scan_short_segments import OUT_DIR, has_text, load_results, population  # noqa: E402
 from second_listener import DB, _s2t, norm  # noqa: E402
 
+from asr_input.eval.consensus import distance as norm_distance  # noqa: E402
+from asr_input.eval.consensus import tier as norm_tier  # noqa: E402
 from asr_input.eval.diagnose import canon, segment_tags  # noqa: E402
+from asr_input.eval.normalize import normalize  # noqa: E402
 from asr_input.eval.harmless import HARMLESS  # noqa: E402
 from asr_input.processing.tw_glyphs import TW_GLYPHS  # noqa: E402
 
@@ -63,6 +66,10 @@ VERDICTS = ["相同", "只差寫法", "FW 多數", "FW 多寫字", "強錯", "�
 MEANING = ["意思一樣", "多數一樣", "差一點", "意思不同", "判斷不了", "沒判過"]
 SEMANTIC = REVIEW / "semantic" / "meaning.json"
 _GLYPHS = str.maketrans(TW_GLYPHS)
+
+
+def _new_norm(text: str) -> str:
+    return normalize(text, _s2t)
 
 
 def verdict(t: dict) -> str:
@@ -212,6 +219,13 @@ def main() -> int:
             "type": classify(it["local"], lis["qw"], words) if err and lis.get("qw") else None,
             "tags": t,
         }
+        # 2026-10-20 正規化任務第 4 項: new normalisation, every listener that has text (QW, AA, F3)
+        r["tier_new"] = norm_tier(it["local"], lis, _new_norm, required="qw")
+        r["nd"] = {
+            n: round(norm_distance(it["local"], v, _new_norm), 2)
+            for n, v in lis.items()
+            if v is not None
+        }
         r["verdict"] = verdict(t)
         old = segment_tags(it["local"], lis, it["audio_sec"], _s2t, pinyin=pinyin, skip=HARMLESS)
         r["verdict_old"] = verdict(old)
@@ -223,6 +237,11 @@ def main() -> int:
         r["topics"] = topic_rows(r)
         rows.append(r)
 
+    new_moves = Counter(f"{r['tier']}→{r['tier_new']}" for r in rows if r["tier"] != r["tier_new"])
+    print(
+        "新正規化、QW＋AA＋F3 重算層級（不改凍結）：改變 "
+        + ("、".join(f"{k} {v}" for k, v in new_moves.most_common()) or "無")
+    )
     shift = Counter(
         f"{r['tier']}：{r['verdict_old']}→{r['verdict']}"
         for r in rows
@@ -333,6 +352,8 @@ def render(rows, tables, cols, size, moved) -> str:
             {
                 "key": r["key"][:8] + r["key"][r["key"].rfind(":") :],
                 "tier": r["tier"],
+                "tier_new": r["tier_new"],
+                "nd": r["nd"],
                 "sec": r["sec"],
                 "verdict": r["verdict"],
                 "meaning": r["meaning"],
@@ -387,6 +408,10 @@ GLOSSARY = """<section class="intro"><h2>看之前先讀</h2>
 <h3>差異比例（逐段表每家文字下面的灰色數字）</h3>
 <p>兩份文字先統一寫法（簡轉繁、去標點、統一字形），逐字對齊，數出「不是只差寫法」的字有幾個，
 除以較長那份的字數。0 是一樣或只差寫法，0.5 大約一半的字不同，1 是完全不同。</p>
+<p>「／新」後面的數字、層級欄的「新：」是 2026-10-20 正規化任務的版本（<code>asr_input.eval.normalize</code>）：
+先刪語助詞、語尾助詞、口吃重複，統一字形、他她它、的得地、中文數字，再逐字算「不同的字÷較長那份的字數」，
+不再分哪些差異無害。新層級用所有有字的聽者（QW、AA，有 F3 的段也算進去），沒有「寫法誤標」那一步。
+只是並列參考，凍結的層級沒改。</p>
 <h3>層級：8 種，不是 4 種</h3>
 <p>2026-10-20 凍結，只用 QW、AA 兩家算：差異比例 ≥ 0.5 就算那家不同意 FW。8 種可以看成「算錯的 4 種」加
 「不算錯的 4 種」。「門檻 0.4–0.6 都一樣」是把 0.5 換成 0.4、0.6 重算，結果不變；判斷順序是先看門檻會不會變，
@@ -486,6 +511,7 @@ table.def td,table.def th{{text-align:left;white-space:normal}}td.grp{{color:var
 {heat}
 <section><h2>逐段</h2><div class="filters">
 <label>層級 <select id="ft"><option value="">全部</option>{tiers}</select></label>
+<label>新正規化層級 <select id="fn"><option value="">全部</option>{tiers}</select></label>
 <label>規則裁定 <select id="fv"><option value="">全部</option>{verdicts}</select></label>
 <label>語意裁定 <select id="fm"><option value="">全部</option>{meanings}</select></label>
 <label>標籤 <input id="fg" placeholder="例：script" size="14"></label>
@@ -500,23 +526,23 @@ let cellTag=null;
 function esc(s){{return s==null?'<span class="mut">—</span>':String(s).replace(/[&<>]/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;'}}[c]))}}
 function tags(r){{return Object.values(r.topics).flat()}}
 function draw(){{
- const t=$('ft').value,v=$('fv').value,m=$('fm').value,g=$('fg').value.trim(),s=$('fs').value.trim();
- const out=R.filter(r=>(!t||r.tier===t)&&(!v||r.verdict===v)&&(!m||r.meaning===m)
+ const t=$('ft').value,tn=$('fn').value,v=$('fv').value,m=$('fm').value,g=$('fg').value.trim(),s=$('fs').value.trim();
+ const out=R.filter(r=>(!t||r.tier===t)&&(!tn||r.tier_new===tn)&&(!v||r.verdict===v)&&(!m||r.meaning===m)
   &&(!g||tags(r).some(x=>x.includes(g)))
   &&(!cellTag||(r.topics[cellTag[0]]||[]).includes(cellTag[1]))
   &&(!s||[r.fw,r.qw,r.aa,r.f3].some(x=>x&&x.includes(s))));
  $('cnt').textContent=out.length+' 段'+(cellTag?'（格子：'+cellTag[0]+'／'+cellTag[1]+'）':'');
  $('rows').tBodies[0].innerHTML=out.slice(0,800).map(r=>`<tr><td class="mut">${{r.key}}<br>${{r.sec}} s</td>
- <td class="t">${{r.tier}}<br><b>${{r.verdict}}</b><br><b>${{r.meaning}}</b></td><td>${{esc(r.fw)}}</td>
- <td>${{esc(r.qw)}}<br><small>${{r.h.qw??''}}</small></td><td>${{esc(r.aa)}}<br><small>${{r.h.aa??''}}</small></td>
- <td>${{esc(r.f3)}}<br><small>${{r.h.f3??''}}</small></td>
+ <td class="t">${{r.tier}}<br><small>新：${{r.tier_new}}</small><br><b>${{r.verdict}}</b><br><b>${{r.meaning}}</b></td><td>${{esc(r.fw)}}</td>
+ <td>${{esc(r.qw)}}<br><small>${{r.h.qw??''}}${{r.nd.qw!=null?'／新 '+r.nd.qw:''}}</small></td><td>${{esc(r.aa)}}<br><small>${{r.h.aa??''}}${{r.nd.aa!=null?'／新 '+r.nd.aa:''}}</small></td>
+ <td>${{esc(r.f3)}}<br><small>${{r.h.f3??''}}${{r.nd.f3!=null?'／新 '+r.nd.f3:''}}</small></td>
  <td>${{tags(r).map(x=>'<span class="chip">'+esc(x)+'</span>').join('')}}</td></tr>`).join('');
 }}
 document.querySelectorAll('td.cell').forEach(td=>td.onclick=()=>{{
  cellTag=[td.dataset.topic,td.dataset.tag];$('ft').value=td.dataset.tier;draw();
  $('rows').scrollIntoView({{behavior:'smooth'}})}});
-['ft','fv','fm','fg','fs'].forEach(id=>$(id).oninput=draw);
-$('clr').onclick=()=>{{cellTag=null;['ft','fv','fm','fg','fs'].forEach(id=>$(id).value='');draw()}};
+['ft','fn','fv','fm','fg','fs'].forEach(id=>$(id).oninput=draw);
+$('clr').onclick=()=>{{cellTag=null;['ft','fn','fv','fm','fg','fs'].forEach(id=>$(id).value='');draw()}};
 draw();
 </script></body></html>"""
 
