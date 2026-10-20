@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- refactor(eval): 併族規則搬進 `consensus.families`（聽者、基準對、比例都是參數），三支實驗腳本改用它，結果不變（自動任務「正規化」補 14） (pending)
+- feat(experiments): FW 自我一致性在正規化前後的比較，步驟式只比去標點多收 1 段（自動任務「正規化」補 15） (pending)
+- refactor(eval): 併族規則搬進 `consensus.families`（聽者、基準對、比例都是參數），三支實驗腳本改用它，結果不變（自動任務「正規化」補 14） (0ecfd02)
 - docs: 自動任務「正規化」補 13：E2 沒收回的 37 對分類（音譯 14、虛詞 11、同音字 7、數字串 5），沒有一類能安全收 (526f8bd)
 - feat(eval): benchmark 加步驟式 CER 欄 `metrics.steps_cer`（9.8 正規化，不含語尾助詞與重複兩步）；乾淨段 QW 4.4% → 4.3%、AA 5.9% → 4.4% (e05ab8d)
 - feat(experiments): `proposed_tiers.py` 加語意判斷交叉表：建議層級換的 24 段沒有跟 9.7 語意判斷矛盾，乾淨 641 段沒有意思不同 (75f7dac)
