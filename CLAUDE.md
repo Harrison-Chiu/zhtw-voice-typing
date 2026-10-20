@@ -207,7 +207,7 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
 
 ## 設計決策
 
-有決策要查，讀正本 [`docs/decisions.md`](docs/decisions.md)（D1–D26，各條附理由、來源與重議條件）。
+有決策要查，讀正本 [`docs/decisions.md`](docs/decisions.md)（D1–D27，各條附理由、來源與重議條件）。
 這裡只列還沒主動去讀決策時就會碰到的，以及專案核心的幾條：
 
 - D1 預設引擎是 faster-whisper large-v3-turbo；Qwen3-ASR 1.7B 是可選的研究引擎
@@ -218,6 +218,7 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
 - D22 不為了決定性把 `temperature` 固定成 0：會讓絕對時間的幻覺偵測在部分短段失效
 - D23 麥克風故障看有沒有資料流，不看音量；不針對特定裝置寫死
 - D26 轉錄紀錄的音訊直接寫 FLAC（無損）；改有損要先過 codec 逐字交叉測試
+- D27 OpenCC 之後補 6 個台灣標準字形（纔→才、裏→裡等，`processing.tw_glyphs`）；只收同詞同義、只差字形的字
 - 環境、build 與程式碼風格（uv、Python 3.12、src layout、ruff）見 `pyproject.toml`
 
 ## 目前狀態

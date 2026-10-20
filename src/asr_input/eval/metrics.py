@@ -154,6 +154,22 @@ def tokenize_mixed(text: str) -> list[str]:
     return _WORD_RE.findall(_SPACE_RE.sub(" ", text).strip())
 
 
+# Differences a reader would not call a recognition error (docs/error-labels-plan.md 7–9):
+# fillers, 他／她／它 and glyph variants, Arabic against Chinese digits. Folding 她 into 他
+# loses meaning, so this is a metric view only; the tray output keeps them (D27).
+LOOSE_FILLERS = re.compile(r"[呃嗯啊哦喔哎欸誒诶唉呀耶]|mm-?hmm|(?:um|uh|hmm|mm)", re.IGNORECASE)
+LOOSE_FOLD = str.maketrans(
+    {"她": "他", "它": "他", "祂": "他", "裏": "裡", "纔": "才", "爲": "為", "羣": "群", "喫": "吃"}
+    | {d: c for d, c in zip("0123456789", "〇一二三四五六七八九", strict=True)}
+)
+
+
+def loose_text(text: str, to_traditional: Callable[[str], str] | None = None) -> str:
+    """Normalized CER text, then fillers dropped and variants, pronouns and digits folded."""
+    text = strip_punctuation(normalize_text(text, to_traditional))
+    return LOOSE_FILLERS.sub("", text).translate(LOOSE_FOLD).lower()
+
+
 # --- headline metrics ------------------------------------------------------
 
 
@@ -170,6 +186,13 @@ def normalized_cer(
         strip_punctuation(normalize_text(ref, to_traditional)),
         strip_punctuation(normalize_text(hyp, to_traditional)),
     )
+
+
+def loose_cer(
+    ref: str, hyp: str, *, to_traditional: Callable[[str], str] | None = None
+) -> ErrorRate:
+    """CER on `loose_text`; reported beside normalized CER, never instead of it."""
+    return error_rate(loose_text(ref, to_traditional), loose_text(hyp, to_traditional))
 
 
 def mer(ref: str, hyp: str) -> ErrorRate:
@@ -355,6 +378,7 @@ def evaluate_pair(
     result = {
         "strict_cer": strict_cer(ref, hyp).as_dict(),
         "normalized_cer": normalized_cer(ref, hyp, to_traditional=to_traditional).as_dict(),
+        "loose_cer": loose_cer(ref, hyp, to_traditional=to_traditional).as_dict(),
         "mer": mer(ref, hyp).as_dict(),
         "punctuation": punctuation_f1(ref, hyp),
         "insertion_runs": insertion_runs(ref, hyp),

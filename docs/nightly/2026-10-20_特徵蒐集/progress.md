@@ -29,3 +29,63 @@
     這次沒對照原始碼），等於改了 production 輸出，超出「只記錄」的範圍。交 Harrison 決定
 - 特徵只用 numpy（沒有 librosa、torch），在轉錄 worker 裡、轉錄之後算；失敗時不影響轉錄
 - tests：`tests/test_audio_features.py` 6 個，pytest 350 passed
+
+## 12:1x 第 3 項：歷史段補算特徵
+
+〔實測〕`experiments/segment_features.py --limit 747 --rerun`：有標籤的 747 段加上 FW 重現性驗證集，共 784 列，約 6 分鐘。
+輸出 `data/logs/features/segment_features_2026-10-20.jsonl`、FW 重跑 `fw_rerun_2026-10-20.jsonl`（gitignore）
+- 50 段先看分布時發現音節估計退化：舊版（固定門檻＋峰數）跟字數的 Spearman 只有 0.08。
+  改成相對門檻（該段能量 p95 往下 15 dB、絕對下限 -50 dB）＋峰值顯著度 3 dB、最小間距 10 frame 後，
+  87 段上 0.79；正常段每音節 1.12 字、幻覺段 4.25 字。改在 `src/asr_input/audio/features.py`，tray 用的是同一個函式
+- 784 列的分布：音節中位 4、有聲秒數中位 1.39；`voiced_share` 中位 0.98（幾乎都是 1，鑑別力低）；
+  `max_compression_ratio` 與自己算的 `zlib_ratio` 幾乎相同；RMS／VAD 欄位只有 tray 錄的 506 段有
+- 沒擴到全部 4504 段：第 4 項看到音訊特徵單獨加進去沒幫助（見下），補算其餘段的價值不夠
+
+## 12:2x 第 4 項：特徵對標籤
+
+〔實測〕`experiments/feature_vs_labels.py --limit 747`。標籤只來自聽者，特徵都沒參與，不是循環論證。
+基準（錯 91 vs 乾淨 639；對照：avg_logprob 56、kNN 距離 58、最短音訊 41，都是前 91 段抓到的錯數）：
+- 單一特徵 AUC（前 91 抓到）：`mean_word_prob` 0.892（51）、`min_avg_logprob` 0.887（57）、`low_word_share` 0.858（52）、
+  `audio_sec` 0.818（41）、`syllables` 0.807（39）、`max_temperature` 0.801（56）、`chars_per_syllable` 0.683
+- 強錯 45 vs 乾淨 631：`chars_per_syllable` AUC 0.775，符合計畫預期的 > 0.75
+- 邏輯迴歸 5 折、5 個切法平均（前 N 抓到／AUC；N＝錯數）：
+
+  | 特徵組 | 基準 /91 | 強錯 /45 |
+  |---|---|---|
+  | avg_logprob 單一 | 56.0／0.882 | 25.4／0.896 |
+  | 解碼摘要（tray 已存） | 60.0／0.911 | 29.2／0.905 |
+  | 解碼＋音訊／DB 全部 | 55.4／0.887 | 22.0／0.870 |
+  | 解碼＋音訊＋文字 | 57.2／0.881 | 26.4／0.891 |
+  | 再加字詞機率（要 word_timestamps） | 61.2／0.912 | 29.4／0.941 |
+  | 只有音訊／DB | 40.2／0.805 | 13.8／0.802 |
+  | 解碼＋音節四項（chars_per_syllable、audio_sec、syllables、voiced_sec） | 60.6／0.922 | 29.0／0.953 |
+
+- 把全部音訊特徵塞進去反而變差。換正則化（L2 C=0.05、L1 C=0.1／0.03）重跑，全部音訊仍不比只用解碼好；
+  只加音節四項的那組在兩種看法都最好（強錯的 AUC 0.905→0.953），前 N 抓到的數量則跟解碼摘要差不多。
+  〔推測〕多數音訊特徵（訊噪比、頻譜平坦度、峰值因數、有基頻比例）跟標籤無關，只加雜訊；依據：它們單獨的 AUC 0.39–0.62
+- AUC 接近 0.5 的音訊特徵按來源分：有標籤的段全部來自 tray，改按「有沒有 RMS 欄位」（tray 新舊版）分開算，
+  兩邊 AUC 相近（例：訊噪比 0.41／0.49、頻譜平坦度 0.62／0.62），不是來源混在一起造成的
+- 排最前面 5 段的類型：`min_avg_logprob` 是 prompt 漏出 1、長句 3、外語 1；`mean_word_prob` 是外語 2、prompt 2、乾淨 1
+- 結論：tray 已存的解碼摘要是現成最好的；音訊特徵裡只有音節估計（配上字數）有用，其他留在 log 但分析時不用。
+  word_timestamps 的字詞機率在強錯上 AUC 再高 0.04，但會改 production 輸出（見 11:57），仍交 Harrison 決定
+
+## 12:4x 第 5 項：無傷大雅的差異
+
+- 對齊分類抽成 `src/asr_input/eval/harmless.py`（filler／variant／numeral／repeat／homophone／near-sound／other），
+  `tests/test_harmless.py` 3 個。`experiments/label_robustness.py` 保留自己的副本，讓它當時的數字可重現
+- 監控腳本 `experiments/label_tiers.py`：輸入聽者結果檔，印層級、寬鬆重算、各層編輯類別、同音詞對統計。
+  重現 9.2 的層級完全一致（strong 45、split 27、boundary_error 18、spelling 1、clean 631、boundary_other 13、one 7、none 5）
+- **a. 寬鬆正規化**：`metrics.loose_text`／`loose_cer`（語助詞、他她它、字形異體、阿拉伯數字→中文數字），
+  `evaluate_pair` 多一欄 `loose_cer`，報告多一列，原始欄不動。〔實測〕重算層級變動 14 段：boundary_error→clean 4、
+  strong→split 4、clean→one 2、split→strong 2、boundary_other→clean 1、spelling→clean 1。
+  clean→one 是刪掉語助詞後分母變小、比率變大
+- 各層編輯類別：強錯 45 段沒有一段「只差無害類」（other-replace 31、other-delete 16、同音 2 段次）；
+  乾淨 631 段裡 30 段只差無害類，同音編輯 33 次
+- **b. tray 字形規則**：OpenCC `t2tw` 掃全部 4504 段 FW 文字，42 段有差、共 8 個字。收 6 條（纔→才 20 段、羣→群 6、
+  裏→裡 5、喫→吃 5、爲→為 4、污→汙 2），每段上下文都在終端看過改了沒錯（沒寫進檔案）。
+  不收：祕→秘（教育部標準字是「祕」）、覈→核（不只是字形）。實作 `processing/tw_glyphs.py`，
+  config 新鍵 `processing.tw_glyphs`（預設開），接在 OpenCC 之後；D27
+- **c. 同音詞對（只統計）**：42 對（同音 36、近音 6）；兩個聽者在同一段都給出的 8 對；碰到現有 hotwords 的 2 對；
+  出現段數：1 段的 37 對、2 段的 4 對、7 段的 1 對。多數是虛詞或語助詞，而且常是 FW 對、聽者錯，
+  不適合直接當 hotwords。詞對在 `data/logs/features/homophone_candidates_2026-10-20.json`
+- pytest 357 passed、ruff check 通過

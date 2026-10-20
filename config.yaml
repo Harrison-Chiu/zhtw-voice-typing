@@ -64,6 +64,7 @@ microphone:
 processing:
   # 語音輸入預設只轉字形，保留使用者實際說出的「接口／設備」等詞。
   opencc_config: s2t     # 簡體→繁體字形，不改寫地區詞彙
+  tw_glyphs: true        # s2t 留下的非教育部標準字形改成標準字（纔→才、爲→為、裏→裡等，只改字形不改詞，D27）
   localize_tw_terms: false # true 才套用 data/tw_dict.yaml 的台灣詞彙／已知修正
   tw_dict_path: data/tw_dict.yaml
 

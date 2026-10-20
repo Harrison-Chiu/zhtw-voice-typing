@@ -18,6 +18,7 @@ from asr_input.eval.metrics import (
     insertion_runs,
     mer,
     normalize_text,
+    loose_cer,
     normalized_cer,
     punctuation_f1,
     repetition_stats,
@@ -243,6 +244,7 @@ def test_evaluate_pair_returns_every_section():
     assert set(result) == {
         "strict_cer",
         "normalized_cer",
+        "loose_cer",
         "mer",
         "punctuation",
         "insertion_runs",
@@ -251,3 +253,12 @@ def test_evaluate_pair_returns_every_section():
     }
     assert result["strict_cer"]["errors"] == 1
     assert result["normalized_cer"]["errors"] == 0  # only punctuation differed
+
+
+def test_loose_cer_ignores_fillers_variants_pronouns_and_digits():
+    assert loose_cer("嗯她在這裏等了3天", "他在這裡等了三天").errors == 0
+    assert normalized_cer("嗯她在這裏等了3天", "他在這裡等了三天").errors > 0
+
+
+def test_loose_cer_still_counts_a_different_word():
+    assert loose_cer("今天天氣很好", "今天天氣很壞").errors == 1

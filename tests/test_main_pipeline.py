@@ -46,3 +46,18 @@ def test_tw_dict_path_absent_falls_back_to_bundled_dict():
     pipeline = build_pipeline(config, include_output=False)
 
     assert pipeline.run("默認插件") == "預設外掛"
+
+
+def test_s2t_glyphs_become_taiwan_standard_by_default():
+    """s2t 寫成「剛纔」「因爲」「這裏」；預設改成教育部標準字，詞不變（D27）。"""
+    pipeline = build_pipeline(make_config(localize=False), include_output=False)
+
+    assert pipeline.run("刚才因为这里") == "剛才因為這裡"
+
+
+def test_tw_glyphs_can_be_turned_off():
+    config = make_config(localize=False)
+    config["processing"]["tw_glyphs"] = False
+    pipeline = build_pipeline(config, include_output=False)
+
+    assert pipeline.run("因为") == "因爲"

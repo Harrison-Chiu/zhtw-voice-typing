@@ -12,6 +12,7 @@ from asr_input.config import PROJECT_ROOT, load_config  # noqa: E402
 from asr_input.output.clipboard import ClipboardOutput  # noqa: E402
 from asr_input.output.history_store import HistoryStore  # noqa: E402
 from asr_input.processing.opencc_conv import OpenCCConverter  # noqa: E402
+from asr_input.processing.tw_glyphs import TaiwanGlyphNormalizer  # noqa: E402
 from asr_input.processing.pipeline import ProcessingPipeline  # noqa: E402
 from asr_input.processing.punct_norm import PunctuationNormalizer  # noqa: E402
 from asr_input.processing.tw_terms import TaiwanTermReplacer  # noqa: E402
@@ -28,6 +29,8 @@ def build_pipeline(config: dict, *, include_output: bool = True) -> ProcessingPi
     pipeline = ProcessingPipeline()
     pipeline.add(PunctuationNormalizer())
     pipeline.add(OpenCCConverter(config["processing"]["opencc_config"]))
+    if config["processing"].get("tw_glyphs", True):
+        pipeline.add(TaiwanGlyphNormalizer())
     if config["processing"].get("localize_tw_terms", False):
         # tw_dict_path 相對於專案根目錄；未設定時用 TaiwanTermReplacer 內建的預設路徑。
         dict_path = config["processing"].get("tw_dict_path")
