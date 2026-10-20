@@ -1,0 +1,116 @@
+"""Agreement between any number of transcripts of one audio (2026-10-20).
+
+docs/nightly/2026-10-20_正規化/plan.md item 4. The input is always a dict source name → text
+(None when that source has no result), so a new listener is one more key and no rule changes.
+Every text goes through the same normalisation `f` (for example `normalize.normalize` with s2t);
+nothing here depends on which model wrote a text.
+
+- `distance`: character edits after `f`, over the longer text (0 when both are empty)
+- `agreement`: distances of every pair, the listeners that agree with the reference
+  (faster-whisper in practice), and the largest group of listeners that agree with one another
+- `tier`: the tiers of docs/error-labels-plan.md 9.2 written for N listeners. With the two
+  listeners of 9.2 (Qwen first, AssemblyAI second) and the 9.2 normalisations it gives the frozen
+  tiers back (checked in `experiments/normalize_eval.py tiers`)
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Callable, Mapping
+
+from asr_input.eval.metrics import error_rate
+
+THRESHOLDS = (0.4, 0.5, 0.6)
+Normalise = Callable[[str], str]
+
+
+def distance(a: str | None, b: str | None, f: Normalise) -> float:
+    a, b = f(a or ""), f(b or "")
+    if not a and not b:
+        return 0.0
+    return error_rate(a, b).errors / max(len(a), len(b))
+
+
+def _largest_group(names: list[str], d: dict[frozenset, float], threshold: float) -> list[str]:
+    """Largest set of names whose every pair is below threshold (names are few, so brute force)."""
+    for size in range(len(names), 1, -1):
+        for group in itertools.combinations(names, size):
+            if all(d[frozenset(p)] < threshold for p in itertools.combinations(group, 2)):
+                return list(group)
+    return names[:1]
+
+
+def agreement(
+    texts: Mapping[str, str | None], reference: str, f: Normalise, threshold: float = 0.5
+) -> dict:
+    """Pair distances and agreement counts at `threshold`.
+
+    support: listeners within `threshold` of the reference. best_group: the largest group of
+    listeners that agree with one another among those that disagree with the reference.
+    """
+    heard = {k: v for k, v in texts.items() if v is not None}
+    d = {
+        frozenset(p): distance(heard[p[0]], heard[p[1]], f)
+        for p in itertools.combinations(heard, 2)
+    }
+    listeners = [k for k in heard if k != reference]
+    if reference not in heard:
+        return {"pairs": d, "support": [], "against": listeners, "best_group": []}
+    support = [k for k in listeners if d[frozenset((reference, k))] < threshold]
+    against = [k for k in listeners if k not in support]
+    return {
+        "pairs": d,
+        "support": support,
+        "against": against,
+        "best_group": _largest_group(against, d, threshold) if against else [],
+    }
+
+
+def _label(distances: list[float], threshold: float) -> str:
+    if all(x >= threshold for x in distances):
+        return "error"
+    if all(x < threshold for x in distances):
+        return "clean"
+    return "one"
+
+
+def tier(
+    reference: str | None,
+    listeners: Mapping[str, str | None],
+    f: Normalise,
+    loose: Normalise | None = None,
+    thresholds: tuple[float, ...] = THRESHOLDS,
+    required: str | None = None,
+) -> str:
+    """Tier of one segment (9.2): none, boundary_error, boundary_other, spelling, split, strong,
+    clean or one.
+
+    error at a threshold: every listener is at or over it; clean: every listener is under it.
+    boundary: the label changes between the thresholds. spelling: error, but not with `loose`.
+    split: an error where no two listeners agree with each other; strong: two or more do.
+    required: a listener without whose text the tier is none (9.2 needs the first listener).
+    """
+    heard = {k: v for k, v in listeners.items() if v is not None}
+    if not heard or (required is not None and required not in heard):
+        return "none"
+    mid = thresholds[len(thresholds) // 2]
+    d = [distance(reference, v, f) for v in heard.values()]
+    labels = {th: _label(d, th) for th in thresholds}
+    base = labels[mid]
+    if len(set(labels.values())) > 1:
+        return "boundary_error" if base == "error" else "boundary_other"
+    if base != "error":
+        return base
+    if (
+        loose is not None
+        and _label([distance(reference, v, loose) for v in heard.values()], mid) != "error"
+    ):
+        return "spelling"
+    if len(heard) == 1:
+        return "split"
+    names = list(heard)
+    pd = {
+        frozenset(p): distance(heard[p[0]], heard[p[1]], f)
+        for p in itertools.combinations(names, 2)
+    }
+    return "strong" if len(_largest_group(names, pd, mid)) >= 2 else "split"
