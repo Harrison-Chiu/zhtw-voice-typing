@@ -8,7 +8,10 @@ audio (clean segments top out at 7.8; item 4), which stays a strong error.
 
 Prints the moves against the frozen 9.2 tiers and, for the frozen and the proposed tiers, the
 AUC of faster-whisper's own confidence fields (rerun of `fw_confidence.py`) for strong errors
-against clean segments, and for strong＋split against clean.
+against clean segments, and for strong＋split against clean. Fill-time item 11: the segments
+that move, against the text-only meaning verdict of docs/error-labels-plan.md 9.7 (field
+`meaning` of `data/logs/review/diagnosis_2026-10-20.json`, `experiments/three_way_diagnosis.py`),
+as an independent check of the moves.
 
     uv run python experiments/proposed_tiers.py
 Counts only; nothing with transcript text is written.
@@ -26,6 +29,7 @@ import opencc
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from correlated_sources import EMPTY, LISTENERS, RATIO, families_at, identical_rates  # noqa: E402
 from source_styles import RERUN, SOURCES, load_sources  # noqa: E402
+from three_way_diagnosis import REVIEW  # noqa: E402
 
 from asr_input.eval.consensus import tier  # noqa: E402
 from asr_input.eval.normalize import normalize  # noqa: E402
@@ -91,6 +95,25 @@ def main() -> int:
                 q = [sign * vals[k] for k in neg if vals[k] is not None]
                 parts.append(f"{field} {auc(p, q):.3f}")
             print(f"  {name}，{label} {len(pos)} 對乾淨 {len(neg)}：" + "、".join(parts))
+
+    path = REVIEW / "diagnosis_2026-10-20.json"
+    if path.exists():
+        meaning = {r["key"]: r["meaning"] for r in json.loads(path.read_text(encoding="utf-8"))}
+        print("\n換層級的段 × 9.7 語意判斷")
+        by = {}
+        for k, t in proposed.items():
+            if t != frozen[k]:
+                by.setdefault(f"{frozen[k]}→{t}", Counter())[meaning.get(k, "沒判過")] += 1
+        for move, c in sorted(by.items(), key=lambda x: -sum(x[1].values())):
+            print(
+                f"  {move} {sum(c.values())}：" + "、".join(f"{a} {v}" for a, v in c.most_common())
+            )
+        for t in ("strong", "clean"):
+            c = Counter(meaning.get(k, "沒判過") for k, v in proposed.items() if v == t)
+            print(
+                f"  建議層級 {t} 全部 {sum(c.values())}："
+                + "、".join(f"{a} {v}" for a, v in c.most_common())
+            )
     return 0
 
 

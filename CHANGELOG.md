@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- feat(experiments): 口吃那步跟疊字詞 `experiments/reduplication.py`：兩種改法都比現行差（E2 收回 150 → 144／147），維持現行 (pending)
+- feat(experiments): `proposed_tiers.py` 加語意判斷交叉表：建議層級換的 24 段沒有跟 9.7 語意判斷矛盾，乾淨 641 段沒有意思不同 (pending)
+- feat(experiments): 口吃那步跟疊字詞 `experiments/reduplication.py`：兩種改法都比現行差（E2 收回 150 → 144／147），維持現行 (80226b9)
 - feat(processing): 「呃、嗯」輸出開關 `processing.drop_hesitations`（預設關），刪完整理停頓標點；全部 4469 段檢查沒有怪標點 (e22749b)
 - docs: 自動任務「正規化」補 8：診斷網頁在瀏覽器開過，新層級篩選的數字一致、沒有 JS 錯誤 (3045a5c)
 - feat(experiments): kNN 特徵消融：拿掉轉錄耗時 AUC 0.917 → 0.734，kNN 分得開主要靠 D14 已在看的延遲 (6b15f38)
