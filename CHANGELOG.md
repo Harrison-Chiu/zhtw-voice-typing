@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- docs: 自動任務「正規化」收尾：`docs/error-labels-plan.md` 9.8、roadmap、本場報告；`experiments/s2t_artifacts.py`：s2t 一對多轉換在真實資料造成的假差異 0 處 (pending)
+- docs: 自動任務「正規化」補 2：換層級的 35 段逐段讀過；F3 跟 QW 原文一致率高、不像獨立聽者，層級建議先只用 QW＋AA（19 段換層級） (pending)
+- docs: 自動任務「正規化」收尾：`docs/error-labels-plan.md` 9.8、roadmap、本場報告；`experiments/s2t_artifacts.py`：s2t 一對多轉換在真實資料造成的假差異 0 處 (a5ebe4a)
 - feat(experiments): 語助詞開關風險（輸出端只有呃、嗯抽樣沒有該留的；語尾助詞幾乎全部有作用）與各家寫法習性表 (cdee5f5)
 - feat(experiments): 不到 1 秒的段有沒有內容：聽者全空 35 段多是語助詞音，音訊特徵只能安全排除 ≤ 0.32 秒的 8 段 (c431f0a)
 - feat(experiments): 診斷網頁加新正規化的層級與距離欄 (443bdd4)
