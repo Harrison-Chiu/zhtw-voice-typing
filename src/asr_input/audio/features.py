@@ -12,6 +12,7 @@ import numpy as np
 
 FRAME_SEC = 0.025
 HOP_SEC = 0.010
+ABS_FLOOR_DB = -50.0  # frame energy of RMS ~0.003
 
 
 def _frames(audio: np.ndarray, sr: int) -> np.ndarray:
@@ -38,10 +39,15 @@ def basic_features(audio: np.ndarray, sr: int = 16000) -> dict:
     energy = frame_energy_db(audio, sr)
     floor = float(np.percentile(energy, 10))
     top = float(np.percentile(energy, 90))
-    # Voiced frames: 15 dB over the segment's own noise floor, so the result does not
-    # depend on microphone gain.
-    voiced = energy > floor + 15
-    syllables = _count_peaks(energy, floor + 15, min_gap=int(0.12 / HOP_SEC))
+    # Thresholds are relative to the segment's own loud frames, so they do not depend on
+    # microphone gain; a VAD-cut segment is mostly speech, so a noise-floor-relative
+    # threshold counted almost nothing. ABS_FLOOR_DB keeps silence and faint noise at zero.
+    # Picked on 87 labelled short segments by how well syllables track the character count
+    # of non-hallucinated text (Spearman 0.79; 0.08 for the noise-floor version), not by
+    # how well they separate errors (docs/nightly/2026-10-20_特徵蒐集/progress.md).
+    loud = float(np.percentile(energy, 95))
+    voiced = energy > max(loud - 20, ABS_FLOOR_DB)
+    syllables = _count_peaks(energy, max(loud - 15, ABS_FLOOR_DB), prominence_db=3, min_gap=10)
     peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
     rms = float(np.sqrt(np.mean(audio**2))) if len(audio) else 0.0
     return {
@@ -90,17 +96,25 @@ def pitch_features(audio: np.ndarray, sr: int = 16000) -> dict:
     return {"pitched_ratio": round(float(np.mean(norm > 0.5)), 3)}
 
 
-def _count_peaks(x: np.ndarray, threshold: float, min_gap: int) -> int:
-    """Local maxima above threshold, at least min_gap frames apart (syllable nuclei)."""
+def _count_peaks(x: np.ndarray, threshold: float, prominence_db: float, min_gap: int) -> int:
+    """Energy peaks above threshold (syllable nuclei).
+
+    Two neighbouring peaks count separately only when they are at least min_gap frames apart
+    and the energy dips by prominence_db below both between them; otherwise the higher one
+    stands for the pair.
+    """
     if len(x) < 3:
         return 0
-    smooth = np.convolve(x, np.ones(5) / 5, mode="same")
-    cand = np.where(
-        (smooth[1:-1] > smooth[:-2]) & (smooth[1:-1] >= smooth[2:]) & (smooth[1:-1] > threshold)
-    )[0]
-    count, last = 0, -min_gap
+    s = np.convolve(x, np.ones(5) / 5, mode="same")
+    cand = np.where((s[1:-1] > s[:-2]) & (s[1:-1] >= s[2:]) & (s[1:-1] > threshold))[0] + 1
+    kept: list[int] = []
     for i in cand:
-        if i - last >= min_gap:
-            count += 1
-            last = i
-    return count
+        if not kept:
+            kept.append(i)
+            continue
+        dip = s[kept[-1] : i].min()
+        if i - kept[-1] >= min_gap and min(s[i], s[kept[-1]]) - dip >= prominence_db:
+            kept.append(i)
+        elif s[i] > s[kept[-1]]:
+            kept[-1] = i
+    return len(kept)
