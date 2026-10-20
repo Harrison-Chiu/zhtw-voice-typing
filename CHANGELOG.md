@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- docs: `docs/error-labels-plan.md` 錯誤標籤的把握與失效分型、工具清點、推測規劃；`experiments/disagreement_patterns.py` 分型並比對各型被哪個訊號抓到，`outlier_vs_listener.py` 抽出 `outlier_scores` (pending)
+- docs: `docs/error-labels-plan.md` 補第 7–9 節：特徵輸入盤點（含 tray 記錄 avg_logprob／temperature 的成本）、無傷大雅差異的字層級分類、凍結前的驗證機制與標籤分層；`experiments/label_robustness.py` 算門檻敏感度、FW 與聽者重現性、差異分類 (pending)
+- docs: `docs/error-labels-plan.md` 錯誤標籤的把握與失效分型、工具清點、推測規劃；`experiments/disagreement_patterns.py` 分型並比對各型被哪個訊號抓到，`outlier_vs_listener.py` 抽出 `outlier_scores` (3230e7d)
 - docs: 夜間任務「幻覺標籤」階段 3：FW 的 avg_logprob 分出兩聽者標的錯（前 91 段抓到 56，kNN 距離 58），補進 roadmap 與 report (64474e5)
 - docs: 夜間任務「幻覺標籤」：歷史 747 段短段的第二聽者掃描、AssemblyAI 確認、離群分數比較，結論補進 roadmap E 線離群偵測段 (d064d0b)
 - feat(experiments): `experiments/outlier_vs_listener.py` 用兩聽者標籤比離群分數；`experiments/fw_confidence.py` 重跑 FW 讀信心值欄位 (c30ec9a)
