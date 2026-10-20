@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- feat(experiments): kNN 距離跟 FW 信心值合起來 `experiments/knn_plus_confidence.py`：AUC 0.917 → 0.929，但最可疑那一頭沒多抓到（重疊 19／25） (pending)
+- feat(experiments): kNN 特徵消融：拿掉轉錄耗時 AUC 0.917 → 0.734，kNN 分得開主要靠 D14 已在看的延遲 (pending)
+- feat(experiments): kNN 距離跟 FW 信心值合起來 `experiments/knn_plus_confidence.py`：AUC 0.917 → 0.929，但最可疑那一頭沒多抓到（重疊 19／25） (e9c7c41)
 - feat(experiments): 合起來的建議層級 `experiments/proposed_tiers.py`：對凍結換 24 段，FW 信心值 AUC 0.878 → 0.896，之前的結論不用重算 (31e7f56)
 - docs: 自動任務「正規化」補 4：聽者全空時 FW 每秒 10 字以上仍算強錯（乾淨段最多 7.8）；D15 上線後這類段都已被捨棄 (0963344)
 - feat(eval): 層級規則加「同族一票」與「聽者全空另標」（預設關）；fish-audio 跟 Qwen 併成一族後加 F3 只多 2 段換層級，`experiments/correlated_sources.py` (e275975)
