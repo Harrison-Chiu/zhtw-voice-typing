@@ -11,12 +11,14 @@ nothing here depends on which model wrote a text.
 - `tier`: the tiers of docs/error-labels-plan.md 9.2 written for N listeners. With the two
   listeners of 9.2 (Qwen first, AssemblyAI second) and the 9.2 normalisations it gives the frozen
   tiers back (checked in `experiments/normalize_eval.py tiers`)
+- `families`: which listeners count as one vote in `tier`, worked out from the transcripts
+  themselves (fill-time item 14), so a new listener needs no hand-written family
 """
 
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from asr_input.eval.metrics import error_rate
 
@@ -64,6 +66,42 @@ def agreement(
         "against": against,
         "best_group": _largest_group(against, d, threshold) if against else [],
     }
+
+
+def families(
+    segments: Iterable[Mapping[str, str | None]],
+    listeners: Sequence[str],
+    baseline: tuple[str, str],
+    ratio: float = 0.8,
+) -> dict[str, str]:
+    """Listener → family, for `tier(families=...)`.
+
+    Over the segments where every listener and both baseline sources have a text, two listeners
+    are one family when their raw texts (stripped) are identical at least `ratio` times as often
+    as the two baseline sources' are; families are joined transitively. The baseline is a pair
+    known to share a model (faster-whisper and its rerun in practice), so "as often as the same
+    model run twice" is the yardstick, and it moves with the data instead of a fixed rate.
+    docs/error-labels-plan.md 9.8: with Qwen, AssemblyAI and fish-audio at 0.8 this joins Qwen and
+    fish-audio, which then count as one vote.
+    """
+    names = (*listeners, *baseline)
+    rows = [s for s in segments if all(s.get(k) is not None for k in names)]
+
+    def same(a: str, b: str) -> int:
+        return sum(s[a].strip() == s[b].strip() for s in rows)
+
+    base = same(*baseline)
+    parent = {k: k for k in listeners}
+
+    def find(k: str) -> str:
+        while parent[k] != k:
+            k = parent[k]
+        return k
+
+    for a, b in itertools.combinations(listeners, 2):
+        if base and same(a, b) >= ratio * base:
+            parent[find(b)] = find(a)
+    return {k: find(k) for k in listeners}
 
 
 def _label(distances: list[float], threshold: float) -> str:

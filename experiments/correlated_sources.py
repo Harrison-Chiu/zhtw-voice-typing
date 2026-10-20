@@ -31,7 +31,7 @@ import opencc
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from source_styles import SOURCES, light, load_sources  # noqa: E402
 
-from asr_input.eval.consensus import tier  # noqa: E402
+from asr_input.eval.consensus import families, tier  # noqa: E402
 from asr_input.eval.normalize import normalize  # noqa: E402
 
 S2T = opencc.OpenCC("s2t").convert
@@ -51,27 +51,12 @@ def identical_rates(sources: dict, keys: list[str]) -> dict[tuple[str, str], tup
     return out
 
 
-def families_at(rates: dict, n: int, ratio: float) -> dict[str, str]:
-    base = rates[BASELINE][0] / n
-    parent = {k: k for k in LISTENERS}
-
-    def find(k: str) -> str:
-        while parent[k] != k:
-            k = parent[k]
-        return k
-
-    for a, b in itertools.combinations(LISTENERS, 2):
-        pair = (a, b) if (a, b) in rates else (b, a)
-        if rates[pair][0] / n >= ratio * base:
-            parent[find(b)] = find(a)
-    return {k: find(k) for k in LISTENERS}
-
-
 def main() -> int:
     sources, meta = load_sources()
     common = [k for k, s in sources.items() if all(s.get(x) is not None for x in SOURCES)]
     n = len(common)
     rates = identical_rates(sources, common)
+    segs = [sources[k] for k in common]
     print(f"五家都有的 {n} 段，兩兩原文完全相同（括號內：輕度正規化後相同）")
     for (a, b), (raw, lt) in sorted(rates.items(), key=lambda x: -x[1][0]):
         print(
@@ -80,13 +65,13 @@ def main() -> int:
 
     print(f"\n併族（聽者兩家原文相同率 ≥ 比例 × fw–fr 的 {rates[BASELINE][0] / n:.0%}）")
     for ratio in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0):
-        fam = families_at(rates, n, ratio)
+        fam = families(segs, LISTENERS, BASELINE, ratio)
         groups = Counter(fam.values())
         text = "、".join(
             "＋".join(k for k in LISTENERS if fam[k] == g) for g in dict.fromkeys(fam.values())
         )
         print(f"  {ratio:.1f}：{text}（{len(groups)} 族）")
-    fam = families_at(rates, n, RATIO)
+    fam = families(segs, LISTENERS, BASELINE, RATIO)
 
     m3 = lambda t: normalize(t, S2T)  # noqa: E731
     variants = {
@@ -98,14 +83,14 @@ def main() -> int:
         "QW＋AA，聽者全空另標": (("qw", "aa"), None, EMPTY),
     }
     results = {}
-    for name, (names, families, empty) in variants.items():
+    for name, (names, fam_of, empty) in variants.items():
         results[name] = {
             key: tier(
                 s.get("fw"),
                 {k: s.get(k) for k in names},
                 m3,
                 required="qw",
-                families=families,
+                families=fam_of,
                 empty=empty,
             )
             for key, s in sources.items()

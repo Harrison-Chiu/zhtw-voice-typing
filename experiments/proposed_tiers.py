@@ -2,7 +2,7 @@
 
 docs/nightly/2026-10-20_正規化/progress.md fill-time item 5. Proposed tier of a segment:
 step-wise normalisation (s2t), listeners Qwen＋AssemblyAI＋fish-audio, fish-audio and Qwen one
-vote (`correlated_sources.families_at`), listeners that are all empty after normalisation get
+vote (`eval.consensus.families`), listeners that are all empty after normalisation get
 their own tier, except when faster-whisper wrote 10 or more normalised characters per second of
 audio (clean segments top out at 7.8; item 4), which stays a strong error.
 
@@ -27,11 +27,11 @@ from pathlib import Path
 import opencc
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from correlated_sources import EMPTY, LISTENERS, RATIO, families_at, identical_rates  # noqa: E402
-from source_styles import RERUN, SOURCES, load_sources  # noqa: E402
+from correlated_sources import BASELINE, EMPTY, LISTENERS, RATIO  # noqa: E402
+from source_styles import RERUN, load_sources  # noqa: E402
 from three_way_diagnosis import REVIEW  # noqa: E402
 
-from asr_input.eval.consensus import tier  # noqa: E402
+from asr_input.eval.consensus import families, tier  # noqa: E402
 from asr_input.eval.normalize import normalize  # noqa: E402
 
 S2T = opencc.OpenCC("s2t").convert
@@ -47,8 +47,7 @@ def auc(pos: list[float], neg: list[float]) -> float:
 
 def proposed_tiers() -> dict[str, str]:
     sources, meta = load_sources()
-    common = [k for k, s in sources.items() if all(s.get(x) is not None for x in SOURCES)]
-    fam = families_at(identical_rates(sources, common), len(common), RATIO)
+    fam = families(sources.values(), LISTENERS, BASELINE, RATIO)
     m3 = lambda t: normalize(t, S2T)  # noqa: E731
     proposed = {}
     for key, s in sources.items():

@@ -7,7 +7,7 @@ come out equal, content changes must not.
 import opencc
 import pytest
 
-from asr_input.eval.consensus import agreement, distance, tier
+from asr_input.eval.consensus import agreement, distance, families, tier
 from asr_input.eval.normalize import STEPS, cn_number, normalize
 
 _s2t = opencc.OpenCC("s2t").convert
@@ -134,6 +134,24 @@ def test_tier_same_family_is_one_vote():
     assert tier(ref, listeners | {"aa": "明日下雨好冷"}, n, families={"qw": "q", "f3": "q"}) == (
         "strong"
     )
+
+
+def test_families_join_listeners_as_alike_as_one_model_run_twice():
+    # fw and fr (the same model) agree on 3 of 4 segments; qw and f3 also on 3, aa with nobody
+    segs = [
+        {"fw": "甲", "fr": "甲", "qw": "甲", "f3": "甲", "aa": "乙"},
+        {"fw": "丙", "fr": "丙", "qw": "丁", "f3": "丁", "aa": "戊"},
+        {"fw": "己", "fr": "己", "qw": "庚", "f3": "庚 ", "aa": "辛"},
+        {"fw": "壬", "fr": "癸", "qw": "子", "f3": "丑", "aa": "寅"},
+        {"fw": "卯", "fr": "卯", "qw": None, "f3": "辰", "aa": "辰"},  # missing qw: not counted
+    ]
+    fam = families(segs, ("qw", "aa", "f3"), ("fw", "fr"))
+    assert fam["qw"] == fam["f3"] != fam["aa"]
+    assert len(set(families(segs, ("qw", "aa", "f3"), ("fw", "fr"), ratio=0.0).values())) == 1
+    # a fourth listener is one more key, joined only if it is as alike
+    segs4 = [s | {"x4": s["aa"]} for s in segs]
+    fam4 = families(segs4, ("qw", "aa", "f3", "x4"), ("fw", "fr"))
+    assert fam4["x4"] == fam4["aa"] != fam4["qw"]
 
 
 def test_tier_empty_listeners_get_own_tier():

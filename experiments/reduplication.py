@@ -11,7 +11,7 @@ word (謝謝 → 謝, 媽媽 → 媽). Variants, all on top of the other six ste
 
 Scored on the evaluation sets of `experiments/normalize_eval.py` (E1 synthetic, E2 judged real
 pairs, E3 strong-error control) and by how many segment tiers move against R0
-(QW＋AA＋F3, `families` from `experiments/correlated_sources.py`).
+(QW＋AA＋F3, `families` from `eval.consensus`).
 
     uv run python experiments/normalize_eval.py synth   # once, if e1_synth.jsonl is missing
     uv run python experiments/reduplication.py
@@ -29,11 +29,11 @@ from pathlib import Path
 import opencc
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from correlated_sources import LISTENERS, families_at, identical_rates  # noqa: E402
+from correlated_sources import BASELINE, LISTENERS  # noqa: E402
 from normalize_eval import CONTENT, OUT, WRITING  # noqa: E402
-from source_styles import SOURCES, load_sources  # noqa: E402
+from source_styles import load_sources  # noqa: E402
 
-from asr_input.eval.consensus import tier  # noqa: E402
+from asr_input.eval.consensus import families, tier  # noqa: E402
 from asr_input.eval.normalize import STEPS, normalize  # noqa: E402
 
 S2T = opencc.OpenCC("s2t").convert
@@ -79,8 +79,7 @@ def main() -> int:
         for k in LISTENERS
         if k in s and "fw" in s
     ]
-    common = [k for k, s in sources.items() if all(s.get(x) is not None for x in SOURCES)]
-    fam = families_at(identical_rates(sources, common), len(common), 0.8)
+    fam = families(sources.values(), LISTENERS, BASELINE)
     tiers = {}
     print("變體".ljust(16) + "  E1 寫法  E1 口吃  E1 內容  E2 只差寫法  E2 誤合併  E3")
     for name, f in VARIANTS.items():
@@ -117,7 +116,11 @@ def main() -> int:
     for s in sources.values():
         for v in s.values():
             for m in _REPEAT.finditer(normalize(v, S2T, REST)):
-                hits["疊字詞" if m.group() in KEEP else ("單字兩次" if len(m.group()) == 2 else "其他")] += 1
+                hits[
+                    "疊字詞"
+                    if m.group() in KEEP
+                    else ("單字兩次" if len(m.group()) == 2 else "其他")
+                ] += 1
     print(f"747 段所有來源裡 repeat 會收的地方：{dict(hits)}")
     return 0
 

@@ -511,7 +511,7 @@ Qwen 對 AssemblyAI 40 段、AssemblyAI 對 fish-audio 44 段。答案未定→�
 
 **同族一票、聽者全空另標**〔實測 2026-10-20〕（`uv run python experiments/correlated_sources.py`）：`consensus.tier` 加了兩個預設關的參數，
 `families`（同族的聽者要跨兩族一致才算強錯）與 `empty`（聽者正規化後全空時給另一個層級）。同族用資料判：聽者兩家原文完全相同的比例
-≥ 0.8 × FW 對重跑的比例（68%）就併成一族。結果 Qwen＋fish-audio 一族、AssemblyAI 一族；比例取 0.7–1.0 都一樣，0.6 以下三家併成一族
+≥ 0.8 × FW 對重跑的比例（68%）就併成一族（`consensus.families`，聽者與基準對都是參數，加新聽者時直接重算）。結果 Qwen＋fish-audio 一族、AssemblyAI 一族；比例取 0.7–1.0 都一樣，0.6 以下三家併成一族
 （AssemblyAI 對另兩家是 0.56、0.62 倍）。
 - 同族一票：QW＋AA＋F3 對 QW＋AA 換層級從 17 段降到 2 段（答案未定→單一聽者、乾淨→單一聽者各 1），F3 灌出來的 15 段強錯全部回到答案未定
 - 聽者全空另標：QW＋AA 下 16 段強錯變成另一層（凍結的強錯 45 段裡 13 段、答案未定 3 段）。其中 8 段 FW 只寫 1–2 字，分不出誰對；
