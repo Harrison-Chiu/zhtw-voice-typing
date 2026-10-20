@@ -81,6 +81,8 @@ def tier(
     loose: Normalise | None = None,
     thresholds: tuple[float, ...] = THRESHOLDS,
     required: str | None = None,
+    families: Mapping[str, str] | None = None,
+    empty: str | None = None,
 ) -> str:
     """Tier of one segment (9.2): none, boundary_error, boundary_other, spelling, split, strong,
     clean or one.
@@ -89,6 +91,11 @@ def tier(
     boundary: the label changes between the thresholds. spelling: error, but not with `loose`.
     split: an error where no two listeners agree with each other; strong: two or more do.
     required: a listener without whose text the tier is none (9.2 needs the first listener).
+    families: listener → family; listeners of one family are one vote, so strong needs agreeing
+    listeners from two families (a listener missing from the mapping is its own family).
+    empty: tier for an error where every listener is empty after `f` (they heard only fillers),
+    which otherwise counts as the listeners agreeing.
+    Both are off by default and then the 9.2 tiers come back unchanged.
     """
     heard = {k: v for k, v in listeners.items() if v is not None}
     if not heard or (required is not None and required not in heard):
@@ -106,6 +113,8 @@ def tier(
         and _label([distance(reference, v, loose) for v in heard.values()], mid) != "error"
     ):
         return "spelling"
+    if empty is not None and not any(f(v) for v in heard.values()):
+        return empty
     if len(heard) == 1:
         return "split"
     names = list(heard)
@@ -113,4 +122,8 @@ def tier(
         frozenset(p): distance(heard[p[0]], heard[p[1]], f)
         for p in itertools.combinations(names, 2)
     }
+    if families is not None:
+        fam = {k: families.get(k, k) for k in names}
+        # largest group that agrees, counted in families: drop same-family pairs from the search
+        pd = {p: (x if len({fam[k] for k in p}) == 2 else float("inf")) for p, x in pd.items()}
     return "strong" if len(_largest_group(names, pd, mid)) >= 2 else "split"

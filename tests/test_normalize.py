@@ -124,3 +124,20 @@ def test_tier_fourth_source_needs_no_rule_change():
     listeners = {"qw": "明日下雨好冷", "aa": "我們去吃飯吧", "f3": "大家早安你好"}
     assert tier(ref, listeners, n) == "split"
     assert tier(ref, listeners | {"x4": "明日下雨好冷"}, n) == "strong"
+
+
+def test_tier_same_family_is_one_vote():
+    ref = "今天天氣很好"
+    listeners = {"qw": "明日下雨好冷", "aa": "我們去吃飯吧", "f3": "明日下雨好冷"}
+    assert tier(ref, listeners, n) == "strong"
+    assert tier(ref, listeners, n, families={"qw": "q", "f3": "q"}) == "split"
+    assert tier(ref, listeners | {"aa": "明日下雨好冷"}, n, families={"qw": "q", "f3": "q"}) == (
+        "strong"
+    )
+
+
+def test_tier_empty_listeners_get_own_tier():
+    listeners = {"qw": "嗯。", "aa": "呃，"}
+    assert tier("答案", listeners, n) == "strong"
+    assert tier("答案", listeners, n, empty="empty") == "empty"
+    assert tier("答案", {"qw": "嗯。", "aa": "答案"}, n, empty="empty") != "empty"
