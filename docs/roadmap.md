@@ -261,6 +261,10 @@ Phase 1 的資料底座已落地。2026-09-03 補上真實 log 的篩選工具�
 170 題、兩個 Haiku 裁判盲判，κ 0.75；production 判有錯的比例候選 12/60、對照組 4/40、只被離群挑到 2/40，
 陽性對照（詞表回吐或同字連續重複的文字）25/25、陰性對照 15/15。裁判只看文字，漏抓率要等人耳盲聽（24 段）才估得出來，所以還不能當 precision／recall。
 對照組與離群組的錯都是同音字錯誤，現有訊號抓不到。細節見 `docs/nightly/2026-10-13_紀錄原則與階段3/report.md`。
+2026-10-20 按月查「最近準確率較低」（`TODO.md` 階段 3 第 5 項）〔實測〕：短段凍結強錯比例沒變高（`experiments/accuracy_trend.py`）；
+10 月 12 日以後 ≥ 3 秒段每秒字數少約一成，但本機 Qwen 在同一批段寫出的字數一樣（FW／QW 0.997，`experiments/long_segment_qwen.py`），
+每月隨機 50 段的 FW 對 Qwen 逐字差異 10 月下 2.51%、其他月 1.79–4.03%（`experiments/monthly_disagreement.py`），整體看不出變差。
+細節見 `docs/nightly/2026-10-20_正規化/report.md`「補 18」「補 23」「補 24」。
 
 2026-09-03 另補上審核佇列的**排序訊號**（`experiments/preannotate_review_queue.py`，
 結果 JSON 在 gitignore 的 `data/logs/review/`，含逐字稿）。做法是對同一段音訊取三個獨立
