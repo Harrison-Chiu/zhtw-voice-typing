@@ -195,6 +195,22 @@ def loose_cer(
     return error_rate(loose_text(ref, to_traditional), loose_text(hyp, to_traditional))
 
 
+def steps_cer(
+    ref: str, hyp: str, *, to_traditional: Callable[[str], str] | None = None
+) -> ErrorRate:
+    """CER after the step-wise normalisation of `eval.normalize` (docs/error-labels-plan.md 9.8).
+
+    Every step except `particle` (嗎 against 吧 changes what was said) and `repeat` (it writes a
+    repetition loop such as 寶寶寶寶 once, so CER would stop counting that hallucination).
+    Reported beside loose CER, which folds fewer writing differences (digits character by
+    character, no 的得地).
+    """
+    from asr_input.eval.normalize import STEPS, normalize  # normalize imports this module
+
+    steps = tuple(s for s in STEPS if s not in ("particle", "repeat"))
+    return error_rate(normalize(ref, to_traditional, steps), normalize(hyp, to_traditional, steps))
+
+
 def mer(ref: str, hyp: str) -> ErrorRate:
     """Mixed error rate: CJK per character, latin/number per word."""
     return error_rate(tokenize_mixed(ref), tokenize_mixed(hyp))
@@ -379,6 +395,7 @@ def evaluate_pair(
         "strict_cer": strict_cer(ref, hyp).as_dict(),
         "normalized_cer": normalized_cer(ref, hyp, to_traditional=to_traditional).as_dict(),
         "loose_cer": loose_cer(ref, hyp, to_traditional=to_traditional).as_dict(),
+        "steps_cer": steps_cer(ref, hyp, to_traditional=to_traditional).as_dict(),
         "mer": mer(ref, hyp).as_dict(),
         "punctuation": punctuation_f1(ref, hyp),
         "insertion_runs": insertion_runs(ref, hyp),

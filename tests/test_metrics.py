@@ -19,6 +19,7 @@ from asr_input.eval.metrics import (
     mer,
     normalize_text,
     loose_cer,
+    steps_cer,
     normalized_cer,
     punctuation_f1,
     repetition_stats,
@@ -245,6 +246,7 @@ def test_evaluate_pair_returns_every_section():
         "strict_cer",
         "normalized_cer",
         "loose_cer",
+        "steps_cer",
         "mer",
         "punctuation",
         "insertion_runs",
@@ -262,3 +264,15 @@ def test_loose_cer_ignores_fillers_variants_pronouns_and_digits():
 
 def test_loose_cer_still_counts_a_different_word():
     assert loose_cer("今天天氣很好", "今天天氣很壞").errors == 1
+
+
+def test_steps_cer_folds_numbers_by_value_and_de():
+    """寬鬆 CER 逐字對數字（25→二五），步驟式依數值（二十五）；的得地也不計。"""
+    assert loose_cer("等了二十五天", "等了25天").errors > 0
+    assert steps_cer("跑得很快等了二十五天", "跑的很快等了25天").errors == 0
+
+
+def test_steps_cer_still_counts_particles_and_different_words():
+    assert steps_cer("好嗎", "好吧").errors == 1
+    assert steps_cer("今天天氣很好", "今天天氣很壞").errors == 1
+    assert steps_cer("寶寶", "寶寶寶寶寶寶").errors == 4  # 重複幻覺照算

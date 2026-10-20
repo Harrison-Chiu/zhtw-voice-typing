@@ -134,10 +134,10 @@ def aggregate(records: list[dict]) -> dict:
     if not scored:
         return out
 
-    for key in ("strict_cer", "normalized_cer", "loose_cer", "mer"):
+    for key in ("strict_cer", "normalized_cer", "loose_cer", "steps_cer", "mer"):
         have = [
             r["metrics"][key] for r in scored if key in r["metrics"]
-        ]  # loose_cer: 2026-10-20 起
+        ]  # loose_cer、steps_cer: 2026-10-20 起
         if not have:
             continue
         errors = sum(m["errors"] for m in have)
@@ -227,6 +227,7 @@ def format_markdown(result: RunResult) -> str:
         f"| Strict CER | {_pct(agg.get('strict_cer'))} |",
         f"| Normalized CER | {_pct(agg.get('normalized_cer'))} |",
         f"| Loose CER（語助詞、異體、代名詞、數字不計） | {_pct(agg.get('loose_cer'))} |",
+        f"| 步驟式 CER（寫法差不計，語尾助詞與重複照算） | {_pct(agg.get('steps_cer'))} |",
         f"| MER | {_pct(agg.get('mer'))} |",
     ]
     punct = agg.get("punctuation")
