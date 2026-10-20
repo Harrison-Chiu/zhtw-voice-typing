@@ -15,8 +15,8 @@ no signal flags. Neither listener is the truth; a large disagreement is a segmen
 Segments are transcribed in a fixed random order (seed 0), so a partial run is a random sample and
 the report is valid at any point. Qwen texts go to the jsonl of `long_segment_qwen.py` (gitignored).
 Segments with an empty `processed_text` (fallback before 2026-09-01) are left out. The keys of the
-large disagreements no signal flags go to `data/logs/review/mid_segment_unflagged.json` (keys and
-rates only). Printed output is counts only.
+large disagreements no signal flags go to `data/logs/review/mid_segment_unflagged_<min>-<max>.json`
+(keys and rates only). Printed output is counts only.
 """
 
 from __future__ import annotations
@@ -42,7 +42,6 @@ from asr_input.eval.signals import scan_segment  # noqa: E402
 
 BIG = 0.3
 BINS = [(0.0, "0"), (0.1, "≤10%"), (0.3, "10–30%"), (0.6, "30–60%"), (float("inf"), "> 60%")]
-UNFLAGGED = REVIEW / "mid_segment_unflagged.json"
 
 
 def rate(ref: str, hyp: str) -> float:
@@ -129,11 +128,12 @@ def main() -> int:
         print(f"{mo:10} {len(ks):5d}  {pooled:13.2%}  {nb:4d}（{nb / len(ks):.1%}）")
 
     unflagged = sorted((k for k in big if not hits[k]), key=lambda k: -cer[k])
-    UNFLAGGED.write_text(
+    out = REVIEW / f"mid_segment_unflagged_{args.min_sec:g}-{args.max_sec:g}.json"
+    out.write_text(
         json.dumps([{"key": k, "cer": round(cer[k], 3)} for k in unflagged], indent=1),
         encoding="utf-8",
     )
-    print(f"\n沒有訊號的差異大段 {len(unflagged)} 個 key 寫到 {UNFLAGGED.relative_to(ROOT)}")
+    print(f"\n沒有訊號的差異大段 {len(unflagged)} 個 key 寫到 {out.relative_to(ROOT)}")
     return 0
 
 
