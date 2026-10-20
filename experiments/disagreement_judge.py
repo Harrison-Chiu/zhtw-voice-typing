@@ -18,8 +18,9 @@ negative controls (identical after normalisation, at least 8 characters) and pos
 The default range is 3-10 s (item 26, files directly in the output folder); another range writes to
 a subfolder named after it. If a range has more than N_BIG large disagreements, N_BIG are sampled.
 
-Batches, keys and answers stay in `data/logs/review/disagreement_judge/` (gitignored, they hold
-transcripts). Printed output is counts only.
+Batches, keys, answers and `fw_bad.json` (keys both judges say FW reads wrong, to listen to) stay
+in `data/logs/review/disagreement_judge/` (gitignored, they hold transcripts). Printed output is
+counts only.
 """
 
 from __future__ import annotations
@@ -162,6 +163,9 @@ def score(lo: float, hi: float) -> None:
     ks = [k for k in both if group[k] in ("big", "mid") and verdict(both[k], 0) == "有錯"]
     flagged = sum(bool(scan_segment(recs[k]["_segment"])) for k in ks)
     print(f"\nFW 被判有錯的 {len(ks)} 段裡，現有訊號標到 {flagged} 段")
+    rows = [{"key": k, "group": group[k], "cer": round(cer[k], 3)} for k in sorted(ks)]
+    (out / "fw_bad.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    print(f"這 {len(ks)} 段的 key 寫到 {out / 'fw_bad.json'}（給人耳抽聽）")
     for g in ("big", "mid"):
         xs = sorted(cer[k] for k in both if group[k] == g)
         if xs:
