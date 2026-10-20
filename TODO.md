@@ -62,6 +62,10 @@ Harrison 的決定附原話。
    實機驗收先不做〔Harrison 2026-10-14〕：「實機驗收的現在也先不做。」
    - 〔實測 2026-10-12〕情境 1、2、4 日常使用已覆蓋（多次卸載後自動重載並繼續使用），情境 6 部分覆蓋；
      3 在 795 個 job 中只重疊過 1 次，5、7 沒有紀錄。查的是 `history.sqlite3`、`data/logs/launcher.log`
+10. **Harrison 看三聽者診斷網頁**（`data/logs/review/diagnosis_2026-10-20.html`，開頭有名詞與機制說明），之後決定：
+    要不要依規則裁定或語意裁定改層級（例如答案未定升強錯）、「只差寫法」的名稱。
+    做法與結果見 [`docs/error-labels-plan.md`](docs/error-labels-plan.md) 9.6、9.7。
+    要看網頁是 Harrison 說的〔Harrison 2026-10-20〕：「我可能晚點才會看網頁，所以先待辦」
 
 ## 其他長期線
 

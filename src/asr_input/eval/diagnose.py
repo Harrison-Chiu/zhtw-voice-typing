@@ -13,9 +13,11 @@ Edit classes come from `eval.harmless`.
 Per pair (faster-whisper against one listener), `pair_tags`:
 - same: equal after `canon`
 - glyph: equal after `canon` but not before the glyph fold
-- harmless: every edit is filler／variant／numeral／repeat (`harmless.HARMLESS`); a repeat
-  longer than `MAX_REPEAT` characters is a loop and counts as harmful, and a numeral edit has
-  to be equal without its numerals
+- harmless: every edit is filler／variant／numeral／repeat (`harmless.HARMLESS`) or one of the
+  two classes added here, particle and de (`DIAG_HARMLESS`; pass `skip=HARMLESS` for the rules
+  before them); a repeat longer than `MAX_REPEAT` characters is a loop and counts as harmful,
+  and a numeral edit has to be equal without its numerals
+  Two texts that are both interjections only (Uh against 呃) are harmless as well
 - sound: every edit is harmless or homophone／near-sound (needs `pinyin=`)
 - script: both have text and no script in common (han／kana／latin／hangul／other)
 - empty: the listener wrote nothing
@@ -55,6 +57,13 @@ MAX_REPEAT = 4
 # lets a 119-character garbage run with a "1" in it pass. Here a numeral edit must be equal
 # once digits and Chinese numerals are removed from both sides.
 _NUMERALS = re.compile(r"[0-9〇零一二三四五六七八九十百千萬万億亿兩两點点.]")
+# Two more harmless classes here, from the 2026-10-20 count of the remaining edits (9.7):
+# - particle: a piece made only of sentence particles (嗎 against 嘛, an added 啦), which
+#   changes the tone, not what was said
+# - de: 的／得／地 written for one another (same sound, the choice is a writing rule)
+_PARTICLES = set("嗎嘛吧啦了呢喔哦耶呀啊囉咧唷吶") | set(_INTERJ_HAN)
+_DE = set("的得地")
+DIAG_HARMLESS = HARMLESS + ("particle", "de")
 
 
 def canon(text: str | None, to_traditional: Callable[[str], str] | None = None) -> str:
@@ -88,6 +97,14 @@ def is_interjection(text: str) -> bool:
     return bool(scripts(text)) and not scripts(rest)
 
 
+def _extra_class(x: str, y: str) -> str | None:
+    if set(x + y) <= _PARTICLES:
+        return "particle"
+    if x and len(x) == len(y) and all(p == q or {p, q} <= _DE for p, q in zip(x, y, strict=True)):
+        return "de"
+    return None
+
+
 def _harmful_spans(a: str, b: str, skip: tuple[str, ...], pinyin: Pinyin | None):
     ops = difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
     bad = []
@@ -99,12 +116,14 @@ def _harmful_spans(a: str, b: str, skip: tuple[str, ...], pinyin: Pinyin | None)
             cls = "loop"
         elif cls == "numeral" and _NUMERALS.sub("", a[i1:i2]) != _NUMERALS.sub("", b[j1:j2]):
             cls = "other-replace"
+        elif cls.startswith("other") or cls in SOUND:
+            cls = _extra_class(a[i1:i2], b[j1:j2]) or cls
         if cls not in skip:
             bad.append((i1, i2, j1, j2))
     return ops, bad
 
 
-def harmful_share(a: str, b: str, skip=HARMLESS, pinyin: Pinyin | None = None) -> float:
+def harmful_share(a: str, b: str, skip=DIAG_HARMLESS, pinyin: Pinyin | None = None) -> float:
     """Characters in edits outside `skip` over the longer text (as `harmless.harmful_dist`)."""
     if not a and not b:
         return 0.0
@@ -112,9 +131,11 @@ def harmful_share(a: str, b: str, skip=HARMLESS, pinyin: Pinyin | None = None) -
     return sum(max(i2 - i1, j2 - j1) for i1, i2, j1, j2 in bad) / max(len(a), len(b))
 
 
-def position(a: str, b: str, pinyin: Pinyin | None = None) -> str | None:
+def position(
+    a: str, b: str, pinyin: Pinyin | None = None, skip: tuple[str, ...] = DIAG_HARMLESS
+) -> str | None:
     """Where the harmful edits sit; None when there are none."""
-    ops, bad = _harmful_spans(a, b, HARMLESS, pinyin)
+    ops, bad = _harmful_spans(a, b, skip, pinyin)
     if not bad:
         return None
     if not any(tag == "equal" for tag, *_ in ops):
@@ -134,6 +155,7 @@ def pair_tags(
     listener: str | None,
     to_traditional: Callable[[str], str] | None = None,
     pinyin: Pinyin | None = None,
+    skip: tuple[str, ...] = DIAG_HARMLESS,
 ) -> dict:
     a, b = canon(fw, to_traditional), canon(listener, to_traditional)
     unfolded = strip_punctuation(normalize_text(fw or "", to_traditional)).lower()
@@ -143,16 +165,19 @@ def pair_tags(
         "glyph": a == b and unfolded != unfolded_b,
         "empty": not b,
         "script": bool(scripts(a)) and bool(scripts(b)) and not scripts(a) & scripts(b),
-        "harmful": harmful_share(a, b, HARMLESS, pinyin),
+        "harmful": harmful_share(a, b, skip, pinyin),
     }
+    # "Uh" against 呃: two interjections in different scripts are the same sound
+    if is_interjection(a) and is_interjection(b):
+        tags["harmful"] = 0.0
     tags["harmless"] = not tags["same"] and tags["harmful"] == 0
     tags["sound"] = (
         pinyin is not None
         and not tags["same"]
         and not tags["harmless"]
-        and harmful_share(a, b, HARMLESS + SOUND, pinyin) == 0
+        and harmful_share(a, b, skip + SOUND, pinyin) == 0
     )
-    tags["position"] = position(a, b, pinyin)
+    tags["position"] = position(a, b, pinyin, skip)
     return tags
 
 
@@ -163,6 +188,7 @@ def segment_tags(
     to_traditional: Callable[[str], str] | None = None,
     threshold: float = 0.5,
     pinyin: Pinyin | None = None,
+    skip: tuple[str, ...] = DIAG_HARMLESS,
 ) -> dict:
     """Segment tags plus `pairs` (per listener) and agreement counts at `threshold`.
 
@@ -174,14 +200,14 @@ def segment_tags(
     heard = {k: v for k, v in listeners.items() if v is not None}
     texts = [canon(fw, to_traditional)] + [canon(v, to_traditional) for v in heard.values()]
     letters = set().union(*(scripts(t) for t in texts))
-    pairs = {k: pair_tags(fw, v, to_traditional, pinyin) for k, v in heard.items()}
+    pairs = {k: pair_tags(fw, v, to_traditional, pinyin, skip) for k, v in heard.items()}
     worded = [t for t in texts if scripts(t)]
     against = [k for k, p in pairs.items() if p["harmful"] >= threshold]
     best = 0
     for k in against:
         ck = canon(heard[k], to_traditional)
         n = sum(
-            harmful_share(ck, canon(heard[o], to_traditional), HARMLESS, pinyin) < threshold
+            harmful_share(ck, canon(heard[o], to_traditional), skip, pinyin) < threshold
             for o in against
         )
         best = max(best, n)

@@ -54,7 +54,7 @@ def test_numeral_edit_must_differ_only_in_numerals():
 
 def test_position():
     assert position("然後我們走", "對啊然後我們走") == "head"
-    assert position("我們走吧", "我們走") == "tail"
+    assert position("我們走路", "我們走") == "tail"
     assert position("今天很好的天", "今天很壞的天") == "middle"
     assert position("一二三四五六七", "甲二三乙五六丙") == "several"
     assert position("我們", "我們") is None
@@ -73,3 +73,18 @@ def test_segment_tags_agreement():
 
     t = segment_tags("答案", {"q": None}, 0.6)
     assert t["listeners"] == 0 and not t["listeners_interjection"]
+
+
+def test_particles_and_de_are_writing_only():
+    assert pair_tags("可以嗎", "可以嘛")["harmless"]
+    assert pair_tags("好了啦", "好了")["harmless"]
+    assert pair_tags("跑得快", "跑的快")["harmless"]
+    assert not pair_tags("我們走", "他們走")["harmless"]
+    from asr_input.eval.harmless import HARMLESS
+
+    assert not pair_tags("可以嗎", "可以嘛", skip=HARMLESS)["harmless"]
+
+
+def test_interjections_in_two_scripts_are_writing_only():
+    assert pair_tags("Uh.", "呃……")["harmless"]
+    assert not pair_tags("嗯", "解決")["harmless"]

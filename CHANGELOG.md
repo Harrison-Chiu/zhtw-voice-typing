@@ -5,7 +5,8 @@
 
 ## 2026-10-20
 
-- feat: 三聽者文字診斷：`eval/diagnose.py`（跨文字、語助詞、字形、錯的位置、聽者一致結構）、`experiments/three_way_diagnosis.py` 出主題×層級統計與本機網頁；第三聽者補到乾淨以外的所有層級；建議裁定見 `docs/error-labels-plan.md` 9.6 (pending)
+- feat: 意思配對：只差寫法加語尾助詞、的得地、兩邊都只是語助詞；規則判不了的 411 對交給 Sonnet 子代理判語意（對照題 50／50 答對）；診斷網頁加「看之前先讀」、語意裁定圖表與篩選，見 `docs/error-labels-plan.md` 9.7 (pending)
+- feat: 三聽者文字診斷：`eval/diagnose.py`（跨文字、語助詞、字形、錯的位置、聽者一致結構）、`experiments/three_way_diagnosis.py` 出主題×層級統計與本機網頁；第三聽者補到乾淨以外的所有層級；建議裁定見 `docs/error-labels-plan.md` 9.6 (fd8fc8e)
 - docs: 自動任務「特徵蒐集」收工：`report.md`、`docs/error-labels-plan.md` 7.6 與 9.3 的結果、本場來源標籤查證 (072840f)
 - feat(experiments): 聽者重現性（Qwen、AssemblyAI 各 20／20 相同）與第三聽者 `fish-audio/transcribe-1`（強錯 20／20、乾淨 0／20），9.3 前兩條通過；`blind_listen_queue.py` 產生 45 段人耳盲聽隊列 (e7f49a0)
 - feat: 無傷大雅差異：評測加 `loose_cer`、對齊分類抽成 `eval/harmless.py`、`experiments/label_tiers.py` 可重跑報告；tray 在 OpenCC 後補 6 個台灣標準字形（`processing.tw_glyphs`，D27）；同音詞對只統計 (f87b714)
