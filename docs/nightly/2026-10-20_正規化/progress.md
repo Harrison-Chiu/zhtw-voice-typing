@@ -38,5 +38,17 @@
   - 回歸：`consensus.tier` 用 9.2 的 norm／loose、只 QW＋AA，747/747 段跟凍結層級一致
   - 新正規化、QW＋AA＋F3 重算 747 段（只統計，凍結不改）：改變 39 段——split→strong 18、boundary_error→clean 7、split→one 2、
     boundary_other→clean 2，其餘各 1（boundary_other→boundary_error、clean→boundary_error、spelling→clean、boundary_other→one、strong→boundary_error、one→clean）。
-    split→strong 多是 F3 跟另一家聽者一致，補上了「別的答案」；新層級沒有 spelling 那步（新正規化已經含寫法）
+    split→strong 18 段裡 15 段是 F3 跟 QW 一致、3 段是新正規化後 QW 與 AA 也一致（三家同群）〔實測〕；新層級沒有 spelling 那步（新正規化已經含寫法）
   - 網頁 `three_way_diagnosis.py` 加「新：層級」、每家「／新 距離」與新層級篩選，重新產生（gitignore），頁內 JS 語法檢查通過，沒在瀏覽器開過
+- 17:19 **5. 不到 1 秒的段**〔實測〕（`uv run python experiments/short_content.py`；逐段存 `data/logs/review/normalize/short_content.jsonl`）
+  - 150 段（747 段母體裡 < 1 秒的；母體只收 FW 有字的段）。聽者數：只有 QW 79 段、2 家 9 段、3 家 62 段（AA／F3 只送了有分歧的段）
+  - 分類（新正規化後是否為空；空＝空白或只有語助詞、語尾助詞）：都沒內容 22、只有 FW 有 13、只有 FW 沒有 0、一致有內容 76、不一致 39
+  - 「聽者全空」35 段讀過：聽者幾乎都寫了嗯／呃，所以是**只有語助詞的聲音，不是靜音**。其中 22 段 FW 也只寫語助詞（已經無害）；
+    13 段 FW 寫了字，11 段是凍結層級的強錯（重複詞、亂湊的詞，FW 重跑多數也亂寫），2 段是單字回應（對、答案），聽者聽成語助詞，對錯分不出來
+  - 只用音訊特徵分「聽者全空」對「有內容」（35 對 115）：
+    - 不誤刪任何有內容段時，最多只抓到 audio_sec ≤ 0.32 秒的 8 段（其中 7 段是 FW 亂寫的那種）
+    - AUC 最高的 vad_max（0.925）只有 18／35 段有值，而且有內容的段幾乎都是 1.0、沒內容的多是 0.99，差在四捨五入的位數，不穩
+    - syllables、voiced_sec、snr_db 的 AUC 0.68–0.81，但兩邊重疊，不誤刪就抓不到
+  - 全部轉錄紀錄（唯讀查 history.sqlite3）裡 < 0.33 秒的段只有 14 段（FW 有字 9 段），最短 0.26 秒
+  - 結論：「VAD 先排除不辨識」能安全排除的只有 < 0.33 秒這一小撮，量太少，省不了什麼；真正的問題是語助詞音被 FW 寫成一串字（幻覺），
+    那是 D14／D15 的範圍。樣本小（35 段、多數只有 QW 一家），只當方向。改 VAD 或捨棄規則要 Harrison 決定
