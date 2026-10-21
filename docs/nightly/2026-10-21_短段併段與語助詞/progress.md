@@ -307,3 +307,13 @@
 - 17:24 **initial_prompt 片段回吐 完成**〔實測〕`uv run python experiments/prompt_fragments.py`（不跑模型，約 5 秒）
   - FW 有文字的 4467 段裡，跟 initial_prompt 共同片段 ≥3 字的只有 2 段（N＝3、4、5 結果相同）：1–3 秒 1 段（Qwen 同段沒寫，上一項看到的那段）、≥3 秒 1 段（Qwen 同段也寫了，應該是真的說了）；<3 秒層級裡強錯 1／45、乾淨 0／629
   - 對照預期：方向對（片段回吐只在短段），但量太少，不值得加訊號。「短段不給 hotwords」看到的 initial_prompt 字樣是 CPU 拿掉熱詞後的情況，production 有熱詞時幾乎沒有
+- 17:25 考慮過、不做：在 CPU 上量 FW 自己的信心值（avg_logprob、no_speech_prob）。2026-10-20 的 21f0f9e 已讓 tray 把 `decode_summary` 存進 log，`docs/error-labels-plan.md` 第 3 節也已分析過；只是之後還沒有新錄音（asr_attempts 0 筆有 decode）
+- 17:25 **補項：「呃」的盲聽片段**（為什麼選：report「要 Harrison 判斷的事」第 3 項是要不要人耳抽聽 Qwen 多寫的呃；聲音特徵分不出呃還是停頓，只剩人耳。先把片段切好，Harrison 決定要聽時不用再等。
+  對 Harrison：一份打亂順序、不帶答案的片段清單，答案另存）
+  - 做法：從兩份逐字檔（qwen_fillers_words、random_words）取右邊字每字 ≥0.6 秒的字界，Qwen 在那裡寫了呃的抽 20、兩邊相同的對照抽 20（seed 20261023），
+    從左邊字開頭前 0.3 秒切到右邊字結尾後 0.3 秒，寫成 FLAC 到 `data/logs/review/particles/listen/`（gitignore），編號打亂；答案寫在同資料夾的 `answer_key.json`，聽的人不要先開
+  - 不出聲：只寫檔，不播放
+- 17:26 **「呃」的盲聽片段 完成**〔實測〕`uv run python experiments/listen_clips.py`（不跑模型，幾秒）
+  - 候選：右邊字每字 ≥0.6 秒、Qwen 寫了呃的字界 102 個（79 段），兩邊相同的 318 個（161 段）；每段最多取一個字界，各抽 20，共 40 段、每段 1.3–3.2 秒、合計 81 秒
+  - 檔案：`data/logs/review/particles/listen/01.flac`–`40.flac`、`sheet.csv`（填「有／沒有／聽不出」）、`answer_key.json`（答案，聽完再開）；檢查過每段都有聲音（RMS 0.0065–，中位 0.0197）、沒有播放
+  - 聽完怎麼讀：「呃」組聽到呃的比例遠高於對照組，就代表 FW 在那裡漏寫了呃（`processing.drop_hesitations` 的評估要把這種漏寫算進去）；兩組差不多，就是停頓被 Qwen 寫成呃
