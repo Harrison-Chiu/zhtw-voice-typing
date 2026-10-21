@@ -9,8 +9,9 @@ compares it with the single-segment decode S and the merged extra of `short_merg
 
     CUDA_VISIBLE_DEVICES= uv run python experiments/short_pad.py --run
     uv run python experiments/short_pad.py          # report only
+    CUDA_VISIBLE_DEVICES= uv run python experiments/short_pad.py --min-sec 1 --max-sec 3 --run
 
-Texts go to `data/logs/review/short_merge/pad_runs.jsonl` (gitignored); output is counts only.
+Texts go to `data/logs/review/short_merge/pad_runs.jsonl` (`pad_runs_1to3.jsonl` for 1–3 s; gitignored); output is counts only.
 """
 
 from __future__ import annotations
@@ -54,20 +55,25 @@ def padded(key: str, jobs: dict[str, list[tuple]], frames: int) -> tuple[int, in
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--min-sec", type=float, default=0.0)
+    ap.add_argument("--max-sec", type=float, default=1.0)
     ap.add_argument("--run", action="store_true")
     args = ap.parse_args()
+    out = OUT
+    if args.min_sec >= 1:
+        out = OUT.with_name(f"pad_runs_{args.min_sec:g}to{args.max_sec:g}.jsonl")
     sources, meta = load_sources()
-    keys = sorted(k for k in sources if meta[k]["sec"] < 1.0)
+    keys = sorted(k for k in sources if args.min_sec <= meta[k]["sec"] < args.max_sec)
     random.Random(0).shuffle(keys)
     con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
     jobs = segment_rows(con)
     cs, _ = cases(keys, jobs)
     paths = dict(con.execute("SELECT id, audio_path FROM jobs"))
     done = {}
-    if OUT.exists():
+    if out.exists():
         done = {
             json.loads(x)["key"]: json.loads(x)
-            for x in OUT.read_text(encoding="utf-8").splitlines()
+            for x in out.read_text(encoding="utf-8").splitlines()
             if x.strip()
         }
     todo = [c for c in cs if c["key"] not in done]
@@ -86,7 +92,7 @@ def main() -> int:
             beam_size=c.get("beam_size", 5),
         )
         engine.load()
-        OUT.parent.mkdir(parents=True, exist_ok=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
         t0 = time.time()
         print(f"要跑 {len(todo)} 例", flush=True)
         for n, case in enumerate(todo, 1):
@@ -101,13 +107,13 @@ def main() -> int:
                 "pad_after": round((b - case["S"][1]) / SR, 3),
                 "P": engine.transcribe(np.asarray(audio, dtype=np.float32)),
             }
-            with OUT.open("a", encoding="utf-8") as fh:
+            with out.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
             if n % 10 == 0 or n == len(todo):
                 print(f"  {n}/{len(todo)}（{(time.time() - t0) / 60:.1f} 分）", flush=True)
         done = {
             json.loads(x)["key"]: json.loads(x)
-            for x in OUT.read_text(encoding="utf-8").splitlines()
+            for x in out.read_text(encoding="utf-8").splitlines()
             if x.strip()
         }
 
