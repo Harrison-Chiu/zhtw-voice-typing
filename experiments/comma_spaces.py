@@ -68,7 +68,7 @@ def classify() -> None:
     (OUT / "segments.json").write_text(json.dumps(picked, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def rerun(limit: int | None) -> None:
+def rerun(limit: int | None, cfgs: list[str]) -> None:
     import time
 
     import numpy as np
@@ -88,7 +88,12 @@ def rerun(limit: int | None) -> None:
     if out.exists():
         rows_done = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines() if x]
         done = {(x["key"], x["cfg"]) for x in rows_done}
-    runs = {"hot": (cfg["hotwords"], True), "nohot": (None, True), "hot_nowt": (cfg["hotwords"], False)}
+    hot = cfg["hotwords"]
+    runs = {"hot": (hot, True), "nohot": (None, True), "hot_nowt": (hot, False),
+            # step 3: the same words without spaces between them
+            "hot_dun": (hot.replace(" ", "、"), True), "hot_comma": (hot.replace(" ", "，"), True),
+            "hot_nospace": (hot.replace(" ", ""), True)}
+    runs = {k: v for k, v in runs.items() if k in cfgs}
     with out.open("a", encoding="utf-8") as f:
         for r in segs:
             info = seg_info(con, r["key"])
@@ -129,17 +134,103 @@ def rerun(limit: int | None) -> None:
                 f.flush()
 
 
+PARTICLES = set("呃嗯啊哦喔欸誒唉呀耶嘛吧啦了呢喔齁啦對")
+PUNCT = set("，。？！、；：,.?!")
+
+
+def _boundaries(text: str) -> list[tuple[int, str, str]]:
+    """Each CJK space as (number of Han characters before it, char before, char after)."""
+    out = []
+    for m in CJK_SPACE.finditer(text):
+        before = text[: m.start()]
+        out.append((len(re.findall(HAN, before)), before[-1], text[m.end()]))
+    return out
+
+
+def _punct_after(text: str) -> set[int]:
+    """Han-character counts after which `text` has a punctuation mark."""
+    out, n = set(), 0
+    for ch in text:
+        if re.match(HAN, ch):
+            n += 1
+        elif ch in PUNCT:
+            out.add(n)
+    return out
+
+
+def analyze() -> None:
+    """Step 3: candidates against two targets, per space in the rerun with hotwords.
+
+    gap: silence between the words on either side (word_timestamps) >= 0.3 s.
+    nohot: the rerun without hotwords has a punctuation mark at the same place (Han
+    characters aligned with difflib; only spaces whose surrounding characters line up count)."""
+    import difflib
+
+    rows = [json.loads(x) for x in (OUT / "rerun.jsonl").read_text(encoding="utf-8").splitlines() if x]
+    by: dict[str, dict] = {}
+    for r in rows:
+        by.setdefault(r["key"], {})[r["cfg"]] = r
+    items = []
+    for k, v in by.items():
+        if "hot" not in v or "nohot" not in v:
+            continue
+        hot, nohot = v["hot"]["text"], v["nohot"]["text"]
+        ha, na = "".join(re.findall(HAN, hot)), "".join(re.findall(HAN, nohot))
+        pos = {}
+        for a, b, size in difflib.SequenceMatcher(None, ha, na, autojunk=False).get_matching_blocks():
+            for i in range(size + 1):
+                pos[a + i] = b + i
+        np_ = _punct_after(nohot)
+        n_han = len(ha)
+        n_sp = v["hot"]["spaces"]
+        dense = n_sp >= 2 and n_han / (n_sp + 1) <= 3
+        for (i, prev, nxt), gap in zip(_boundaries(hot), v["hot"]["gaps"]):
+            # aligned only when the characters on both sides line up in the nohot text
+            aligned = i in pos and (i - 1) in pos and (i + 1) in pos and pos[i] - pos[i - 1] == 1 \
+                and pos[i + 1] - pos[i] == 1
+            items.append({"gap": gap, "nohot": (pos[i] in np_) if aligned else None,
+                          "particle": prev in PARTICLES, "dense": dense})
+    al = [x for x in items if x["nohot"] is not None]
+    print(f"空格 {len(items)} 個；能對齊到不給 hotwords 版本的 {len(al)} 個，其中那邊有標點 {sum(x['nohot'] for x in al)}")
+    print("詞間隔 × 不給 hotwords 有標點：")
+    for lo, hi in ((0, 0.001), (0.001, 0.1), (0.1, 0.2), (0.2, 0.3), (0.3, 0.6), (0.6, 99)):
+        xs = [x for x in al if lo <= x["gap"] < hi]
+        if xs:
+            print(f"  [{lo}, {hi}) 秒：{sum(x['nohot'] for x in xs)}/{len(xs)}")
+    rules = {
+        "現行：全部換逗號": lambda x: True,
+        "全部刪掉": lambda x: False,
+        "A：密集段刪、其他換逗號": lambda x: not x["dense"],
+        "B：只有語助詞後換逗號": lambda x: x["particle"],
+        "C：間隔 ≥0.1 秒換逗號": lambda x: x["gap"] >= 0.1,
+        "C：間隔 ≥0.2 秒換逗號": lambda x: x["gap"] >= 0.2,
+        "C：間隔 ≥0.3 秒換逗號": lambda x: x["gap"] >= 0.3,
+    }
+    print("\n做法 | 目標＝不給 hotwords 有標點：保留/目標 誤加/非目標 | 目標＝間隔 ≥0.3 秒：保留/目標 誤加/非目標")
+    for name, f in rules.items():
+        p1 = [x for x in al if x["nohot"]]
+        n1 = [x for x in al if not x["nohot"]]
+        p2 = [x for x in items if x["gap"] >= 0.3]
+        n2 = [x for x in items if x["gap"] < 0.3]
+        print(f"{name} | {sum(map(f, p1))}/{len(p1)} {sum(map(f, n1))}/{len(n1)} | "
+              f"{sum(map(f, p2))}/{len(p2)} {sum(map(f, n2))}/{len(n2)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("classify")
+    sub.add_parser("analyze")
     r = sub.add_parser("rerun")
     r.add_argument("--limit", type=int)
+    r.add_argument("--cfgs", nargs="+", default=["hot", "nohot", "hot_nowt"])
     a = ap.parse_args()
     if a.cmd == "classify":
         classify()
+    elif a.cmd == "analyze":
+        analyze()
     else:
-        rerun(a.limit)
+        rerun(a.limit, a.cfgs)
     return 0
 
 

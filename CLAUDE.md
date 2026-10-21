@@ -272,6 +272,8 @@ Harrison 不在時跑的長任務（夜間任務），做法照 `nightly` skill�
   `~/miniconda3` 的 base（Python 3.13，與 `.venv` 的 3.12 不相容）。目前沒有任何 shell 會自動啟用 conda
 - numpy 不能升到 2.5：numba 不支援，`librosa` 會壞（檔案解碼路徑用到，麥克風路徑不受影響）。
   `pyproject.toml` 沒設上限，靠 `uv.lock` 鎖在 2.4.6
+  〔原則實行前來源遺失〕2026-06-25 被 `-U transformers` 升到 2.5 時的繞法：評測腳本改用 ffmpeg 直接解碼成 16k mono
+  （例：`experiments/eval_models_2026_06_29.py`），不經 librosa；`uv sync` 可還原 numpy，但會一起動到其他升級過的套件
 - 在 git worktree 跑 pytest 或任何 import `asr_input` 的檢查，要加 `PYTHONPATH=<worktree>/src`：
   worktree 沒有自己的 `.venv`，借用主 checkout 的 `.venv` 時，editable install 會 import 到主 checkout 的
   程式碼，測試看似全綠卻沒驗到改動（2026-09-01 實測）。確認方法：
@@ -290,4 +292,6 @@ Harrison 不在時跑的長任務（夜間任務），做法照 `nightly` skill�
   優先做通用的改善，例如更快通知沒錄到，避免浪費時間
 - `data/test_audio/` 裡有測試音檔（.m4a / .wav），主要是 `隊伍簡報日_8分鐘.m4a`；不要 commit
   （.gitignore 已整個資料夾排除）
+  〔原則實行前來源遺失〕這個檔約 475 秒，有已知會觸發幻覺的位置：第 14、19 段附近（轉錄秒數 >1.5 秒）。段號依當時的切段，
+  切段參數改過後未必對得上
 - 模型權重不進 git（.gitignore 已排除 *.safetensors 等）

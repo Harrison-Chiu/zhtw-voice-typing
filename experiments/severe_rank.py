@@ -46,6 +46,20 @@ DIFF = ROOT / "data" / "logs" / "review" / "sound_diff" / "segments.jsonl"
 FEATURES = sorted((ROOT / "data" / "logs" / "features").glob("segment_features_*.jsonl"))
 OUT = ROOT / "data" / "logs" / "review" / "severe" / "top.json"
 TOP = 30
+# 2026-10-22 nightly B1: picked by rule instead of a fixed top N. Checked against the audio judge
+# (qwen-omni M1 or 主見) on the score >= 3 pool: 36 picked, 23 of the 24 severe, 2 judged fine.
+# docs/nightly/2026-10-22_音訊裁判層級逗號/progress.md「B 真實段」
+SPEED_CAP = 6.5
+
+
+def picked(x: dict) -> bool:
+    e = x["evidence"]
+    return (
+        x["chars"] - SPEED_CAP * x["sec"] - 2 >= 3
+        or (e["重複"] or 0) >= 3
+        or (e["音節"] or 0) >= 5
+        or ((e["聽者"] or 0) >= 3 and e["聽者"] >= 0.5 * x["chars"])
+    )
 _RUN = re.compile(r"(.)\1{3,}")
 _TIMES = re.compile(r"^'(.*)' ×(\d+)$", re.DOTALL)
 
@@ -153,6 +167,9 @@ def main() -> int:
     ge3 = [x for x in rows if x["score"] >= 3]
     (OUT.parent / "ge3.json").write_text(json.dumps(ge3, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"分數 ≥3 的 {len(ge3)} 段寫到 ge3.json")
+    rule = [x for x in rows if picked(x)]
+    (OUT.parent / "rule.json").write_text(json.dumps(rule, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"照規則挑的 {len(rule)} 段寫到 rule.json（語速上限 {SPEED_CAP} 字／秒、重複 ≥3、音節 ≥5、聽者 ≥3 且 ≥一半）")
     return 0
 
 

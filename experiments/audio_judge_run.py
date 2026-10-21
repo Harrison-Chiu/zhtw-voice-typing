@@ -57,9 +57,11 @@ def load_runs() -> dict[str, dict]:
 
 
 def cleared() -> set[str]:
-    """Keys a PII subagent cleared: the control pool, and the real segments of plan B."""
+    """Keys a PII subagent cleared: the control pool, the real segments of plan B, the samples of C, E7 and E5."""
     out = set()
-    for p in (CONTROLS / "pii_ok.json", OUT / "real" / "pii_ok.json"):
+    review = ROOT / "data" / "logs" / "review"
+    for p in (CONTROLS / "pii_ok.json", OUT / "real" / "pii_ok.json", review / "tier_metric" / "pii_ok.json",
+              review / "tier_validate" / "pii_ok.json", review / "text_judge_miss" / "pii_ok.json"):
         if p.exists():
             out |= set(json.loads(p.read_text(encoding="utf-8")))
     return out
@@ -363,6 +365,98 @@ def score(split: str, models: list[str] | None) -> None:
         cells = " | ".join(f"{s[0]}/{s[1]}/{s[2]}/{s[3]}/{s[4]} of {s[5]}" for _, s in sorted(per.items()))
         any_total = sum(s[4] for s in per.values())
         print(f"{m} | {fa2}/{n_neg} | {fa1}/{n_neg} | {bad}/{n_calls} | {cells} | {any_total} | {cost:.4f}")
+    gates(items, found, names)
+
+
+def stability_items() -> list[dict]:
+    """Plan A3 stability: 30 test items, 5 per class (seed 20261022)."""
+    import random
+    items = [it for it in _items()["items"] if it["split"] == "test"]
+    rng = random.Random(20261022)
+    out = []
+    for c in ("N", "P1", "P2", "P3", "P4", "P5"):
+        xs = [it for it in items if it["cls"] == c]
+        out += rng.sample(xs, 5)
+    return out
+
+
+def stability(models: list[str], workers: int, deadline: float, score_only: bool) -> None:
+    items = stability_items()
+    if not score_only:
+        con = _con()
+        jobs = [(m, "m2", it["key"] + "#rerun", clip_for(con, it["key"])[0], it["text"])
+                for m in models for it in items]
+        run(models, [j for j in jobs if j[3] is not None], workers, deadline)
+    runs = load_runs()
+    found = defaultdict(dict)
+    for r in runs.values():
+        found[r["model"]][(r["mode"], r["clip"], r["text"])] = r
+    for m in models:
+        f = found[m]
+        same_v = same_h = n = 0
+        for it in items:
+            a = f.get(("m2", it["key"], it["text"]))
+            b = f.get(("m2", it["key"] + "#rerun", it["text"]))
+            pa, pb = (a or {}).get("parsed") or {}, (b or {}).get("parsed") or {}
+            if not pa or not pb:
+                continue
+            n += 1
+            same_v += pa.get("verdict") == pb.get("verdict")
+            fb = {("m2", it["key"], it["text"]): b}
+            same_h += _flags(f, it)["主見"] == _flags(fb, it)["主見"]
+        print(f"{m} 重跑 {n}/{len(items)} 題：判決一樣 {same_v}/{n}；主見抓到與否一樣 {same_h}/{n}")
+
+
+GATES = {"N": 0.05, "P2": 0.90, "P3": 0.95, "P4": 0.90, "P5": 0.95}  # N: false alarms at most
+
+
+def _flags(f: dict, it: dict) -> dict[str, bool]:
+    """Per mode, did this model flag the item (on N: a false alarm; on P: caught)."""
+    r2 = f.get(("m2", it["key"], it["text"]))
+    r1 = f.get(("m1", it["key"], None))
+    p2 = (r2 or {}).get("parsed") or {}
+    p1 = (r1 or {}).get("parsed") or {}
+    h1 = p1.get("heard") if r1 and p1 else None
+    h2 = p2.get("heard") if p2 else None
+    if it["cls"] == "N":
+        v = bool(p2) and p2.get("verdict") != "相符"
+        return {"M1": h1 is not None and m1_flags(h1, it["text"]), "M2位": v, "M2判": v,
+                "主見": h2 is not None and m1_flags(h2, it["text"])}
+    return {"M1": bool(h1) and caught(h1, it), "M2位": bool(p2) and m2_located(p2, it),
+            "M2判": bool(p2) and p2.get("verdict") not in (None, "相符"),
+            "主見": bool(h2) and caught(h2, it)}
+
+
+def gates(items: list[dict], found: dict, names: list[str]) -> None:
+    """Pre-registered gates per model＋mode, and the two combination rules (plan A3)."""
+    rows = {}
+    for m in names:
+        fl = [(it, _flags(found.get(m, {}), it)) for it in items]
+        for mode in ("M1", "M2位", "M2判", "主見"):
+            rows[f"{m} {mode}"] = [(it, x[mode]) for it, x in fl]
+    per_model = {m: [(it, _flags(found.get(m, {}), it)) for it in items] for m in names}
+    any_rule = [(it, any(per_model[m][k][1]["M1"] or per_model[m][k][1]["M2位"] for m in names))
+                for k, (it, _) in enumerate(per_model[names[0]])]
+    both_rule = [(it, all(per_model[m][k][1]["M1"] or per_model[m][k][1]["M2位"] for m in names))
+                 for k, (it, _) in enumerate(per_model[names[0]])]
+    rows["組合：任一抓到（M1 或 M2位）"] = any_rule
+    rows["組合：兩家都抓到"] = both_rule
+    print("\n門檻（N 是誤報率，其他是抓到率）")
+    print("模型＋用法 | " + " | ".join(("N", "P1", "P2", "P3", "P4", "P5")) + " | 過門檻")
+    for name, xs in rows.items():
+        cells, ok = [], True
+        for c in ("N", "P1", "P2", "P3", "P4", "P5"):
+            ys = [v for it, v in xs if it["cls"] == c]
+            if not ys:
+                cells.append("—")
+                continue
+            rate = sum(ys) / len(ys)
+            if c == "N":
+                ok &= rate <= GATES["N"]
+            elif c in GATES:
+                ok &= rate >= GATES[c]
+            cells.append(f"{sum(ys)}/{len(ys)}")
+        print(f"{name} | " + " | ".join(cells) + f" | {'過' if ok else '沒過'}")
 
 
 def main() -> int:
@@ -384,7 +478,16 @@ def main() -> int:
     x.add_argument("--workers", type=int, default=16)
     x.add_argument("--deadline", type=float, default=600.0)
     x.add_argument("--score-only", action="store_true")
+    t = sub.add_parser("stability", help="測試集 30 題 M2 重跑一次")
+    t.add_argument("--models", nargs="+", required=True)
+    t.add_argument("--workers", type=int, default=16)
+    t.add_argument("--deadline", type=float, default=600.0)
+    t.add_argument("--score-only", action="store_true")
     a = ap.parse_args()
+    if a.cmd == "stability":
+        stability(a.models, a.workers, a.deadline, a.score_only)
+        sys.stdout.flush()
+        os._exit(0)
     if a.cmd == "run":
         run(a.models, control_jobs(a.models, a.split, a.modes), a.workers, a.deadline)
         sys.stdout.flush()
