@@ -32,6 +32,7 @@ from asr_input.eval.signals import scan_segment  # noqa: E402
 DB = ROOT / "data" / "logs" / "history.sqlite3"
 MAX_SEC = 3.0
 REPEAT = {"char-repeat", "phrase-repeat"}
+TIERS = ("strong", "boundary_error", "split", "boundary_other", "clean")
 
 
 def main() -> int:
@@ -79,6 +80,20 @@ def main() -> int:
     print("\n日期 × 轉錄是否偏慢 × 迴圈大小（偏慢的已由 D15／D16 處理）")
     for k in sorted(by_extra):
         print(f"  {' '.join(k):30} {by_extra[k]:4d}")
+
+    # The candidate rule against the 2026-10-20 tiers of the <3 s segments (not formally frozen
+    # yet, roadmap E): how many of each tier it would drop, at each loop threshold.
+    _, meta = load_sources()
+    tiers = Counter(meta[k]["tier"] for k in meta)
+    print("\n候選規則「<3 秒、迴圈多 ≥門檻字就捨棄文字」對 2026-10-20 層級（<3 秒段）")
+    print("  門檻  " + "".join(f"{t:>16}" for t in TIERS))
+    for th in (3, 5, 10, 15):
+        hits = Counter()
+        for r, _ in hit:
+            key = f"{r['job_id']}:{r['segment_index']}"
+            if key in meta and repeat_extra(r["processed_text"]) >= th:
+                hits[meta[key]["tier"]] += 1
+        print(f"  ≥{th:<4d}" + "".join(f"{f'{hits[t]}／{tiers[t]}':>16}" for t in TIERS))
     return 0
 
 
