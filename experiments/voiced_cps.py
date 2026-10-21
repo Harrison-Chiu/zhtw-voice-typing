@@ -31,13 +31,16 @@ sys.path.insert(0, str(ROOT / "experiments"))
 sys.path.insert(0, str(ROOT / "scripts"))
 import particle_words as pw  # noqa: E402
 from particle_agreement import clauses  # noqa: E402
-from qwen_fillers_audio import HOP, SR, WIN, voiced_mask  # noqa: E402
+from qwen_fillers_audio import HOP, SR, WIN, qwen_texts, voiced_mask  # noqa: E402
 from scan_error_candidates import load_segments  # noqa: E402
 from severe_rank import repeat_extra  # noqa: E402
 from short_no_hotwords import audio_spec  # noqa: E402
 from source_styles import load_sources  # noqa: E402
 
+from asr_input.eval.signals import scan_segment  # noqa: E402
+
 DB = ROOT / "data" / "logs" / "history.sqlite3"
+SLOW = {"slow-transcription", "short-audio-slow"}
 TIERS = ("strong", "boundary_error", "split", "boundary_other", "clean")
 
 
@@ -179,9 +182,10 @@ def main() -> int:
         )
     # Queue burden on the whole history: <2 s segments with FW text, by date (segment length here
     # is history's audio_sec, as `_cps` uses).
+    qw = qwen_texts()
     allshort = [
-        r
-        for r in recs.values()
+        {**r, "key": k}
+        for k, r in recs.items()
         if (r["audio_sec"] or 0) > 0 and r["audio_sec"] < 2 and (r["processed_text"] or "").strip()
     ]
     print(f"\n全部歷史 <2 秒、FW 有文字的段 {len(allshort)}：")
@@ -189,7 +193,13 @@ def main() -> int:
         hit = [r for r in allshort if len(clauses(r["processed_text"])[0]) / r["audio_sec"] >= t]
         late = sum((r["created_at"] or "") >= "2026-09-01" for r in hit)
         loop = sum(repeat_extra(r["processed_text"]) >= 5 for r in hit)
-        print(f"  字/段長 ≥{t}：{len(hit)} 段（09-01 後 {late}；其中重複迴圈 {loop}）")
+        slow = sum(bool({h.name for h in scan_segment(r["_segment"])} & SLOW) for r in hit)
+        withq = [r for r in hit if r["key"] in qw]
+        qfast = sum(len(clauses(qw[r["key"]])[0]) / r["audio_sec"] >= t / 2 for r in withq)
+        print(
+            f"  字/段長 ≥{t}：{len(hit)} 段（09-01 後 {late}；重複迴圈 {loop}；轉錄偏慢、D15／D16 會處理 {slow}；"
+            f"有 Qwen 的 {len(withq)} 段裡 Qwen 也 ≥{t / 2:g} 字/秒 {qfast}）"
+        )
     print("\n對照：現行 cps-high（段長 ≥2 秒且字/段長 >8）")
     print(
         "  "
