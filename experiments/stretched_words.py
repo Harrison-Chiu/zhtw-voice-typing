@@ -14,6 +14,12 @@ For the FW word right of the boundary: seconds per character, probability, and t
 it. Boundaries that fall inside one FW token are skipped.
 
     uv run python experiments/stretched_words.py
+    CUDA_VISIBLE_DEVICES= uv run python experiments/stretched_words.py --run-random   # decode
+    uv run python experiments/stretched_words.py --random    # report on the random segments
+
+`--run-random` decodes a seeded random sample of segments that have a Qwen text and audio and are
+in neither file above (thresholds fixed beforehand in progress.md, so the re-check is not tuned on
+the segments it is scored on); `--random` reports on those alone.
 
 The segments were picked for holding a lone FW particle or a Qwen-only 呃, not at random, and a
 Qwen insertion may be Qwen's addition rather than FW's omission. Prints counts, medians and AUCs.
@@ -21,8 +27,10 @@ Qwen insertion may be Qwen's addition rather than FW's omission. Prints counts, 
 
 from __future__ import annotations
 
+import argparse
 import json
 import random
+import sqlite3
 import sys
 from collections import Counter
 from difflib import SequenceMatcher
@@ -37,12 +45,15 @@ import particle_words as pw  # noqa: E402
 from particle_agreement import TARGET, clauses  # noqa: E402
 from qwen_fillers_audio import qwen_texts  # noqa: E402
 from scan_error_candidates import load_segments  # noqa: E402
+from short_no_hotwords import audio_spec  # noqa: E402
 
 DB = ROOT / "data" / "logs" / "history.sqlite3"
 WORDS = (
     ROOT / "data" / "logs" / "review" / "particles" / "words.jsonl",
     ROOT / "data" / "logs" / "review" / "particles" / "qwen_fillers_words.jsonl",
 )
+RANDOM = ROOT / "data" / "logs" / "review" / "particles" / "random_words.jsonl"
+RANDOM_N = 100
 KINDS = ("呃", "其他語氣詞語助詞", "內容 1 字", "內容 2–3 字", "內容 ≥4 字", "對照")
 
 
@@ -64,14 +75,33 @@ def boundaries(a: str, b: str) -> list[tuple[int, str]]:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run-random", action="store_true")
+    ap.add_argument("--random", action="store_true")
+    args = ap.parse_args()
     recs = {
         f"{r['job_id']}:{r['segment_index']}": r
         for r in load_segments(DB)
         if r["processed_text"].strip()
     }
     qw = qwen_texts()
+    if args.run_random:
+        seen = {
+            json.loads(x)["key"]
+            for p in WORDS
+            for x in p.read_text(encoding="utf-8").splitlines()
+            if x.strip()
+        }
+        con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+        pool = sorted(
+            k for k in recs if k in qw and k not in seen and audio_spec(con, k) is not None
+        )
+        keys = sorted(random.Random(20261022).sample(pool, RANDOM_N))
+        print(f"可抽的段 {len(pool)}，抽 {len(keys)}", flush=True)
+        pw.OUT = RANDOM  # same decode as particle_words.py, into this file
+        pw.run(keys, recs)
     rows = {}
-    for path in WORDS:
+    for path in (RANDOM,) if args.random or args.run_random else WORDS:
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)
