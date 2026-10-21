@@ -285,7 +285,10 @@ $("#reveal").onclick = async () => {
     (t[g] ||= {有: 0, 沒有: 0, 聽不出: 0})[A.listen[id]]++; });
   $("#lresult").innerHTML = `<table><thead><tr><th>組別</th><th class="num">有</th><th class="num">沒有</th><th class="num">聽不出</th></tr></thead><tbody>` +
     Object.entries(t).map(([g, c]) => `<tr><td>${g}</td><td class="num">${c.有}</td><td class="num">${c.沒有}</td><td class="num">${c.聽不出}</td></tr>`).join("") +
-    `</tbody></table><p class="muted">「呃」組聽到有的比例明顯高於對照組，才表示 FW 真的漏聽了呃。</p>`;
+    `</tbody></table><p class="muted">「呃」組聽到有的比例明顯高於對照組，才表示 FW 真的漏聽了呃。</p>` +
+    `<h3>跟分組對不上的題</h3>` + (key.filter(k => (k.kind === "呃") !== (A.listen[k.clip.replace(/\.\w+$/, "")] === "有")).map(k => {
+      const id = k.clip.replace(/\.\w+$/, ""), i = D.listen.findIndex(c => c.id === id);
+      return `<p><b>${id}</b>　分組：${k.kind}　你答：${A.listen[id]}　<button class="btn" onclick="play(${i})">▶ 重聽</button></p>`; }).join("") || "<p>沒有</p>");
 };
 
 // cases

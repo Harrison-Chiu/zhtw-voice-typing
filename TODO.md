@@ -87,7 +87,7 @@ Harrison 的決定附原話。
     - 「原本的策略」那題助手的理解待 Harrison 確認（followup 第 4 節）
 13. **Harrison 聽審核頁**：`uv run python experiments/build_audit_page.py --serve` 後開 `http://127.0.0.1:9123/audit/index.html`
     （圖表、「呃」盲聽 40 段約 5–8 分鐘、案例試聽 42 段約 15 分鐘，回答寫進 `data/logs/review/audit/answers.json`）。
-    「呃」盲聽決定語助詞要不要往下查；forced alignment 先不用（followup 第 7 節）
+    「呃」盲聽 2026-10-22 已標完（呃組 19/20 聽到、對照 1/20，followup 第 11 節），案例試聽 42 段還沒聽；forced alignment 先不用（followup 第 7 節）
     要聽是 Harrison 說的〔Harrison 2026-10-21〕：「可以聽，那是會新的網頁嗎？啊你網頁可以細心考量一下嗎？讓他好用一點」
 14. **Harrison 聽層級盲聽頁**（`data/logs/review/queue_blind_2026-10-20.html`，45 段，`scripts/build_review_queue.py --serve`）：
     驗證層級可不可信（`docs/error-labels-plan.md` 9.3，通過標準「強錯聽起來是錯 ≥90%」）。2026-10-21 查到還沒有任何標記，原本沒列進 TODO
