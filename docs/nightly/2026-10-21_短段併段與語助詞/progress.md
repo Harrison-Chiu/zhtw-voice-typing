@@ -122,3 +122,4 @@
   完成後：`uv run python experiments/short_merge.py --min-sec 1 --max-sec 3` 出報告、`short_neighbours.py` 的 A 案例表只算 <1 秒（要補 1–3 秒版本）、
   看 09-01 後 1–3 秒的重複迴圈併段後還在不在；結果補進 report.md（草稿已在，未 commit）「A. 短段併段（1–3 秒）」與結論 1。
   收工 21:40：report「這場的問題」、CHANGELOG 補 hash（只補本場條目，用條目文字定位）、roadmap／TODO 的待決定、CronDelete aa0ca4ba
+- 14:28 心跳接回：1–3 秒背景重跑 51／340（runs.jsonl 14:27 有更新，預估約 16:00 跑完）。CHANGELOG 先補三個補項、填本場 5 條 hash（0f4c255），收工時不用再補 CHANGELOG（1–3 秒結果另加一條）
