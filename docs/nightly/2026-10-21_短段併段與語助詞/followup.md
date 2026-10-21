@@ -191,6 +191,12 @@ Harrison 的原問題是〔Harrison 2026-10-21〕「你說什麼建議規則會�
 - **後來的歷史數據**：hotwords 會在極短音訊被整串回吐（D15、D22，2026-09-01 追到 0.26 秒段）
 - **這場的「短段不給 hotwords」**：是助手自己補的項目，Harrison 沒有要求。〔實測〕全部歷史疑似熱詞回吐的段 9 段，09-01 前 6、後 3；
   後面 3 段都是 ≥3 秒的段（3.49、22.34、30.47 秒），比較像真的說到這些詞。**09-01 後短段沒有熱詞回吐**，所以這條建議撤回
+- **hotwords 跟 initial_prompt 進的是同一個位置**〔文件〕faster-whisper `transcribe.py` 的 `get_prompt`：解碼器的提示是
+  `<|startofprev|>` + hotwords + initial_prompt（或前文）+ `<|startoftranscript|>`…，兩者都是解碼器當成「前文」的文字。
+  〔推測〕依據：同一處。沒有語音的極短段，解碼器會從前文抄字；拿掉 hotwords，前文只剩 initial_prompt，就改抄它或吐字幕套話。
+  2026-10-21 CPU 實驗看到的正是這樣（<1 秒段改吐字幕套話與 initial_prompt 字樣，report「短段不給 hotwords」）。
+  這個結果從機制就推得出來，不用跑實驗：「短段不給 hotwords」只換掉被抄的內容，根本原因是「沒有語音卻要輸出」，那是 D15／D16 在處理的
+  （Harrison 2026-10-22 提示「hotwords 是輸入 fw 的 initial prompt 那個嗎？是的話你怎麼沒有想到呢？」）
 - **熱詞的好處這場有量到**：熱詞真的被說到的片段，帶 hotwords 寫對 29／31、不帶 21／31（`experiments/hotword_clips.py`）
 
 ## 7. forced alignment 是什麼、要拿來做什麼
