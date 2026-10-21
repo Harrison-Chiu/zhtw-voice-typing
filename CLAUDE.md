@@ -257,6 +257,11 @@ Harrison 不在時跑的長任務（夜間任務），做法照 `nightly` skill�
 各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「注意事項」。
 
 - 開發環境：Windows 11、RTX 4060。Claude Code Desktop 是 MSIX 打包，寫入行為見全域 CLAUDE.md
+- 選題、提建議、下結論前先用第一性原則問：這個問題在現行系統（例如 2026-09-01 D15／D16 上線後的資料）還存在嗎、多常發生、
+  對輸出有什麼影響、最簡單的解法是什麼。評估指標要對準要解決的那類錯（分母是目標錯誤，不是所有錯），不拿沒驗證過的標籤比 AUC。
+  理由：純數值競爭容易有漏洞，也會把不是問題的事當題目；2026-10-21 的併段、短段不給 hotwords 都是問題在 09-01 後已不再出現
+  （`docs/nightly/2026-10-21_短段併段與語助詞/followup.md` 第 9 節）
+- 看不懂 Harrison 的問題就先問，不要用自己猜的意思作答
 - 安裝套件時用 `--python .venv\Scripts\python.exe` 指定環境。〔實測 2026-10-12〕在 repo 目錄下 `uv pip`
   會自動用 `.venv`；在其他目錄執行會報「找不到虛擬環境」而不安裝；但若 shell 啟用了 conda，就會裝進
   `~/miniconda3` 的 base（Python 3.13，與 `.venv` 的 3.12 不相容）。目前沒有任何 shell 會自動啟用 conda

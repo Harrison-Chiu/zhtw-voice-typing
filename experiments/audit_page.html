@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>短段重審與盲聽</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #f7f7f5; --card: #fff; --fg: #1d1d1f; --muted: #6b6b70; --line: #e2e2e0;
+  --accent: #2f6fde; --good: #1f8a4c; --bad: #c4372f; --warn: #b7791f; --chip: #eef1f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161618; --card: #202023; --fg: #ececee; --muted: #9a9aa2; --line: #333338;
+          --accent: #6b9cff; --good: #4cc27f; --bad: #ff6b60; --warn: #e0a640; --chip: #2a2d34; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 15px/1.6 system-ui, "Microsoft JhengHei", "PingFang TC", sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+.bar { max-width: 1080px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bar h1 { font-size: 16px; margin: 0 12px 0 0; }
+.tab { border: 0; background: none; color: var(--muted); padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
+.tab.on { background: var(--chip); color: var(--fg); font-weight: 600; }
+#save { margin-left: auto; font-size: 13px; color: var(--muted); }
+main { max-width: 1080px; margin: 0 auto; padding: 16px; }
+section { display: none; } section.on { display: block; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0 0 14px; }
+h2 { font-size: 18px; margin: 4px 0 10px; } h3 { font-size: 15px; margin: 0 0 8px; }
+.muted { color: var(--muted); font-size: 13px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+.chart { position: relative; height: 300px; }
+.todo { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: center; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--chip); font-size: 12px; }
+.btn { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 7px; padding: 5px 12px;
+       cursor: pointer; font: inherit; }
+.btn:hover { border-color: var(--accent); }
+.btn.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.sel .pill { background: rgba(255,255,255,.25); color: #fff; }
+.btn kbd { font-size: 11px; opacity: .7; margin-left: 4px; }
+.lrow { display: grid; grid-template-columns: 44px 110px 1fr; gap: 10px; align-items: center; padding: 8px 10px;
+        border-radius: 8px; border: 1px solid transparent; }
+.lrow.cur { border-color: var(--accent); background: var(--chip); }
+.lrow .ans { display: flex; gap: 6px; flex-wrap: wrap; }
+.progress { height: 6px; background: var(--chip); border-radius: 99px; overflow: hidden; margin: 6px 0 12px; }
+.progress > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+.texts { display: grid; grid-template-columns: 150px 1fr; gap: 2px 10px; font-size: 14px; margin: 8px 0; }
+.texts div:nth-child(odd) { color: var(--muted); }
+.texts div:nth-child(even) { word-break: break-all; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+textarea { width: 100%; min-height: 34px; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
+           border-radius: 6px; padding: 6px; font: inherit; font-size: 13px; }
+.callout { border-left: 3px solid var(--warn); padding: 4px 10px; margin: 8px 0; }
+audio { height: 32px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <h1>短段重審與盲聽</h1>
+  <button class="tab on" data-t="home">先看這裡</button>
+  <button class="tab" data-t="metric">指標的問題</button>
+  <button class="tab" data-t="merge">併段重審</button>
+  <button class="tab" data-t="listen">「呃」盲聽</button>
+  <button class="tab" data-t="cases">案例試聽</button>
+  <span id="save">尚未修改</span>
+</div></header>
+<main>
+
+<section id="home" class="on">
+  <div class="card">
+    <h2>這頁是什麼</h2>
+    <p>「短段併段與語助詞」收工後的重審（說明在 <code>docs/nightly/2026-10-21_短段併段與語助詞/followup.md</code>）。
+      圖表是重審用到的數字，另外兩頁是要你耳朵判斷的東西。回答會自動寫進 <code>data/logs/review/audit/answers.json</code>，
+      伺服器沒開時先存在瀏覽器，右上角會顯示。</p>
+  </div>
+  <div class="card">
+    <h3>要做的事</h3>
+    <div class="todo" id="todo"></div>
+    <p class="muted">只有圖表的兩頁不用作答。聽不完可以關掉，下次打開會接著。</p>
+  </div>
+</section>
+
+<section id="metric">
+  <div class="card">
+    <h2>層級怎麼算的</h2>
+    <p>差異比例＝要改幾個字才會一樣 ÷ 較長那邊的字數（先正規化）。FW 跟每一家都 ≥ 0.5 算「錯」，都 &lt; 0.5 算「乾淨」。
+      正規化最後一步會把連續重複摺成一次，所以「好好好好好好好好好好」跟「好」算一樣。</p>
+    <table id="examples"><thead><tr><th>合成例子</th><th class="num">差幾字</th><th class="num">比例</th><th>判成</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>FW 字數 × 跟最接近那家的差異比例</h3><div class="chart"><canvas id="c-scatter"></canvas></div>
+      <p class="muted">每點一段（凍結的 &lt;3 秒層級 742 段，字數加了些微抖動）。紅線是 0.5。短的段只差 1 字就過線；長的段差很多字還在線下。</p></div>
+    <div class="card"><h3>差異比例跟「差幾個字」說法不一的段</h3><div class="chart"><canvas id="c-disagree"></canvas></div>
+      <p class="muted">「錯」裡最接近那家只差 ≤2 字的，和「乾淨」裡還差 ≥2 字的，依 FW 字數分組。</p></div>
+  </div>
+</section>
+
+<section id="merge">
+  <div class="card">
+    <h2>&lt;1 秒段：併段跟更簡單的做法比</h2>
+    <p class="muted">同一批 85 例 CPU 重跑。「多吐字」＝比最接近的聽者多寫的字（正規化後）。CAP＝S 但超過 6 字就不輸出（語速 p99 每秒 5.56 字）。</p>
+    <div class="grid2">
+      <div><div class="chart"><canvas id="c-strat"></canvas></div></div>
+      <div><div class="chart"><canvas id="c-leak"></canvas></div></div>
+    </div>
+    <table id="strat"><thead><tr><th>做法</th><th class="num">幻覺清掉</th><th class="num">內容還在</th><th class="num">沒內容維持空白</th>
+      <th class="num">多吐字合計</th><th class="num">單段最多多吐</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div class="card">
+    <h3>每月：&lt;3 秒段估計多吐 ≥10 字的段數</h3>
+    <div class="chart"><canvas id="c-month"></canvas></div>
+    <p class="muted">估計多吐＝max（迴圈多出的字, 字數 − 語速上限）。「轉錄 &gt;1.5 秒」是用轉錄時間近似 D15／D16 會捨棄的段〔推測〕。D15／D16 是 2026-09-01 上線的，9 月起灰色歸零。</p>
+  </div>
+</section>
+
+<section id="listen">
+  <div class="card">
+    <h2>「呃」盲聽（40 段）</h2>
+    <p>每段聽一次，判斷裡面<b>有沒有「呃」這類猶豫聲</b>。不用管說了什麼字。一半是 Qwen 寫了呃、FW 沒寫的位置，一半是對照，已打亂。</p>
+    <p class="muted">鍵盤：<kbd>空白</kbd> 播放／重播　<kbd>1</kbd> 有　<kbd>2</kbd> 沒有　<kbd>3</kbd> 聽不出　<kbd>↑</kbd><kbd>↓</kbd> 換段。作答後自動跳下一段並播放。</p>
+    <div class="progress"><div id="lprog"></div></div>
+    <div id="llist"></div>
+    <p><button class="btn" id="reveal" disabled>全部答完後才能對答案</button></p>
+    <div id="lresult"></div>
+  </div>
+</section>
+
+<section id="cases">
+  <div class="card">
+    <h2>案例試聽</h2>
+    <p>每段聽完選一個。<b>FW 寫錯</b>＝FW 寫了沒說的字、或寫錯；<b>FW 沒錯</b>＝真的有說那些字（含真的重複說）。</p>
+    <div class="filters" id="filters"></div>
+  </div>
+  <div id="clist"></div>
+</section>
+
+</main>
+<script>
+const D = __DATA__;
+let A = Object.assign({listen: {}, cases: {}}, D.answers || {});
+try { const l = JSON.parse(localStorage.getItem("audit-answers") || "null");
+  if (l && (Object.keys(l.listen||{}).length + Object.keys(l.cases||{}).length) >
+      (Object.keys(A.listen).length + Object.keys(A.cases).length)) A = l; } catch (e) {}
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+let timer;
+function save() {
+  A.updated_at = new Date().toISOString();
+  try { localStorage.setItem("audit-answers", JSON.stringify(A)); } catch (e) {}
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    try {
+      const r = await fetch("../api/answers", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(A)});
+      if (!r.ok) throw 0;
+      $("#save").textContent = "已寫入 answers.json " + new Date().toLocaleTimeString();
+      $("#save").style.color = css("--good");
+    } catch (e) {
+      $("#save").textContent = "只存在瀏覽器（伺服器沒開）";
+      $("#save").style.color = css("--warn");
+    }
+  }, 300);
+  renderTodo();
+}
+
+// tabs
+let current = "home";
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => show(b.dataset.t));
+function show(t) {
+  current = t;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === t));
+  try { localStorage.setItem("audit-tab", t); } catch (e) {}
+  if (t === "metric" || t === "merge") drawCharts();
+}
+
+function renderTodo() {
+  const ln = Object.keys(A.listen).length, lt = D.listen.length;
+  const cn = Object.values(A.cases).filter(x => x.verdict).length, ct = D.cases.length;
+  $("#todo").innerHTML = `
+    <span class="pill">${ln}／${lt}</span><span>「呃」盲聽：每段約 2 秒，全部約 5–8 分鐘。決定語助詞要不要往下查</span>
+    <button class="btn" onclick="show('listen')">去聽</button>
+    <span class="pill">${cn}／${ct}</span><span>案例試聽：只有 FW 有、09-01 後的迴圈、嚴重排行。確認「幻覺」是不是真的幻覺，約 15 分鐘</span>
+    <button class="btn" onclick="show('cases')">去聽</button>`;
+}
+
+// metric
+function examples() {
+  $("#examples tbody").innerHTML = D.metric.examples.map(e =>
+    `<tr><td>${esc(e.name)}</td><td class="num">${e.edits}</td><td class="num">${e.ratio.toFixed(2)}</td>
+     <td style="color:${e.ratio >= .5 ? css("--bad") : css("--good")}">${e.ratio >= .5 ? "錯" : "乾淨"}</td></tr>`).join("");
+}
+const TIER = {strong: ["強錯（FW 錯、別家一致）", "--bad"], split: ["答案未定（別家彼此也不同）", "--warn"],
+  clean: ["乾淨（每家差 <0.5）", "--good"], boundary_error: ["門檻附近", "--muted"], boundary_other: ["門檻附近", "--muted"],
+  one: ["只有一家說錯", "--accent"]};
+let drawn = {};
+function drawCharts() {
+  if (typeof Chart === "undefined") { document.querySelectorAll(".chart").forEach(c => c.innerHTML = '<p class="muted">圖表庫載不到（需要連網）</p>'); return; }
+  Chart.defaults.color = css("--muted"); Chart.defaults.borderColor = css("--line");
+  if (current === "metric" && !drawn.metric) {
+    drawn.metric = true;
+    const groups = {};
+    D.metric.points.forEach(p => {
+      const [label, col] = TIER[p.tier] || ["其他", "--muted"];
+      (groups[label] ||= {label, data: [], backgroundColor: css(col) + "aa", pointRadius: 3});
+      groups[label].data.push({x: p.fw_len + (Math.random() - .5) * .5, y: p.min_ratio});
+    });
+    new Chart($("#c-scatter"), {type: "scatter", data: {datasets: Object.values(groups)},
+      options: {maintainAspectRatio: false, scales: {x: {title: {display: true, text: "FW 字數（正規化後）"}, max: 30},
+        y: {title: {display: true, text: "跟最接近那家的差異比例"}, min: 0, max: 1}},
+        plugins: {annotation: {}, tooltip: {enabled: false}}},
+      plugins: [{id: "line", afterDraw(c) { const y = c.scales.y.getPixelForValue(.5), ctx = c.ctx;
+        ctx.save(); ctx.strokeStyle = css("--bad"); ctx.setLineDash([4, 4]); ctx.beginPath();
+        ctx.moveTo(c.chartArea.left, y); ctx.lineTo(c.chartArea.right, y); ctx.stroke(); ctx.restore(); }}]});
+    const buckets = ["1–2", "3–5", "6–10", "11+"];
+    const bucketOf = n => n <= 2 ? "1–2" : n <= 5 ? "3–5" : n <= 10 ? "6–10" : "11+";
+    const errSmall = buckets.map(b => D.metric.points.filter(p => ["strong", "split"].includes(p.tier) && p.min_abs <= 2 && bucketOf(p.fw_len) === b).length);
+    const cleanBig = buckets.map(b => D.metric.points.filter(p => p.tier === "clean" && p.min_abs >= 2 && bucketOf(p.fw_len) === b).length);
+    new Chart($("#c-disagree"), {type: "bar", data: {labels: buckets.map(b => b + " 字"), datasets: [
+      {label: "判「錯」但只差 ≤2 字", data: errSmall, backgroundColor: css("--bad")},
+      {label: "判「乾淨」但還差 ≥2 字", data: cleanBig, backgroundColor: css("--good")}]},
+      options: {maintainAspectRatio: false, scales: {y: {title: {display: true, text: "段數"}}}}});
+  }
+  if (current === "merge" && !drawn.merge) {
+    drawn.merge = true;
+    const S = D.merge.summary, names = {S: "S 現在", M: "M 併段", P: "P 加留白", CAP: "CAP 超過 6 字不輸出", REPEAT: "REPEAT 迴圈 ≥10", DROP: "DROP 全丟"};
+    const keys = Object.keys(names);
+    new Chart($("#c-strat"), {type: "bar", data: {labels: keys.map(k => names[k]), datasets: [
+      {label: "幻覺清掉 %", data: keys.map(k => 100 * S[k].hall_cleared / S[k].hall), backgroundColor: css("--good")},
+      {label: "內容還在 %", data: keys.map(k => 100 * S[k].content_kept / S[k].agree), backgroundColor: css("--accent")}]},
+      options: {maintainAspectRatio: false, scales: {y: {max: 100, title: {display: true, text: "%"}}}}});
+    new Chart($("#c-leak"), {type: "bar", data: {labels: keys.map(k => names[k]), datasets: [
+      {label: "多吐字合計", data: keys.map(k => S[k].leak_total), backgroundColor: css("--bad")},
+      {label: "單段最多多吐", data: keys.map(k => S[k].leak_max), backgroundColor: css("--warn")}]},
+      options: {maintainAspectRatio: false, scales: {y: {title: {display: true, text: "字"}}}}});
+    $("#strat tbody").innerHTML = keys.map(k => `<tr><td>${names[k]}</td>
+      <td class="num">${S[k].hall_cleared}／${S[k].hall}</td><td class="num">${S[k].content_kept}／${S[k].agree}</td>
+      <td class="num">${S[k].none_empty}／${S[k].none}</td><td class="num">${S[k].leak_total}</td><td class="num">${S[k].leak_max}</td></tr>`).join("");
+    const M = D.monthly, cols = ["--muted", "--bad"];
+    new Chart($("#c-month"), {type: "bar", data: {labels: M.months, datasets: Object.keys(M.series).map((k, i) =>
+      ({label: k, data: M.series[k], backgroundColor: css(cols[i])}))},
+      options: {maintainAspectRatio: false, scales: {x: {stacked: true}, y: {stacked: true, title: {display: true, text: "段數"}}}}});
+  }
+}
+
+// listen
+let li = 0;
+function renderListen() {
+  $("#llist").innerHTML = D.listen.map((c, i) => `
+    <div class="lrow ${i === li ? "cur" : ""}" id="lr${i}">
+      <b>${c.id}</b>
+      <button class="btn" onclick="play(${i})">▶ 播放</button>
+      <div class="ans">${["有", "沒有", "聽不出"].map((v, j) =>
+        `<button class="btn ${A.listen[c.id] === v ? "sel" : ""}" onclick="answer(${i}, '${v}')">${v}<kbd>${j + 1}</kbd></button>`).join("")}</div>
+    </div>`).join("");
+  const n = Object.keys(A.listen).length;
+  $("#lprog").style.width = (100 * n / D.listen.length) + "%";
+  $("#reveal").disabled = n < D.listen.length;
+  $("#reveal").textContent = n < D.listen.length ? `全部答完後才能對答案（${n}／${D.listen.length}）` : "對答案";
+}
+const player = new Audio();
+function play(i) { li = i; player.src = D.listen[i].clip; player.play(); renderListen(); document.getElementById("lr" + i).scrollIntoView({block: "nearest"}); }
+function answer(i, v) {
+  A.listen[D.listen[i].id] = v; save();
+  const next = D.listen.findIndex((c, j) => j > i && !A.listen[c.id]);
+  if (next >= 0) play(next); else { li = i; renderListen(); }
+}
+document.addEventListener("keydown", e => {
+  if (current !== "listen" || e.target.tagName === "TEXTAREA") return;
+  if (e.code === "Space") { e.preventDefault(); play(li); }
+  else if (["Digit1", "Digit2", "Digit3", "Numpad1", "Numpad2", "Numpad3"].includes(e.code)) answer(li, ["有", "沒有", "聽不出"][+e.code.slice(-1) - 1]);
+  else if (e.code === "ArrowDown") { e.preventDefault(); play(Math.min(li + 1, D.listen.length - 1)); }
+  else if (e.code === "ArrowUp") { e.preventDefault(); play(Math.max(li - 1, 0)); }
+});
+$("#reveal").onclick = async () => {
+  const key = await (await fetch("../particles/listen/answer_key.json")).json();
+  const t = {}; key.forEach(k => { const id = k.clip.replace(/\.\w+$/, ""), g = k.kind;
+    (t[g] ||= {有: 0, 沒有: 0, 聽不出: 0})[A.listen[id]]++; });
+  $("#lresult").innerHTML = `<table><thead><tr><th>組別</th><th class="num">有</th><th class="num">沒有</th><th class="num">聽不出</th></tr></thead><tbody>` +
+    Object.entries(t).map(([g, c]) => `<tr><td>${g}</td><td class="num">${c.有}</td><td class="num">${c.沒有}</td><td class="num">${c.聽不出}</td></tr>`).join("") +
+    `</tbody></table><p class="muted">「呃」組聽到有的比例明顯高於對照組，才表示 FW 真的漏聽了呃。</p>`;
+};
+
+// cases
+let filter = "未作答";
+function renderCases() {
+  const groups = [...new Set(D.cases.map(c => c.group))];
+  $("#filters").innerHTML = ["未作答", "全部", ...groups].map(g =>
+    `<button class="btn ${filter === g ? "sel" : ""}" onclick="filter='${g}';renderCases()">${g}
+     <span class="pill">${g === "全部" ? D.cases.length : g === "未作答" ? D.cases.filter(c => !(A.cases[id(c)] || {}).verdict).length : D.cases.filter(c => c.group === g).length}</span></button>`).join("");
+  const list = D.cases.filter(c => filter === "全部" || (filter === "未作答" ? !(A.cases[id(c)] || {}).verdict : c.group === filter));
+  $("#clist").innerHTML = list.length ? list.map(c => {
+    const a = A.cases[id(c)] || {};
+    return `<div class="card" id="${id(c)}">
+      <div><span class="pill">${esc(c.group)}</span> <b>${esc(c.date)}</b> · ${c.sec} 秒 ${c.rank ? "· 第 " + c.rank + " 名" : ""}</div>
+      <p class="muted">${esc(c.why)}</p>
+      <div>${Object.entries(c.clips).filter(([, v]) => v).map(([k, v]) => `${esc(k)} <audio controls preload="none" src="${v}"></audio>`).join(" ")}</div>
+      <div class="texts">${Object.entries(c.texts).map(([k, v]) => `<div>${esc(k)}</div><div>${esc(v) || '<span class="muted">（空白）</span>'}</div>`).join("")}</div>
+      <div class="ans" style="display:flex;gap:6px;flex-wrap:wrap">${["FW 寫錯", "FW 沒錯", "聽不出"].map(v =>
+        `<button class="btn ${a.verdict === v ? "sel" : ""}" onclick="verdict('${id(c)}','${v}')">${v}</button>`).join("")}</div>
+      <p><textarea placeholder="備註（選填）" oninput="note('${id(c)}', this.value)">${esc(a.note || "")}</textarea></p>
+    </div>`; }).join("") : '<div class="card muted">這一組都答完了。</div>';
+}
+const id = c => (c.group + "|" + c.key).replace(/[^\w|]/g, "_");
+function verdict(k, v) { A.cases[k] = Object.assign({}, A.cases[k], {verdict: v}); save(); if (filter !== "未作答") renderCases(); else setTimeout(renderCases, 250); }
+function note(k, v) { A.cases[k] = Object.assign({}, A.cases[k], {note: v}); save(); }
+
+examples(); renderTodo(); renderListen(); renderCases();
+try { const t = localStorage.getItem("audit-tab"); if (t) show(t); } catch (e) {}
+</script>
+</body>
+</html>
