@@ -69,8 +69,10 @@ def api_key() -> str:
     return key
 
 
-def ask(model: str, wav: Path, text: str | None, key: str, timeout: float = 90.0) -> dict:
-    """text=None asks for blind dictation (BLIND_PROMPT) instead of checking a given text."""
+def ask(model: str, wav: Path, text: str | None, key: str, timeout: float = 90.0, zdr: bool = True) -> dict:
+    """text=None asks for blind dictation (BLIND_PROMPT) instead of checking a given text.
+
+    zdr=False is only for clips a reviewer has cleared of personal information (see trial)."""
     body = {
         "model": model,
         "messages": [{"role": "user", "content": [
@@ -79,7 +81,7 @@ def ask(model: str, wav: Path, text: str | None, key: str, timeout: float = 90.0
                 "data": base64.b64encode(wav.read_bytes()).decode("ascii"), "format": "wav"}},
         ]}],
         "temperature": 0,
-        "provider": {"zdr": True},
+        "provider": {"zdr": zdr},
         "usage": {"include": True},
     }
     req = urllib.request.Request(URL, data=json.dumps(body).encode("utf-8"), method="POST",
@@ -134,27 +136,56 @@ def smoke(models: list[str], keys: list[str]) -> None:
     print(f"合計 US${total:.5f}")
 
 
-def trial(models: list[str], items_path: Path, workers: int = 8) -> None:
+def trial(models: list[str], items_path: Path, workers: int = 8, deadline: float = 120.0,
+          pii_ok: Path | None = None) -> None:
     """Items with a known answer: each is checked against its (possibly altered) text, and each
     distinct segment is also dictated blind. Items JSON: [{id, key, text, truth}] (has transcript
     text, so it lives under data/logs/review/)."""
-    from concurrent.futures import ThreadPoolExecutor
+    import os
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 
     items = json.loads(items_path.read_text(encoding="utf-8"))
+    # Without zero data retention the provider may keep the audio. Harrison allowed that on
+    # 2026-10-22 only for segments a subagent has read and cleared of personal information
+    # (scripts/prompts/pii-filter.md); pii_ok is that list of cleared keys.
+    zdr = pii_ok is None
+    if not zdr:
+        cleared = set(json.loads(pii_ok.read_text(encoding="utf-8")))
+        dropped = [it["key"] for it in items if it["key"] not in cleared]
+        items = [it for it in items if it["key"] in cleared]
+        print(f"未過個資檢查、不送：{len(dropped)} 項", flush=True)
     con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
     clips = {it["key"]: clip_for(con, it["key"])[0] for it in items}
     jobs = [(m, it["id"], it["key"], it["text"]) for m in models for it in items]
     jobs += [(m, "盲聽", k, None) for m in models for k in dict.fromkeys(it["key"] for it in items)]
     key = api_key()
-    with ThreadPoolExecutor(workers) as pool:
-        results = list(pool.map(lambda j: (j, ask(j[0], clips[j[2]], j[3], key)), jobs))
-    total = 0.0
+    # urllib's timeout is per read, so a provider that trickles bytes can hold a call for minutes;
+    # results are written as they arrive and whatever is still pending at the deadline is recorded
+    # as a timeout, then the process exits without waiting for the stuck threads.
+    pool = ThreadPoolExecutor(workers)
+    futs = {pool.submit(ask, j[0], clips[j[2]], j[3], key, 60.0, zdr): j for j in jobs}
+    total, errors, done = 0.0, 0, set()
     with (OUT / "trial.jsonl").open("a", encoding="utf-8") as f:
-        for (model, item_id, k, text), r in results:
+        def write(j, r):
+            model, item_id, k, text = j
             f.write(json.dumps({"model": model, "item": item_id, "key": k, "blind": text is None, **r},
                                ensure_ascii=False) + "\n")
-            total += r.get("cost") or 0
-    print(f"{len(results)} 次呼叫，錯誤 {sum('error' in r for _, r in results)}，合計 US${total:.5f}")
+            f.flush()
+
+        try:
+            for fut in as_completed(futs, timeout=deadline):
+                r = fut.result()
+                write(futs[fut], r)
+                done.add(fut)
+                total += r.get("cost") or 0
+                errors += "error" in r
+        except TimeoutError:
+            for fut, j in futs.items():
+                if fut not in done:
+                    write(j, {"error": f"timeout {deadline:.0f}s"})
+                    errors += 1
+    print(f"{len(jobs)} 次呼叫，錯誤 {errors}，合計 US${total:.5f}", flush=True)
+    os._exit(0)
 
 
 def main() -> int:
@@ -167,11 +198,13 @@ def main() -> int:
     t.add_argument("--models", nargs="+", required=True)
     t.add_argument("--items", type=Path, default=OUT / "trial_items.json")
     t.add_argument("--workers", type=int, default=8)
+    t.add_argument("--deadline", type=float, default=120.0)
+    t.add_argument("--no-zdr-cleared", type=Path, help="個資檢查放行的 key 清單；給了才關零資料保留，且只送清單內的段")
     a = ap.parse_args()
     if a.cmd == "smoke":
         smoke(a.models, a.keys)
     elif a.cmd == "trial":
-        trial(a.models, a.items, a.workers)
+        trial(a.models, a.items, a.workers, a.deadline, a.no_zdr_cleared)
     return 0
 
 

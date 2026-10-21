@@ -147,6 +147,8 @@ Harrison 打的訊息（含 AskUserQuestion 的回答），Haiku 子代理照 `s
   > 「雲端可以用呀，我不是說我有設定週限額一元嗎？所以可以用呀」
 - **寫資料庫前備份、不改 `config.yaml` 既有值、不出聲**：助手提議、寫在 2026-10-13 那場的 `plan.md`，
   理由寫在條文。Harrison 開跑前看過計畫，沒有對這幾條表示意見
+- **子代理先派 Haiku，做不到才升級**〔Harrison 2026-10-22〕：理由「省用量」是助手補的〔推測〕
+  > 「理論上你子代理可以先從 haiku 派，做不到才升級」
 - **子代理提示要附規則**〔實測〕2026-10-12 驗證：子代理拿到的是 session 開場載入的 CLAUDE.md，
   過程見 `docs/worklog-2026-10-record-principles.md`「CLAUDE.md 驗證測試」
 

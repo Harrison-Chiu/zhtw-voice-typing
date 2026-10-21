@@ -33,6 +33,20 @@ Harrison 對這場的要求〔Harrison 2026-10-22〕：
 - 沒過門檻就照實寫沒過，不換一個會過的算法；事後想到更好的算法，另列為「事後分析」，不跟事前定的混在一起
 - 「對」的來源分三種，報告裡分開寫：造出來的對照（答案確定）、Harrison 的標注（參考，不是真值）、多家模型一致（只是一致，不是真值）
 
+## 名詞
+
+- **對照題**：答案在出題時就確定的題目。取 FW 跟另一家聽者逐字一致的段，原文不改（陰性 N），或由腳本照固定規則改錯（陽性 P1–P5，例如同音換 1 字）。
+  模型要判的是「給它的文字有沒有被改、改在哪」，這個答案是腳本知道的，不靠 Harrison 標、也不靠模型投票
+- **開發集**：對照題的一小份（每類 6 題）。拿來選模型、改提示，可以反覆看、反覆跑
+- **測試集**：對照題的另一份（每類 40 題），段落跟開發集不重疊。模型與提示定案後才跑、只跑一次，算出來的數字才是「音訊裁判能不能信」的結論。
+  先定案再考試，是為了避免在同一批題目上一直調到分數好看
+- **gold**：本專案指「正確的逐字稿」（A 線用來算 ASR 錯字率，`docs/asr-benchmark-proposal.md`）。對照題不是 gold：
+  它只保證「哪裡被改過」，原文本身是 FW 跟另一家一致的文字，不保證逐字正確。今晚唯一跟 gold 有關的是 E9（試做，條件見該節）。
+  對照題做完會留在 `data/logs/review/audio_judge/controls/`，之後換模型或改提示時可以拿同一份測試集重考
+- **M1 盲聽**：只給錄音，要它聽寫；**M2 對文字判**：給錄音和文字，問有沒有錯（其他用法見 A 節表格）
+- **主見**：M2 下，「聽到的內容」欄寫出實際說的字，而不是照抄給它的文字。量法：陽性對照在被改的位置，「聽到的內容」寫的是原字的比例。
+  沒主見的模型會被文字帶著走，判決再好看也不能拿來結案
+
 ## 開跑前已知的事
 
 - 〔實測 2026-10-22〕OpenRouter 在零資料保留（`provider.zdr`，跟 `asr/openrouter.py` 相同）下能收音訊、價格不超過 3.8 Flash 的模型，
@@ -49,8 +63,12 @@ Harrison 對這場的要求〔Harrison 2026-10-22〕：
   | `perceptron/perceptron-mk1.5` | Perceptron | 大部分沒說 | 相符 | 0.0002–0.0003 | 1–5 |
   | `mistralai/voxtral-small-24b-2507` | Mistral | 多處不符（信心 0.3） | 相符 | 0.0001–0.0029 | 2–4 |
 
-  零資料保留下沒有端點（不用、不為它關掉零資料保留）：`gemini-2.5-flash-lite`、`qwen/qwen3.8-omni-flash`、`openai/gpt-audio-mini`、`nvidia/nemotron-3-nano-omni`。
-  比 3.8 Flash 貴、不用：`meta/muse-spark-open`、`thinkingmachines/inkling`（非 small）。
+  零資料保留下沒有端點：`gemini-2.5-flash-lite`、`qwen/qwen3.8-omni-flash`、`openai/gpt-audio-mini`、`nvidia/nemotron-3-nano-omni`（免費）。
+  這幾個後來在個資過濾後關掉零資料保留試了（見下方補測）。
+  比 3.8 Flash 貴、不用：`meta/muse-spark-open`、`thinkingmachines/inkling`（非 small）、`gemini-4-argon`、`gemini-3.5-flash`。
+  Gemini 的 `:batch` 版（半價）不能走 chat/completions（回 404「cannot be used with the chat/completions endpoint」），要另外接批次 API；
+  只有 3.8 Flash 省得多（約 US$0.001→0.0005／次），其他已在 0.0002 以下，今晚不接。`inkling-small:free` 回 403「only available on agentic harnesses」。
+  NVIDIA 的免費模型裡只有 nemotron-3-nano-omni 收音訊，其他是純文字或圖片
   共試 2 段＋前一輪 Google 的 3 段，合計約 US$0.017。腳本 `experiments/audio_judge.py smoke`，回答在 `data/logs/review/audio_judge/smoke.jsonl`。
   兩段只能說「都接得通、輸出格式可解析」，不能拿來比好壞
 - 〔實測 2026-10-22〕小測試（`experiments/audio_judge.py trial`，題目在 `data/logs/review/audio_judge/trial_items.json`，回答在同資料夾 `trial.jsonl`）：
@@ -72,7 +90,29 @@ Harrison 對這場的要求〔Harrison 2026-10-22〕：
   - M1 盲聽比 M2 可靠：好的模型盲聽 5 段都寫對，拿來跟改過的文字比，4 題都抓得到；M2 有好幾家漏掉刪字，因為給的文字通順就判相符。
     smoke 的 28 秒長段也一樣：M2 下多數模型的「聽到的內容」跟 FW 文字幾乎逐字相同，只有 3.8 Flash 和 mimo-v2.6-pro 寫出不同的字（FW 的「針對新的」「Butter」，它們聽成「針對性的」「bot／butler」）
   - 只有 5 題，只能拿來淘汰明顯不行的（perceptron、voxtral），不能拿來排前幾名
-  - 呼叫要設總時限：`urllib` 的 timeout 是每次讀取的時限，供應商一直不回時一題會卡 300 秒。夜間的 runner 用 `future.result(timeout=60)`，逾時記成失敗
+  - 呼叫要設總時限：`urllib` 的 timeout 是每次讀取的時限，供應商一直不回時一題會卡 300 秒。`trial` 已改成整批設期限（`--deadline`），逾時記成失敗
+- 〔實測 2026-10-22〕補測（同 5 題，`trial`）：Harrison 看了模型列表後要求多挑幾個試、找性價比或 Pareto 前緣的，並放寬零資料保留〔Harrison 2026-10-22〕：
+  > 「要挑一點點其他的來測試嗎？找看最有主見且性價比的或 pareto front 的？」
+  > 「不用 zdr 好了，你派子代理過濾過沒有敏感資訊就可以 這樣會有好用的模型嗎？或是 nvidia 有一堆免費的，你可以看看」
+
+  沒有零資料保留的模型，送之前先由子代理讀文字過濾個資（`scripts/prompts/pii-filter.md`；5 段全放行），
+  腳本用 `--no-zdr-cleared <放行清單>`，不在清單的段不送。過濾只看文字，聲音本身還是會送出去。110 次呼叫，US$0.012：
+
+  | 模型 | 零資料保留 | M2 判決抓到（4 題） | 主見（4 題） | M1 盲聽一致（5 段） | 單價（US$／次） | 秒數 |
+  |---|---|---|---|---|---|---|
+  | `qwen/qwen3.8-omni-flash` | 無 | 4 | 4 | 5（多寫「呃」） | 0.0001 | 2–8 |
+  | `google/gemini-3.1-flash-lite` | 有 | 4（刪字的位置指錯） | 4 | 5（「搜尋」寫成英文） | 0.0002 | 2–3 |
+  | `openai/gpt-audio-mini` | 無 | 2（兩題同音判相符，但「聽到的內容」寫對） | 4 | 4，另 1 段空回 | 0.0003 | 2–4 |
+  | `thinkingmachines/inkling-small` | 無 | 3（1 題逾時 150 秒） | 3 | 4（「搜尋」寫成 solution） | 0.0003–0.002 | 42–118 |
+  | `google/gemini-2.5-flash-lite` | 無 | 0（全判相符） | 1 | 5 | 回報 0 | 2–3 |
+  | `nvidia/nemotron-3-nano-omni`（免費） | 無 | 2 | 0 | 0（全部空回） | 0 | 1–20 |
+
+  前一輪的模型照同一種「主見」算法：3.5 Flash-Lite、3.8 Flash、mimo 三個都是 4/4；perceptron、voxtral 0–2。
+  - 5 題太少，只能淘汰：2.5 Flash-Lite（被文字帶著走）、nemotron（盲聽全空）
+  - 這 5 題上的 Pareto 前緣（價格對分數）：qwen3.8-omni-flash（最便宜、全對）；同分但貴一倍的有 3.1 Flash-Lite、mimo-v2.6-pro；
+    被它們壓過的：3.5 Flash-Lite（同價、判決較差）、mimo-v2.5（貴一倍）、3.8 Flash（貴 5–10 倍、盲聽空回）
+  - 〔推測〕qwen3.8-omni-flash 跟本機的 Qwen3-ASR 同一家，聲音編碼器可能相近，錯的地方可能跟 Qwen 聽者重疊；選進前 2 名時，A3 的獨立性要特別報它跟 Qwen3-ASR 的重疊。依據：同廠商
+  - inkling-small（Harrison 偏好的模型）這次有回，但一題 40–120 秒，比別家慢 20 倍以上
 - 〔實測 2026-10-22〕案例試聽的第 17、22、27 名不是語速判錯：它們是 19–28 秒的長段，語速證據是 0，分數來自「聽者」證據
   （FW 跟 Qwen 不同音或只有 FW 寫的字數，7–10 字）。嚴重排行取「各證據的最大值」並固定取前 30 名，真正的嚴重段大約只有前 16 名，
   後面被長段裡正常的聽法差異補滿；放進審核頁前也沒有先讀文字過濾。Harrison 的反應〔Harrison 2026-10-22〕：
@@ -91,6 +131,8 @@ Harrison 對這場的要求〔Harrison 2026-10-22〕：
 「抓到」的定義：
 - ASR 聽者與 M1：聽者文字跟被改過的文字，在被改的位置（前後各 1 字）不同，就算抓到（聽者寫的不是被改後的字）
 - M2：判決不是「相符」，而且 `not_said` 至少一個片段跟被改的位置重疊。只看判決、不看位置的數字另列（位置錯了也算抓到，會把亂猜算進來）
+- M2 的「聽到的內容」欄：跟 M1 同一種算法另列一行（就是「主見」）。小測試裡有模型判決說相符、這欄卻寫對（gpt-audio-mini、3.5 Flash-Lite），
+  所以這欄可能比判決更好用；但長段有照抄文字的情形，結論以測試集為準
 - M5：列出的可疑字詞跟被改的位置重疊
 
 ### 用法（看結果前定好提示的格式；措辭只在開發集上改）
@@ -121,14 +163,20 @@ M1 跟 M2 都要跑的理由：M2 有被文字帶著走的風險（文字通順�
   - 有沒有說話：從整段錄音裡 VAD 判沒語音、≥1 秒的區間切出來當「沒有說話」，跟 N 的段一起問
   - 二選一：P1 的段問「這裡說的是 X 還是 Y」，X、Y 順序隨機，答案是原字
 - 分成開發集（每類 6 題）與測試集（每類 40 題；M4「有沒有說話」兩邊各 30）。題目與答案存 `data/logs/review/audio_judge/controls/`，`seed` 固定並記在 progress
+- 個資過濾：候選段先由子代理（Haiku）照 `scripts/prompts/pii-filter.md` 讀文字，對照題只從放行的段抽。
+  這樣所有模型考同一份題，有沒有零資料保留的模型可以直接比。子代理回報不合格（漏段、抄文字）才升級 Sonnet
 - 同時算現有 ASR 聽者在這些題上的抓到率（本機，讀資料庫裡已有的聽者文字），當成要比的基準
 - 走錯的訊號：母體在 ≥10 秒組湊不到 50 段 → 放寬到相似度 ≥0.9，並記下來；同音字找不到 → 跳過那段，不換成非同音字
 
 ### A2 開發集：比模型、定提示
 
-- 參賽的是小測試（見「開跑前已知的事」）沒被淘汰的模型：3.5 Flash-Lite、3.8 Flash、mimo-v2.6-flash、mimo-v2.5、mimo-v2.6-pro，
-  inkling-small 開跑時再試 1 題，60 秒內有回才參賽。perceptron-mk1.5（M2 四題陽性全判相符、盲聽有錯字）與 voxtral-small（M2 抓 2/4、盲聽有錯字）不參賽
-- 開發集只跑 M1 與 M2（各模型並行 4 個請求；inkling-small 只能一次一個）
+- 參賽 7 個（小測試與補測的結果見「開跑前已知的事」）：
+  - qwen3.8-omni-flash、gemini-3.1-flash-lite、mimo-v2.6-pro、mimo-v2.6-flash：前緣上或最便宜
+  - gpt-audio-mini：判決較差但主見 4/4，而且是唯一的 OpenAI 家族
+  - inkling-small：Harrison 偏好；慢，用並行 8 個、整批期限 20 分鐘，逾時記失敗
+  - 3.8 Flash：只跑 M2（盲聽有空回，而且 M1 貴）
+  - 不參賽：3.5 Flash-Lite、mimo-v2.5（被同價或更便宜的壓過）、perceptron、voxtral、2.5 Flash-Lite、nemotron（小測試就不行）
+- 開發集只跑 M1 與 M2
 - 提示只能在開發集上改，每改一次記進 progress（改了什麼、為什麼、前後數字）
 - 選模型的規則（看結果前定）：
   1. 開發集 N 誤報 >2/6，或解析失敗、空回 >10%，淘汰（3.8 Flash 在小測試盲聽 5 題空回 2 題，開發集上還是這樣就只留它的 M2）
@@ -318,18 +366,20 @@ A1 → D 的 GPU 部分丟背景 → A2 → A3 → B → C → D 收尾 → E1 �
 
 | 步驟 | 換到的決定 | 呼叫數 | 估計 US$ |
 |---|---|---|---|
-| A2 開發集（5–6 模型 × 36 題 × M1、M2） | 留哪 2 個模型 | 約 430 | 0.15 |
+| A2 開發集（7 模型 × 36 題 × M1、M2；3.8 Flash 只跑 M2） | 留哪 2 個模型 | 約 470 | 0.15 |
 | A3 測試集（2 模型 × 240 題 × M1、M2；有沒有說話 60 題；「呃」40 題） | 音訊裁判能不能結案、能不能抓同音字 | 約 1100 | 0.30 |
 | B（B2 約 120 段＋B1 最多 300 段，只用第 1 名的 M1＋M2；第 2 名只跑第 1 名判有錯的段） | 哪些待聽項目可以結案、語速上限 | 約 900 | 0.20 |
 | C（約 220 段，B 已跑過的不重跑） | 層級指標用哪個 | 約 300 | 0.05 |
 | 保留 | 重跑、提示修改、E 項 | — | 0.25 |
 
-- 單價以小測試量到的為準（5–9 秒段：mimo-v2.6-flash 約 US$0.0001、3.5 Flash-Lite 約 0.0002、mimo-v2.6-pro 約 0.0002、mimo-v2.5 約 0.0004、3.8 Flash 約 0.001）。
+- 單價以小測試量到的為準（5–9 秒段：qwen3.8-omni-flash、mimo-v2.6-flash 約 US$0.0001；3.1 Flash-Lite、mimo-v2.6-pro 約 0.0002；
+  gpt-audio-mini 約 0.0003；inkling-small 0.0003–0.002；3.8 Flash 約 0.001）。開跑前已花約 US$0.057（smoke＋兩輪小測試）。
   選中的模型越貴，B、C 的段數越要縮；3.8 Flash 或 inkling-small 選進前 2 名時，它們只跑 M2、B 只跑 B2
 - 同一個模型對同一段的 M1（盲聽）結果跟要判的文字無關，存成快取（`data/logs/review/audio_judge/` 下以模型＋段落為鍵），A、B、C、E 共用，不重跑
 - E 的項目先用已經跑過的判決；要新的呼叫，從保留額度出，照 E 的順序，每項開跑前在 progress 寫它換到的決定
 - 每步記累計花費（從 API 回傳的 `usage.cost` 加總）；到 US$0.9 就停在斷點、寫進報告
-- 零資料保留一律開著，不為了用別的模型關掉
+- 有零資料保留的模型一律開著。沒有的（qwen3.8-omni-flash、gpt-audio-mini、inkling-small）只送個資過濾放行的段（`--no-zdr-cleared`）；
+  B、C 的真實段也一樣，沒放行的段只用有零資料保留的模型判，報告裡寫各有幾段
 
 ## 明天驗收時 Harrison 會看到
 
@@ -341,4 +391,5 @@ A1 → D 的 GPU 部分丟背景 → A2 → A3 → B → C → D 收尾 → E1 �
 
 照 `CLAUDE.md`「自動任務」：不改 `config.yaml` 既有值、不改 `punct_norm.py`（等 Harrison 同意）、寫 `history.sqlite3` 前先備份（預期只讀）、
 不出聲、GPU 預設可用（tray 在用時排隊）、可以階段性 commit、不 push、不下載新模型。
-雲端只送到上面列的模型，零資料保留開著。派子代理時把這些規則寫進提示（子代理讀不到磁碟上新改的 CLAUDE.md）。
+雲端只送到上面列的模型；沒有零資料保留的模型只送個資過濾放行的段。派子代理時把這些規則寫進提示（子代理讀不到磁碟上新改的 CLAUDE.md），
+子代理先派 Haiku，做不到才升級〔Harrison 2026-10-22〕：「理論上你子代理可以先從 haiku 派，做不到才升級」

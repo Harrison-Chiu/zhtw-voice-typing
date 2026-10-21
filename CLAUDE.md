@@ -250,6 +250,7 @@ Harrison 不在時跑的長任務（夜間任務），做法照 `nightly` skill�
   - 雲端：每週 US$1 以內不用問（Harrison 設了每週限額）；照「注意事項」逐步擴大、轉了要有用途
   - 不出聲：tray 與測試腳本會播警示音，夜間 Harrison 在睡覺
 - 子代理載入的是 session 開場時的 CLAUDE.md，不一定是磁碟上的現況：派子代理時把要它遵守的規則寫進提示
+- 子代理先派 Haiku，做不到（回報不合格、漏做）才升級 Sonnet／Opus，升級的理由記進 progress。理由：省用量
 - 收工時結論補到專案主檔：`docs/roadmap.md`（狀態）、`CHANGELOG.md`（完成）、`docs/decisions.md`（決策）
 
 ## 注意事項
