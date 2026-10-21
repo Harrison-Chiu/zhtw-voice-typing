@@ -27,6 +27,7 @@ Threshold provenance (measured 2026-09-03 over the 1425 segments then in
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 from collections.abc import Callable
@@ -122,12 +123,21 @@ def _is_cjk(ch: str) -> bool:
     return "CJK" in name
 
 
-def detect_simplified(text: str) -> list[str]:
+@functools.cache
+def _s2t():
+    # Building the converter loads OpenCC's dictionaries: 22 ms, against about 0.1 ms for the
+    # rest of a segment's scan (2026-10-21, experiments/component_cost.py), so build it once.
     try:
         import opencc
     except ImportError:  # pragma: no cover - opencc is a hard dependency in practice
+        return None
+    return opencc.OpenCC("s2t")
+
+
+def detect_simplified(text: str) -> list[str]:
+    converter = _s2t()
+    if converter is None:  # pragma: no cover
         return []
-    converter = opencc.OpenCC("s2t")
     found = []
     for ch in text:
         if _is_cjk(ch) and ch not in SIMPLIFIED_WHITELIST:
