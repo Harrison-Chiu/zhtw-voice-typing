@@ -168,7 +168,8 @@
 - 限制〔推測〕依據：同上。「strong 多寫」用字數切，跟字/段長部分同源；講很快的真話可能落在「兩聽者不同」那 6 段，要聽才知道
 - 現行訊號合起來的覆蓋〔實測〕`uv run python experiments/short_signal_coverage.py`：strong 多寫 19／31、strong 其他 2／14、邊界（錯）4／18、兩聽者不同 13／27、乾淨 30／629（排除格式類 28）。
   不限段長的 cps-high 標到的 16 段裡 15 段已有別的訊號，所以「拿掉 2 秒下限」不建議（這一項先寫了〔建議〕，跑完覆蓋後撤回）。
-  沒標到的 11 段：10 段是字數相近的聽錯；1 段是 initial_prompt 片段回吐，`prompt-echo` 用標點切出整個子句比對，片段不算〔推測〕依據：`signals._prompt_terms`
+  沒標到的 11 段：10 段是字數相近的聽錯；1 段是 initial_prompt 片段回吐，`prompt-echo` 用標點切出整個子句比對，片段不算〔推測〕依據：`signals._prompt_terms`。
+  全部歷史 FW 有文字的 4467 段裡，跟 initial_prompt 共同片段 ≥3 字的只有 2 段（另一段 Qwen 也寫了），所以不另加訊號〔實測〕`uv run python experiments/prompt_fragments.py`
 
 ### D. 成本
 

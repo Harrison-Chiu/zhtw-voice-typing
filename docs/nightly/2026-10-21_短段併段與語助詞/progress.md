@@ -298,3 +298,12 @@
   - **更正上一項的〔建議〕**：「`cps-high` 拿掉 2 秒下限」撤回。字/段長在 <2 秒段分得開幻覺是真的，但那些段大多已被轉錄偏慢或重複訊號標到，只多補 1 段，不值得改 `src/`
   - 沒被標到的 11 段（讀過實際輸出，主代理 context）：10 段是字數跟聽者相近（差 1–2 字）的聽錯，文字長度類訊號本來就抓不到；1 段是 initial_prompt 句子的片段回吐。
     `prompt-echo` 沒標到〔推測〕依據：`signals._prompt_terms` 用標點切 initial_prompt，詞組是整個子句，只吐片段時不是子字串
+- 17:23 **補項：initial_prompt 片段回吐**（為什麼選：上一項沒被標到的段裡有 initial_prompt 片段回吐，`prompt-echo` 用標點切出整個子句比對、片段不算；「短段不給 hotwords」那項也看到 <1 秒段改吐 initial_prompt 字樣。
+  roadmap E 線的離線訊號缺口，不跑模型。對 Harrison：知道這種回吐有多常見、要不要補一條便宜的訊號）
+  - 事先定好：FW 文字跟該段 initial_prompt 的最長共同子字串（正規化後）≥ N 字（N＝4、6、8）；母體一是全部歷史有 initial_prompt 的段（分段長 <1、1–3、≥3 秒），二是 2026-10-20 <3 秒層級；
+    同段 Qwen 也寫出同一片段的算「可能真的說了」
+  - 預期：≥6 字的片段幾乎只出現在 <3 秒段，乾淨段 ≤2；Qwen 同段寫出同片段的很少
+  - 17:24 跑之前改 N：config.yaml 現在的 initial_prompt 只有兩個子句（6 字、4 字），≥6 字只會是整句、已由 `prompt-echo` 處理一部分，所以 N 改成 3、4、5；Harrison 平常講這個專案時本來就會說「繁體中文」，Qwen 同段對照因此是主要的判準
+- 17:24 **initial_prompt 片段回吐 完成**〔實測〕`uv run python experiments/prompt_fragments.py`（不跑模型，約 5 秒）
+  - FW 有文字的 4467 段裡，跟 initial_prompt 共同片段 ≥3 字的只有 2 段（N＝3、4、5 結果相同）：1–3 秒 1 段（Qwen 同段沒寫，上一項看到的那段）、≥3 秒 1 段（Qwen 同段也寫了，應該是真的說了）；<3 秒層級裡強錯 1／45、乾淨 0／629
+  - 對照預期：方向對（片段回吐只在短段），但量太少，不值得加訊號。「短段不給 hotwords」看到的 initial_prompt 字樣是 CPU 拿掉熱詞後的情況，production 有熱詞時幾乎沒有
