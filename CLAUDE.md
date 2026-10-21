@@ -244,7 +244,10 @@ Harrison 不在時跑的長任務（夜間任務），做法照 `nightly` skill�
   - progress／report 會進 repo，只寫統計與結論，不抄逐字稿；含逐字稿的產物寫進 `data/logs/` 或 `experiments/results/`
   - 寫 `data/logs/history.sqlite3` 之前先備份到 `data/logs/backup/`。理由：資料庫 git 管不到，備份是唯一的回退手段
   - 不改 `config.yaml` 既有值。理由：Harrison 回來會直接開 tray 用
-  - GPU 要 Harrison 關掉 tray、交出來才能用；收工時維持關閉，不替他重開
+  - GPU：Harrison 沒提到就預設可以用（2026-10-21 起）。tray 可以關，或確認短時間內沒在用就關；tray 閒置 30 分鐘會自動卸載模型
+    （`launcher.log` 最後一行是「模型已卸載」），這時 VRAM 已釋放、不關也行〔推測〕依據：`tray._unload_model`；要量時間的項目仍要關，
+    以免 Harrison 中途用 tray 干擾計時。別的專案（例如 isaac-lab）在用 GPU 時不要動它，排隊等。關掉的話收工時維持關閉，不替他重開
+  - 雲端：每週 US$1 以內不用問（Harrison 設了每週限額）；照「注意事項」逐步擴大、轉了要有用途
   - 不出聲：tray 與測試腳本會播警示音，夜間 Harrison 在睡覺
 - 子代理載入的是 session 開場時的 CLAUDE.md，不一定是磁碟上的現況：派子代理時把要它遵守的規則寫進提示
 - 收工時結論補到專案主檔：`docs/roadmap.md`（狀態）、`CHANGELOG.md`（完成）、`docs/decisions.md`（決策）
