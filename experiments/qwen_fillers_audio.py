@@ -19,6 +19,9 @@ characters are mapped onto the CPU words, and for the boundary between the two w
 - prev_dpc, next_dpc: seconds per character of the words on each side (a 呃 the decoder skipped
   may be absorbed into a neighbour's time span)
 - prev_prob, next_prob: their word probabilities
+- prev_vshare, next_vshare, next_run: voiced share of each neighbour word's span, and the longest
+  voiced run in the right word (added after the first 12 segments showed the right word stretched:
+  an absorbed 呃 keeps the stretched span voiced, absorbed silence does not)
 
 Boundaries are split by whether FW put a clause break there, since pauses gather at clause
 breaks. As a positive control, segments where FW and Qwen both wrote 呃 show what FW's own 呃
@@ -64,7 +67,18 @@ WIN = 0.040
 SAMPLE = 80
 POSITIVE = 30
 RUN_MIN = 0.15
-FEATURES = ("gap", "voiced", "run", "prev_dpc", "next_dpc", "prev_prob", "next_prob")
+FEATURES = (
+    "gap",
+    "voiced",
+    "run",
+    "prev_dpc",
+    "next_dpc",
+    "prev_prob",
+    "next_prob",
+    "prev_vshare",
+    "next_vshare",
+    "next_run",
+)
 
 
 def qwen_texts() -> dict[str, str]:
@@ -176,7 +190,20 @@ def collect(recs: dict, qw: dict, rows: list[dict]):
                 "next_dpc": dpc(words[right]) if right is not None else None,
                 "prev_prob": words[left]["prob"] if left is not None else None,
                 "next_prob": words[right]["prob"] if right is not None else None,
+                "prev_vshare": None,
+                "next_vshare": None,
+                "next_run": None,
             }
+            for side, wi in (("prev", left), ("next", right)):
+                if wi is None:
+                    continue
+                w = words[wi]
+                d = w["end"] - w["start"]
+                if d >= WIN:
+                    wv, wr = voiced_in(mask, w["start"], w["end"])
+                    f[f"{side}_vshare"] = wv / d
+                    if side == "next":
+                        f["next_run"] = wr
             items.append((key, kind, "斷句" if brk else "句中", f))
     return stats, items, er_words
 
@@ -239,6 +266,31 @@ def report(recs: dict, qw: dict) -> None:
             print(
                 f"  {name:10} {np.median(pos):12.3f}  {np.median(neg):10.3f}  "
                 f"{pw.auc(pos, neg):5.2f}  {lo:.2f}–{hi:.2f}"
+            )
+
+    # A stretched right word holds time FW wrote nothing for; is that time voiced more often at a
+    # Qwen 呃 than at a control boundary with an equally stretched right word?
+    print("\n右邊字被拉長（每字秒數）時，右邊字裡的有聲量（斷句與句中合併）")
+    for kind in ("qwen_er", "control"):
+        v = [x[3] for x in items if x[1] == kind and x[3]["next_dpc"] is not None]
+        print(
+            f"  {kind}：每字 ≥0.4 秒 {np.mean([f['next_dpc'] >= 0.4 for f in v]):.0%}、"
+            f"≥0.6 秒 {np.mean([f['next_dpc'] >= 0.6 for f in v]):.0%}（{len(v)} 個）"
+        )
+    for lo, hi in ((0.4, 0.8), (0.8, float("inf"))):
+        for kind in ("qwen_er", "control"):
+            v = [
+                x[3]
+                for x in items
+                if x[1] == kind and x[3]["next_run"] is not None and lo <= x[3]["next_dpc"] < hi
+            ]
+            if not v:
+                continue
+            run = np.array([f["next_run"] for f in v])
+            share = np.array([f["next_vshare"] for f in v])
+            print(
+                f"  每字 {lo}–{hi} 秒 {kind}：{len(v)} 個；最長連續有聲中位 {np.median(run):.3f} 秒、"
+                f"≥{RUN_MIN} 秒 {np.mean(run >= RUN_MIN):.0%}；有聲比例中位 {np.median(share):.2f}"
             )
 
 
