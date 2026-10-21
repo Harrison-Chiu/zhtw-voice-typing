@@ -43,25 +43,30 @@ PAD = 0.5
 SR = 16000
 
 
-def padded(key: str, jobs: dict[str, list[tuple]], frames: int) -> tuple[int, int]:
+def padded(
+    key: str, jobs: dict[str, list[tuple]], frames: int, pad: float = PAD
+) -> tuple[int, int]:
     job, idx = key.rsplit(":", 1)
     segs = jobs[job]
     i = [s[0] for s in segs].index(int(idx))
     lo = segs[i - 1][2] if i > 0 else 0
     hi = segs[i + 1][1] if i + 1 < len(segs) else frames
     a, b = segs[i][1], segs[i][2]
-    return max(lo, a - int(PAD * SR)), min(hi, b + int(PAD * SR))
+    return max(lo, a - int(pad * SR)), min(hi, b + int(pad * SR))
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--min-sec", type=float, default=0.0)
     ap.add_argument("--max-sec", type=float, default=1.0)
+    ap.add_argument("--pad", type=float, default=PAD)
     ap.add_argument("--run", action="store_true")
     args = ap.parse_args()
     out = OUT
     if args.min_sec >= 1:
         out = OUT.with_name(f"pad_runs_{args.min_sec:g}to{args.max_sec:g}.jsonl")
+    if args.pad != PAD:
+        out = out.with_name(f"{out.stem}_p{args.pad:g}.jsonl")
     sources, meta = load_sources()
     keys = sorted(k for k in sources if args.min_sec <= meta[k]["sec"] < args.max_sec)
     random.Random(0).shuffle(keys)
@@ -97,7 +102,7 @@ def main() -> int:
         print(f"要跑 {len(todo)} 例", flush=True)
         for n, case in enumerate(todo, 1):
             path = ROOT / paths[case["key"].rsplit(":", 1)[0]]
-            a, b = padded(case["key"], jobs, sf.info(path).frames)
+            a, b = padded(case["key"], jobs, sf.info(path).frames, args.pad)
             audio, _ = sf.read(path, start=a, stop=b, dtype="float32", always_2d=False)
             if audio.ndim > 1:
                 audio = audio.mean(axis=1)
