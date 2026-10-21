@@ -6,7 +6,7 @@ clean, plus 20 clean). Tags come from `asr_input.eval.diagnose`; the tiers are t
 of 9.2 (`label_tiers.tiers`), nothing is changed here.
 
 Topics (rows of the tables, columns are tiers, a cell counts segments):
-A 只差寫法: a listener differs from faster-whisper only by glyph／harmless classes／sound, or in
+A 等價: a listener differs from faster-whisper only by glyph／harmless classes／sound, or in
   another script altogether
 B 段的性質: short, kana, other scripts, interjections only, a listener heard nothing
 C FW 失效型: `disagreement_patterns.classify` against Qwen
@@ -15,7 +15,7 @@ D 三家一致結構: listeners that agree with faster-whisper, and the most lis
 E 錯在哪: position of the harmful edits against Qwen (texts of >= 4 characters)
 F 建議裁定〔建議〕: one verdict per segment from the tags, first rule that matches:
   1. 相同：every listener equal to faster-whisper after `diagnose.canon`
-  2. 只差寫法：every text that has words is interjections only, or every listener is
+  2. 等價：every text that has words is interjections only, or every listener is
      same／harmless／glyph against faster-whisper
   3. FW 多數：more than half of the listeners agree with faster-whisper
   4. FW 多寫字：faster-whisper wrote words, every listener only interjections or nothing
@@ -62,7 +62,7 @@ from asr_input.processing.tw_glyphs import TW_GLYPHS  # noqa: E402
 LIMIT = 747
 REVIEW = ROOT / "data" / "logs" / "review"
 NAMES = {"qw": "Qwen", "aa": "AssemblyAI", "f3": "fish-audio"}
-VERDICTS = ["相同", "只差寫法", "FW 多數", "FW 多寫字", "強錯", "跨文字", "未定"]
+VERDICTS = ["相同", "等價", "FW 多數", "FW 多寫字", "強錯", "跨文字", "未定"]
 MEANING = ["意思一樣", "多數一樣", "差一點", "意思不同", "判斷不了", "沒判過"]
 SEMANTIC = REVIEW / "semantic" / "meaning.json"
 _GLYPHS = str.maketrans(TW_GLYPHS)
@@ -79,7 +79,7 @@ def verdict(t: dict) -> str:
     if all(x["same"] for x in p):
         return "相同"
     if t["all_interjection"] or (p and all(x["same"] or x["harmless"] for x in p)):
-        return "只差寫法"
+        return "等價"
     if t["fw_support"] * 2 > t["listeners"]:
         return "FW 多數"
     if t["listeners_interjection"]:
@@ -159,7 +159,7 @@ def topic_rows(r: dict) -> dict[str, list[str]]:
     if q and q["position"] and max(len(r["canon_fw"]), len(r["canon_qw"])) >= 4:
         e.append(q["position"])
     return {
-        "A 只差寫法": a,
+        "A 等價": a,
         "B 段的性質": b,
         "C FW 失效型": [r["type"]] if r["type"] else [],
         "D 三家一致結構": d,
@@ -406,8 +406,8 @@ GLOSSARY = """<section class="intro"><h2>看之前先讀</h2>
 <li><b>QW</b>：Qwen3-ASR；<b>AA</b>：AssemblyAI；<b>F3</b>：fish-audio（第三聽者）</li>
 <li>聽者也是機器，也會錯，沒有一家是標準答案。QW、AA 每段都有；F3 補在乾淨以外的層級，乾淨只有 20 段有</li></ul>
 <h3>差異比例（逐段表每家文字下面的灰色數字）</h3>
-<p>兩份文字先統一寫法（簡轉繁、去標點、統一字形），逐字對齊，數出「不是只差寫法」的字有幾個，
-除以較長那份的字數。0 是一樣或只差寫法，0.5 大約一半的字不同，1 是完全不同。</p>
+<p>兩份文字先統一寫法（簡轉繁、去標點、統一字形），逐字對齊，數出「不是等價」的字有幾個，
+除以較長那份的字數。0 是一樣或等價，0.5 大約一半的字不同，1 是完全不同。</p>
 <p>「／新」後面的數字、層級欄的「新：」是 2026-10-20 正規化任務的版本（<code>asr_input.eval.normalize</code>）：
 先刪語助詞、語尾助詞、口吃重複，統一字形、他她它、的得地、中文數字，再逐字算「不同的字÷較長那份的字數」，
 不再分哪些差異無害。新層級用所有有字的聽者（QW、AA，有 F3 的段也算進去），沒有「寫法誤標」那一步。
@@ -431,7 +431,7 @@ GLOSSARY = """<section class="intro"><h2>看之前先讀</h2>
 <h3>規則裁定：7 種，照順序套第一條成立的〔建議〕</h3>
 <table class="def"><tr><th>裁定</th><th>規則</th></tr>
 <tr><td>相同</td><td>每家統一寫法後都跟 FW 一樣</td></tr>
-<tr><td>只差寫法</td><td>每家只差語助詞、語尾助詞、的得地、他她它、數字寫法、短重複，或每家都只是語助詞
+<tr><td>等價</td><td>每家只差語助詞、語尾助詞、的得地、他她它、數字寫法、短重複，或每家都只是語助詞
 （暫用名稱，原本叫「無傷差」，名稱等你選）</td></tr>
 <tr><td>FW 多數</td><td>過半聽者的差異比例 &lt; 0.5</td></tr>
 <tr><td>FW 多寫字</td><td>FW 寫了詞，聽者都只聽到語助詞或沒寫字</td></tr>
@@ -442,7 +442,7 @@ GLOSSARY = """<section class="intro"><h2>看之前先讀</h2>
 <p>規則判不了的每一對（FW 對某家聽者）交給 AI（Claude Sonnet 子代理），只給兩份文字和錄音長度，
 不告訴它哪份是 FW。每對五選一：<b>一樣</b>（意思相同，包括中英寫法、換個說法）、<b>差一點</b>（只差一兩個詞）、
 <b>同音字</b>（念起來一樣、字選錯）、<b>不同</b>、<b>判斷不了</b>（兩份都太短或不成句）。
-規則判只差寫法的直接算一樣。再合成每段一個裁定：</p>
+規則判等價的直接算一樣。再合成每段一個裁定：</p>
 <ul><li><b>意思一樣</b>：每家都一樣；<b>多數一樣</b>：過半一樣</li>
 <li><b>差一點</b>：過半是一樣、差一點或同音字（FW 可能有小錯或選字不同）</li>
 <li><b>意思不同</b>：過半不同（FW 很可能寫錯）；<b>判斷不了</b>：其他；<b>沒判過</b>：沒有聽者文字</li></ul>
@@ -498,14 +498,14 @@ table.def td,table.def th{{text-align:left;white-space:normal}}td.grp{{color:var
 <p class="mut">norm 後補台灣字形重算層級的變動：{moves}。</p>
 <details><summary>A–I 各表的標籤說明</summary><ul>
 <li>glyph：只差字形（因爲／因為這類 OpenCC 跟台灣標準字形的差別）</li>
-<li>harmless：只差寫法（語助詞、語尾助詞、的得地、他她它、數字、短的重複，或兩邊都只是語助詞）</li>
+<li>harmless：等價（語助詞、語尾助詞、的得地、他她它、數字、短的重複，或兩邊都只是語助詞）</li>
 <li>sound：再放寬同音、近音字（要 pypinyin）</li>
 <li>script：兩邊沒有共同文字系統（中文對英文、對假名…），通常是同一個聲音寫成別的語言</li>
 <li>empty：聽者沒寫字；short：音訊 &lt; 1 秒；kana：有人寫了假名；other_script：泰文、天城文、韓文等</li>
 <li>all_interjection：每家有字的都只是語助詞；listeners_interjection：FW 寫了詞，聽者都只聽到語助詞或空白</li>
 <li>FW 得 x／y 票：y 家聽者裡有 x 家跟 FW 的差異比例 &lt; 0.5；別的答案最多 n 家：不同意 FW 的聽者裡，最多幾家彼此一致</li>
 <li>E：跟 Qwen 的差異在哪（whole＝沒有共同部分；head／tail＝頭尾；middle＝中間一處；several＝多處）</li>
-<li>H：每家聽者的語意判斷（規則已判只差寫法的記為一樣）；I：判「不同」的那幾對，AI 覺得哪份讀得通</li>
+<li>H：每家聽者的語意判斷（規則已判等價的記為一樣）；I：判「不同」的那幾對，AI 覺得哪份讀得通</li>
 </ul></details>
 {svg}
 {heat}

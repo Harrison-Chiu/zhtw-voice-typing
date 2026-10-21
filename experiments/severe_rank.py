@@ -149,6 +149,10 @@ def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(top, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\n前 {TOP} 段寫到 {OUT.relative_to(ROOT).as_posix()}")
+    # 2026-10-22 nightly B1: every candidate with score >= 3, for the audio judge (no fixed top N)
+    ge3 = [x for x in rows if x["score"] >= 3]
+    (OUT.parent / "ge3.json").write_text(json.dumps(ge3, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"分數 ≥3 的 {len(ge3)} 段寫到 ge3.json")
     return 0
 
 

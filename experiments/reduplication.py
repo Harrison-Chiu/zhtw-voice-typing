@@ -71,6 +71,8 @@ def main() -> int:
     assert all(r0(t) == normalize(t, S2T) for t in ("我我我想", "謝謝", "看看看看"))
     e1 = [json.loads(x) for x in (OUT / "e1_synth.jsonl").read_text(encoding="utf-8").splitlines()]
     e2 = json.loads((OUT / "e2_answers.json").read_text(encoding="utf-8"))
+    for it in e2:
+        it["label"] = {"只差寫法": "等價"}.get(it["label"], it["label"])  # renamed 2026-10-22
     sources, meta = load_sources()
     strong = [
         (s["fw"], s[k])
@@ -81,7 +83,7 @@ def main() -> int:
     ]
     fam = families(sources.values(), LISTENERS, BASELINE)
     tiers = {}
-    print("變體".ljust(16) + "  E1 寫法  E1 口吃  E1 內容  E2 只差寫法  E2 誤合併  E3")
+    print("變體".ljust(16) + "  E1 寫法  E1 口吃  E1 內容  E2 等價  E2 誤合併  E3")
     for name, f in VARIANTS.items():
         by = defaultdict(list)
         for it in e1:
@@ -93,11 +95,11 @@ def main() -> int:
         )
         got = Counter(it["label"] for it in e2 if f(it["a"]) == f(it["b"]))
         total = Counter(it["label"] for it in e2)
-        wrong = sum(v for k, v in got.items() if k != "只差寫法")
+        wrong = sum(v for k, v in got.items() if k != "等價")
         e3 = sum(f(a) == f(b) for a, b in strong)
         print(
             f"{name:16}  {100 * w:6.1f}%  {100 * st:6.1f}%  {100 * c:6.1f}%"
-            f"  {got['只差寫法']:4d}／{total['只差寫法']}  {wrong:8d}  {e3}／{len(strong)}"
+            f"  {got['等價']:4d}／{total['等價']}  {wrong:8d}  {e3}／{len(strong)}"
         )
         tiers[name] = {
             key: tier(s.get("fw"), {k: s.get(k) for k in LISTENERS}, f, required="qw", families=fam)

@@ -224,7 +224,7 @@ def main() -> int:
     for r in spelling:
         r["type"] = "spelling"
     print(
-        f"  只差寫法（寬鬆正規化後完全相同）{len(spelling)}；其餘 {len(rest)}："
+        f"  等價（寬鬆正規化後完全相同）{len(spelling)}；其餘 {len(rest)}："
         + "、".join(f"{t} {len(v)}" for t, v in group(rest, artifact=False).items() if v)
     )
     one = [r for r in rows if r["label"] == "one"]

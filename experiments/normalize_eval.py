@@ -11,7 +11,7 @@ left). Three evaluation sets, all fixed before the methods are compared:
   number, another person) should not. Homophones are kept apart: same sound, different word
 - E2 real pairs (`judge-build` / `judge-score`): every pair of sources that still differs
   after the light fold (NFKC, spaces, punctuation, s2t), judged by a Claude subagent (prompt in
-  `scripts/prompts/normalize-judge.md`) as 只差寫法／同音異字／聽法不同／判斷不了
+  `scripts/prompts/normalize-judge.md`) as 等價／同音異字／聽法不同／判斷不了
 - E3 negative control: the strong-error segments (frozen tier `strong`), faster-whisper
   against every listener; none should become the same
 
@@ -48,6 +48,9 @@ from asr_input.eval.metrics import loose_text  # noqa: E402
 from asr_input.eval.normalize import STEPS, normalize  # noqa: E402
 
 OUT = ROOT / "data" / "logs" / "review" / "normalize"
+
+# 2026-10-22: 「只差寫法」 renamed 「等價」; result files written before that keep the old label
+OLD_LABELS = {"只差寫法": "等價"}
 SEED = 20261020
 S2T = opencc.OpenCC("s2t").convert
 S2TW = opencc.OpenCC("s2tw").convert
@@ -301,8 +304,10 @@ def compare() -> None:
     path = OUT / "e2_answers.json"
     if path.exists():
         e2 = json.loads(path.read_text(encoding="utf-8"))
-        print("\nE2：AI 判的真實對（只差寫法的應判相同，其他應判不同）")
-        labels = ("只差寫法", "同音異字", "聽法不同", "判斷不了")
+        for it in e2:
+            it["label"] = OLD_LABELS.get(it["label"], it["label"])
+        print("\nE2：AI 判的真實對（等價的應判相同，其他應判不同）")
+        labels = ("等價", "同音異字", "聽法不同", "判斷不了")
         for name, f in ms.items():
             got = defaultdict(lambda: [0, 0])
             for it in e2:
@@ -391,8 +396,9 @@ def judge_score() -> None:
         for line in p.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 a = json.loads(line)
+                a["label"] = OLD_LABELS.get(a.get("label"), a.get("label"))
                 ans[a["id"]] = a
-    labels = ("只差寫法", "同音異字", "聽法不同", "判斷不了")
+    labels = ("等價", "同音異字", "聽法不同", "判斷不了")
     bad = [q for q, a in ans.items() if a.get("label") not in labels]
     print(f"{len(key)} 題，回答 {len(ans)}，缺 {len(set(key) - set(ans))}，選項外 {len(bad)}")
     for kind in ("positive", "negative"):

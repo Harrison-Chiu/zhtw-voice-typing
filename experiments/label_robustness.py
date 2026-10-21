@@ -245,7 +245,7 @@ def main() -> int:
                 )
                 hearing += any(c not in HARMLESS + SOUND for c, _ in eq)
         print(
-            f"  {name} {len(sel)} 段：跟 Qwen 有差 {diff}；只差寫法 {only_harmless}、"
+            f"  {name} {len(sel)} 段：跟 Qwen 有差 {diff}；等價 {only_harmless}、"
             f"最多到同音異字 {only_sound}、含聽法不同的編輯 {hearing}"
         )
         kinds = sorted(set(ops_q) | set(ops_a), key=lambda c: -ops_q[c])
@@ -261,7 +261,7 @@ def main() -> int:
         "  改用對齊的不同字數（不扣無害類）時標籤改變："
         + ("、".join(f"{k} {v}" for k, v in same_metric.items()) or "無")
     )
-    for name, skip in (("只差寫法", HARMLESS), ("寫法＋同音異字", HARMLESS + SOUND)):
+    for name, skip in (("等價", HARMLESS), ("寫法＋同音異字", HARMLESS + SOUND)):
         relabel = Counter()
         for r in rows:
             h1 = harmful_dist(r["local"], r["q"], skip)

@@ -69,14 +69,16 @@ def api_key() -> str:
     return key
 
 
-def ask(model: str, wav: Path, text: str | None, key: str, timeout: float = 90.0, zdr: bool = True) -> dict:
-    """text=None asks for blind dictation (BLIND_PROMPT) instead of checking a given text.
+def ask(model: str, wav: Path, text: str | None, key: str, timeout: float = 90.0, zdr: bool = True,
+        prompt: str | None = None) -> dict:
+    """text=None asks for blind dictation (BLIND_PROMPT) instead of checking a given text; prompt,
+    when given, is sent as is (the other modes in audio_judge_run.py).
 
     zdr=False is only for clips a reviewer has cleared of personal information (see trial)."""
     body = {
         "model": model,
         "messages": [{"role": "user", "content": [
-            {"type": "text", "text": BLIND_PROMPT if text is None else PROMPT.format(text=text)},
+            {"type": "text", "text": prompt or (BLIND_PROMPT if text is None else PROMPT.format(text=text))},
             {"type": "input_audio", "input_audio": {
                 "data": base64.b64encode(wav.read_bytes()).decode("ascii"), "format": "wav"}},
         ]}],

@@ -32,7 +32,10 @@ DIR = OUT / "rejudge"
 S2T = opencc.OpenCC("s2t").convert
 SEED = 1
 SIZE = 90
-LABELS = ("只差寫法", "同音異字", "聽法不同", "判斷不了")
+LABELS = ("等價", "同音異字", "聽法不同", "判斷不了")
+
+# 2026-10-22: 「只差寫法」 renamed 「等價」; result files written before that keep the old label
+OLD_LABELS = {"只差寫法": "等價"}
 
 
 def build() -> None:
@@ -73,12 +76,15 @@ def kappa(pairs: list[tuple[str, str]]) -> float:
 
 def score() -> None:
     real = json.loads((OUT / "e2_answers.json").read_text(encoding="utf-8"))
+    for r in real:
+        r["label"] = OLD_LABELS.get(r["label"], r["label"])
     key = json.loads((DIR / "key.json").read_text(encoding="utf-8"))
     ans = {}
     for p in sorted(DIR.glob("answer_*.jsonl")):
         for line in p.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 a = json.loads(line)
+                a["label"] = OLD_LABELS.get(a.get("label"), a.get("label"))
                 ans[a["id"]] = a
     print(f"{len(key)} 題，回答 {len(ans)}，缺 {len(set(key) - set(ans))}")
     for kind in ("positive", "negative"):
@@ -102,15 +108,15 @@ def score() -> None:
                 f"  {lab} {sum(c.values())}：" + "、".join(f"{k} {n}" for k, n in c.most_common())
             )
     for name, want in (("收回", True), ("沒收回", False)):
-        c = Counter(b for (a, b), f in zip(pairs, folded) if a == "只差寫法" and f == want)
+        c = Counter(b for (a, b), f in zip(pairs, folded) if a == "等價" and f == want)
         print(
-            f"第一次只差寫法、正規化{name} {sum(c.values())}："
+            f"第一次等價、正規化{name} {sum(c.values())}："
             + "、".join(f"{k} {n}" for k, n in c.most_common())
         )
-    both = [f for (a, b), f in zip(pairs, folded) if a == b == "只差寫法"]
-    print(f"兩次都判只差寫法 {len(both)}，正規化收回 {sum(both)}")
-    other = Counter(f for (a, b), f in zip(pairs, folded) if a != "只差寫法" and b == "只差寫法")
-    print(f"只有第二次判只差寫法 {sum(other.values())}，正規化收回 {other[True]}")
+    both = [f for (a, b), f in zip(pairs, folded) if a == b == "等價"]
+    print(f"兩次都判等價 {len(both)}，正規化收回 {sum(both)}")
+    other = Counter(f for (a, b), f in zip(pairs, folded) if a != "等價" and b == "等價")
+    print(f"只有第二次判等價 {sum(other.values())}，正規化收回 {other[True]}")
 
 
 def main() -> int:
