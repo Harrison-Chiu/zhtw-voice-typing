@@ -1,11 +1,6 @@
-# 自動任務計畫：逐字加逗號（2026-10-22 排入，尚未開跑）
+# D 部分：逐字加逗號
 
-compact 後先讀這份，再讀同資料夾的 `progress.md`（開跑後才有）。
-
-## 開跑前要填
-
-- 收工時間：開跑時跟 Harrison 確認後填在這裡
-- 心跳 cron id：開跑時填進 `progress.md`
+2026-10-22 夜間任務的一部分。總計畫、收工時間與執行順序見同資料夾 `plan.md`；進度一律寫同資料夾的 `progress.md`。
 
 ## 目標
 
@@ -26,6 +21,7 @@ FW 有時在每個詞之間都輸出空格，`src/asr_input/processing/punct_nor
 ## 步驟
 
 每步做完 append `progress.md`，只寫統計與結論，不抄逐字稿；含逐字稿的產物寫到 `data/logs/review/comma/`。
+報告寫進同資料夾 `report.md` 的 D 節。
 
 1. 只讀資料庫分類，不跑模型：把 278 段分成「每個詞都隔開」和「只有一兩處空格」；對照時間看斷詞模式從何時變多。
    〔推測〕假設：`config.yaml` 的 hotwords 是空格隔開的詞，跟 initial_prompt 同在解碼器的前文位置（followup 第 6 節），
@@ -39,7 +35,7 @@ FW 有時在每個詞之間都輸出空格，`src/asr_input/processing/punct_nor
    - C：用逐詞時間戳的詞間隔決定；另外量它讓每段辨識多花多少時間
    - 步驟 1 若證實跟 hotwords 有關，加上「從源頭改 hotwords 寫法」這一項
 4. 照「成果怎麼驗」讀改前／改後的文字，確認推薦做法的輸出比現在自然
-5. 寫 `report.md`：結論、各做法數字、推薦與理由、要 Harrison 決定的事
+5. 寫 `report.md` 的 D 節：結論、各做法數字、推薦與理由、要 Harrison 決定的事
 
 ## 走錯的訊號
 

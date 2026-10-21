@@ -1,0 +1,142 @@
+"""Can an audio-capable LLM check a transcript against the recording? (2026-10-22)
+
+Harrison asked whether a language model that takes audio (Gemini Flash / Flash-Lite and the like,
+through OpenRouter) could replace most of his manual listening. This sends one clip plus the
+faster-whisper text to the model and asks, in a fixed JSON shape, which parts of the text were not
+said. Requests go through OpenRouter with zero data retention (`provider.zdr`), like
+`asr/openrouter.py`; the key comes from the same place (env OPENROUTER_API_KEY or Windows Credential
+Manager `asr-input/openrouter`).
+
+Raw answers (they contain transcript text) go to data/logs/review/audio_judge/ (gitignored); the
+printout is verdicts, counts and cost only.
+
+    uv run python experiments/audio_judge.py smoke --models google/gemini-3.5-flash-lite ...
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import re
+import sqlite3
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments"))
+sys.path.insert(0, str(ROOT / "src"))
+from build_audit_page import cut, seg_info  # noqa: E402
+
+from asr_input.asr.openrouter import read_credential  # noqa: E402
+
+DB = ROOT / "data" / "logs" / "history.sqlite3"
+OUT = ROOT / "data" / "logs" / "review" / "audio_judge"
+URL = "https://openrouter.ai/api/v1/chat/completions"
+VERDICTS = ("相符", "小差異", "多處不符", "大部分沒說", "沒有說話")
+
+PROMPT = """你會聽到一段中文（台灣口音，可能夾英文）的錄音，以及語音辨識寫出的文字。
+請仔細聽錄音，判斷這段文字跟實際說的內容是否一致。只根據聲音判斷，不要因為文字通順就認定有說。
+
+辨識文字：「{text}」
+
+只輸出一個 JSON 物件，不要其他文字：
+{{"heard": "你聽到的內容（照實寫，聽不清楚的地方寫…）",
+ "verdict": "相符｜小差異｜多處不符｜大部分沒說｜沒有說話 之一",
+ "not_said": ["辨識文字裡實際沒說的片段，沒有就空陣列"],
+ "confidence": 0 到 1 的數字}}
+
+判準：相符＝內容一致，只差標點或語助詞；小差異＝少數字詞聽錯（同音、近音）；多處不符＝好幾處字詞不對但大致有說；
+大部分沒說＝文字大多不是錄音裡的內容；沒有說話＝錄音裡沒有人說話（只有雜音、呼吸、語助詞）。"""
+
+
+def api_key() -> str:
+    import os
+
+    key = os.environ.get("OPENROUTER_API_KEY") or read_credential("asr-input/openrouter", "api-key")
+    if not key:
+        raise SystemExit("找不到 OpenRouter key")
+    return key
+
+
+def ask(model: str, wav: Path, text: str, key: str, timeout: float = 90.0) -> dict:
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": PROMPT.format(text=text)},
+            {"type": "input_audio", "input_audio": {
+                "data": base64.b64encode(wav.read_bytes()).decode("ascii"), "format": "wav"}},
+        ]}],
+        "temperature": 0,
+        "provider": {"zdr": True},
+        "usage": {"include": True},
+    }
+    req = urllib.request.Request(URL, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"Authorization": f"Bearer {key}",
+                                          "Content-Type": "application/json"})
+    t0 = time.perf_counter()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            payload = json.load(r)
+    except urllib.error.HTTPError as exc:
+        return {"error": f"{exc.code} {exc.read().decode('utf-8', 'replace')[:300]}"}
+    except (urllib.error.URLError, TimeoutError) as exc:
+        return {"error": str(exc)}
+    msg = (payload.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+    m = re.search(r"\{.*\}", msg, re.DOTALL)
+    try:
+        parsed = json.loads(m.group()) if m else None
+    except json.JSONDecodeError:
+        parsed = None
+    usage = payload.get("usage") or {}
+    return {"raw": msg, "parsed": parsed, "cost": usage.get("cost"),
+            "sec": round(time.perf_counter() - t0, 1)}
+
+
+def clip_for(con: sqlite3.Connection, key: str) -> tuple[Path | None, str]:
+    info = seg_info(con, key)
+    if info is None:
+        return None, ""
+    rel = cut(info, key.replace(":", "_"))
+    return (ROOT / "data" / "logs" / "review" / "audit" / rel if rel else None), info["text"]
+
+
+def smoke(models: list[str], keys: list[str]) -> None:
+    con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    key = api_key()
+    OUT.mkdir(parents=True, exist_ok=True)
+    total = 0.0
+    with (OUT / "smoke.jsonl").open("a", encoding="utf-8") as f:
+        for k in keys:
+            wav, text = clip_for(con, k)
+            if wav is None:
+                print(f"{k}: 沒有音訊")
+                continue
+            for model in models:
+                r = ask(model, wav, text, key)
+                f.write(json.dumps({"key": k, "model": model, **r}, ensure_ascii=False) + "\n")
+                total += r.get("cost") or 0
+                p = r.get("parsed") or {}
+                print(f"{k[-12:]}  {model:<40} {p.get('verdict', r.get('error', '解析失敗'))!s:<10} "
+                      f"信心 {p.get('confidence')}  沒說片段 {len(p.get('not_said') or [])}  "
+                      f"US${r.get('cost') or 0:.5f}  {r.get('sec')} 秒")
+    print(f"合計 US${total:.5f}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("smoke")
+    s.add_argument("--models", nargs="+", required=True)
+    s.add_argument("--keys", nargs="+", required=True)
+    a = ap.parse_args()
+    if a.cmd == "smoke":
+        smoke(a.models, a.keys)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
