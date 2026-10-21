@@ -53,6 +53,13 @@ PROMPT = """你會聽到一段中文（台灣口音，可能夾英文）的錄�
 大部分沒說＝文字大多不是錄音裡的內容；沒有說話＝錄音裡沒有人說話（只有雜音、呼吸、語助詞）。"""
 
 
+BLIND_PROMPT = """你會聽到一段中文（台灣口音，可能夾英文）的錄音。請照實聽寫你聽到的內容，用繁體中文，
+聽不清楚的地方寫…；沒有人說話就寫空字串。不要補上沒說的字，也不要潤飾。
+
+只輸出一個 JSON 物件，不要其他文字：
+{"heard": "聽寫的文字", "confidence": 0 到 1 的數字}"""
+
+
 def api_key() -> str:
     import os
 
@@ -62,11 +69,12 @@ def api_key() -> str:
     return key
 
 
-def ask(model: str, wav: Path, text: str, key: str, timeout: float = 90.0) -> dict:
+def ask(model: str, wav: Path, text: str | None, key: str, timeout: float = 90.0) -> dict:
+    """text=None asks for blind dictation (BLIND_PROMPT) instead of checking a given text."""
     body = {
         "model": model,
         "messages": [{"role": "user", "content": [
-            {"type": "text", "text": PROMPT.format(text=text)},
+            {"type": "text", "text": BLIND_PROMPT if text is None else PROMPT.format(text=text)},
             {"type": "input_audio", "input_audio": {
                 "data": base64.b64encode(wav.read_bytes()).decode("ascii"), "format": "wav"}},
         ]}],
@@ -126,15 +134,44 @@ def smoke(models: list[str], keys: list[str]) -> None:
     print(f"合計 US${total:.5f}")
 
 
+def trial(models: list[str], items_path: Path, workers: int = 8) -> None:
+    """Items with a known answer: each is checked against its (possibly altered) text, and each
+    distinct segment is also dictated blind. Items JSON: [{id, key, text, truth}] (has transcript
+    text, so it lives under data/logs/review/)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    items = json.loads(items_path.read_text(encoding="utf-8"))
+    con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    clips = {it["key"]: clip_for(con, it["key"])[0] for it in items}
+    jobs = [(m, it["id"], it["key"], it["text"]) for m in models for it in items]
+    jobs += [(m, "盲聽", k, None) for m in models for k in dict.fromkeys(it["key"] for it in items)]
+    key = api_key()
+    with ThreadPoolExecutor(workers) as pool:
+        results = list(pool.map(lambda j: (j, ask(j[0], clips[j[2]], j[3], key)), jobs))
+    total = 0.0
+    with (OUT / "trial.jsonl").open("a", encoding="utf-8") as f:
+        for (model, item_id, k, text), r in results:
+            f.write(json.dumps({"model": model, "item": item_id, "key": k, "blind": text is None, **r},
+                               ensure_ascii=False) + "\n")
+            total += r.get("cost") or 0
+    print(f"{len(results)} 次呼叫，錯誤 {sum('error' in r for _, r in results)}，合計 US${total:.5f}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("smoke")
     s.add_argument("--models", nargs="+", required=True)
     s.add_argument("--keys", nargs="+", required=True)
+    t = sub.add_parser("trial")
+    t.add_argument("--models", nargs="+", required=True)
+    t.add_argument("--items", type=Path, default=OUT / "trial_items.json")
+    t.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
     if a.cmd == "smoke":
         smoke(a.models, a.keys)
+    elif a.cmd == "trial":
+        trial(a.models, a.items, a.workers)
     return 0
 
 
