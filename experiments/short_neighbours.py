@@ -53,7 +53,7 @@ def main() -> int:
 
     for top, label in BANDS:
         low = 0.0 if top == 1.0 else 1.0
-        gaps, shorts, alone, n = [], Counter(), 0, 0
+        gaps, shorts, alone, n, target = [], Counter(), 0, 0, 0
         for segs in jobs.values():
             for i, (_, a, b) in enumerate(segs):
                 if not low <= b - a < top:
@@ -67,6 +67,7 @@ def main() -> int:
                 if not near:
                     alone += 1
                     continue
+                target += any(g <= 2.0 and s >= 3.0 for g, s in near)
                 gap, sec = min(near)
                 gaps.append(gap)
                 shorts[nb_band(sec)] += 1
@@ -78,36 +79,43 @@ def main() -> int:
             )
         )
         print("  最近鄰段的長度：" + "、".join(f"{k} {shorts[k]}" for _, k in NB))
+        print(
+            f"  前後任一邊有「≥3 秒、停頓 ≤2 秒」的鄰段：{target}／{n}（{100 * target / n:.0f}%）"
+        )
 
     if not RUNS.exists():
         return 0
     sources, meta = load_sources()
     rows = [json.loads(x) for x in RUNS.read_text(encoding="utf-8").splitlines() if x.strip()]
-    by: dict[str, list[float]] = defaultdict(list)
-    lost: Counter = Counter()
-    for r in rows:
-        if meta[r["key"]]["sec"] >= 1.0:
+    for top, label in BANDS:
+        low = 0.0 if top == 1.0 else 1.0
+        by: dict[str, list[float]] = defaultdict(list)
+        lost: Counter = Counter()
+        for r in rows:
+            if not low <= meta[r["key"]]["sec"] < top:
+                continue
+            job, idx = r["neighbour"].rsplit(":", 1)
+            seg = next((s for s in jobs.get(job, []) if s[0] == int(idx)), None)
+            if seg is None:
+                continue
+            cls, _ = classify(sources[r["key"]])
+            _, kept = extra_and_kept(f(r["M"]), f(r["N"]), r["side"])
+            b = nb_band(seg[2] - seg[1])
+            by[b].append(kept)
+            if kept < 0.8:
+                lost[b] += 1
+            if cls == "只有 FW 有":
+                lost[f"{b} 只有 FW 有"] += 1
+        if not by:
             continue
-        job, idx = r["neighbour"].rsplit(":", 1)
-        seg = next((s for s in jobs.get(job, []) if s[0] == int(idx)), None)
-        if seg is None:
-            continue
-        cls, _ = classify(sources[r["key"]])
-        _, kept = extra_and_kept(f(r["M"]), f(r["N"]), r["side"])
-        b = nb_band(seg[2] - seg[1])
-        by[b].append(kept)
-        if kept < 0.8:
-            lost[b] += 1
-        if cls == "只有 FW 有":
-            lost[f"{b} 只有 FW 有"] += 1
-    print("\n第 A 項 <1 秒案例，依併進去的鄰段長度")
-    for _, b in NB:
-        ks = by.get(b, [])
-        if ks:
-            print(
-                f"  {b:10} {len(ks):3d} 例  N 保留平均 {statistics.mean(ks):.2f}、<80% {lost[b]} 例"
-                f"；這一組裡只有 FW 有的案例 {lost[f'{b} 只有 FW 有']}"
-            )
+        print(f"\n第 A 項 {label}案例，依併進去的鄰段長度")
+        for _, b in NB:
+            ks = by.get(b, [])
+            if ks:
+                print(
+                    f"  {b:10} {len(ks):3d} 例  N 保留平均 {statistics.mean(ks):.2f}、<80% {lost[b]} 例"
+                    f"；這一組裡只有 FW 有的案例 {lost[f'{b} 只有 FW 有']}"
+                )
     return 0
 
 
