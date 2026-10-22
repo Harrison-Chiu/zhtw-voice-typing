@@ -140,7 +140,13 @@ Harrison 的決定附原話。
    - 〔實測 2026-10-22〕LM Studio 0.4.16 的 OpenAI 相容 server 不收音訊：載入 Gemma 4 E4B 後送 `input_audio`，回 400，
      content 只接受 `text` 與 `image_url`（重現：`lms server start`、`lms load gemma-4-e4b-it`，照 `audio_judge.py` 的格式送一段 wav）。
      改走 llama.cpp 的 `llama-server`：官方 multimodal 文件說它經 `/chat/completions` 支援音訊、標為實驗性〔文件〕
-     [llama.cpp docs/multimodal.md](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md)；Gemma 4 的音訊能不能用還沒實測。
+     [llama.cpp docs/multimodal.md](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md)。
+   - 〔實測 2026-10-22〕llama-server 跑 Gemma 4 E4B 的音訊可以用：llama.cpp b11804（Windows CUDA 13.4 版，裝在 `D:\Harrison\Apps_saves\llama.cpp\`），
+     `llama-server -m gemma-4-E4B-it-Q4_K_M.gguf --mmproj mmproj-gemma-4-E4B-it-BF16.gguf --jinja -ngl 99 -c 8192 --port 8080`，
+     照 `audio_judge.py` 的格式送 `input_audio`（wav base64）就會回應，log 有 audio 實驗性的警告。`隊伍簡報日_8分鐘.m4a` 第 60–72 秒切出的 12 秒片段，回應約 1 秒；
+     GPU 總用量約 7.2 GB（含其他程式約 2.7 GB）。只試了這一段：FW 寫錯的一個同音字它寫對了，但漏了開頭和結尾幾個字、型號裡錯一個字，
+     單段看不出好壞，要跑開發集才算數。測試腳本在 scratchpad，沒進 repo
+   - 注意：用 `python -I` 跑時 `PYTHONIOENCODING` 會被忽略，輸出變成 cp950，要另外轉碼
      附帶：`lms` 記錄的安裝位置是已不存在的舊路徑，要先手動開一次 LM Studio 才能用 CLI
      Ollama 0.11.4 版本較舊，〔推測〕不支援 Gemma 4 的音訊，依據：版本早於 Gemma 4，沒查證
    - `experiments/audio_judge.py` 照 OpenAI 格式送 `input_audio`，接本機 server 只換 URL 與模型名；先跑 10-22 開發集（每類 6 題）對照雲端
