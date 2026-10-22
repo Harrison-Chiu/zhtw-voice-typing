@@ -5,6 +5,8 @@
 
 ## 2026-10-22
 
+- docs(todo): H 線本機音訊 LLM 實測：LM Studio 0.4.16 的 API 不收音訊（400）；llama.cpp b11804 的 llama-server 跑本機已有的 Gemma 4 E4B 音訊可用，單段 12 秒約 1 秒回應，好壞待開發集 (b4cb4b6、c1c5e41)
+- docs: 開 H 線「來源家族」（錯誤相關性分群）：規格 `docs/source-families-plan.md`、roadmap 加 H 節、TODO 新組別併入 F3 家族、qwen-omni 一族一票、FW 兩版獨立性、本機音訊 LLM、層級投票 (dfb40ba、44ad464)
 - feat(experiments): 夜間任務：音訊裁判驗證（qwen-omni 主見過門檻，真實短段會照抄 FW，改成盲聽＋主見一致才算）、9.3 層級驗證通過、嚴重排行改照規則挑、逐字加逗號不改 punct_norm、E4–E8／E12–E14；雲端額度用完，E3、E9–E11、E15 沒做 (d2f74fd)
 - docs(rules): 問 Harrison 問題時問題與前後文寫在同一則；要人耳聽前先說明目的與替代方式、一次以幾段為限 (bb44d4e)
 - docs(todo): 新待辦「逐字加逗號」：空格轉逗號規則把 FW 斷詞的空格也換成逗號，原始輸出有 ≥2 個這種空格的段約 6% (62f9c50、da1dd8e)

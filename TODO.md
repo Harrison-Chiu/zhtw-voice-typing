@@ -139,7 +139,7 @@ Harrison 的決定附原話。
    - 第一候選 Gemma 4 E4B，已在本機、不用下載；12B（約 6.7 GB）在 8 GB 上偏緊，E4B 不行再試
    - 〔實測 2026-10-22〕LM Studio 0.4.16 的 OpenAI 相容 server 不收音訊：載入 Gemma 4 E4B 後送 `input_audio`，回 400，
      content 只接受 `text` 與 `image_url`（重現：`lms server start`、`lms load gemma-4-e4b-it`，照 `audio_judge.py` 的格式送一段 wav）。
-     改走 llama.cpp 的 `llama-server`：官方 multimodal 文件說它經 `/chat/completions` 支援音訊、標為實驗性〔文件〕
+     改走 llama.cpp 的 `llama-server`：官方 multimodal 文件說它經 `/chat/completions` 支援音訊、標為實驗性〔文件〕（經網路搜尋的摘要，沒逐字讀原頁；下一項已實測）
      [llama.cpp docs/multimodal.md](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md)。
    - 〔實測 2026-10-22〕llama-server 跑 Gemma 4 E4B 的音訊可以用：llama.cpp b11804（Windows CUDA 13.4 版，裝在 `D:\Harrison\Apps_saves\llama.cpp\`），
      `llama-server -m gemma-4-E4B-it-Q4_K_M.gguf --mmproj mmproj-gemma-4-E4B-it-BF16.gguf --jinja -ngl 99 -c 8192 --port 8080`，
@@ -156,9 +156,26 @@ Harrison 的決定附原話。
    - 音訊編碼器的出身〔推測〕，依據：助手的背景知識，都沒查證：自家訓練的有 Gemma 4（Google）、Phi-4-multimodal（Microsoft，官方語言含中文）、
      Granite Speech（IBM，以英文為主）、Qwen3-Omni（自家 AuT，但 30B 放不下）；從 Whisper 來的有 Qwen2-Audio／Qwen2.5-Omni、Voxtral、Kimi-Audio、MiniCPM-o。
      本機要找跟 FW 獨立的來源，候選是 Gemma 4 與 Phi-4-multimodal。Harrison 的方向〔Harrison 2026-10-22〕：
-     > 「畢竟 gemini 貴呀，就算一樣也如果有類似表現的話可以用於大範圍批量掃描之類的。嗯⏎嗯，所以可以多試試看不同的表現，目前懷疑編碼器很好，但畢竟還沒有實測，有測出結論的話會有用。⏎所以我才問有名的呀，像是 gemma 的音訊就是自己訓練的嘛，可能誰也有嗎？要看看」
+     > 「我印象 gemma 4 跟 gemini 3.x 系列的沒有很像，但要看語音的表現這樣。⏎啊畢竟 gemini 貴呀，就算一樣也如果有類似表現的話可以用於大範圍批量掃描之類的。嗯⏎嗯，所以可以多試試看不同的表現，目前懷疑編碼器很好，但畢竟還沒有實測，有測出結論的話會有用。⏎所以我才問有名的呀，像是 gemma 的音訊就是自己訓練的嘛，可能誰也有嗎？要看看」
+
+     即 Gemma 跟 Gemini 像不像，Harrison 的印象是不太像，要看音訊上的實測；就算像，Gemma 便宜（本機）也能拿來做大範圍掃描
    - AssemblyAI 沒有開源模型，只能走付費 API，本機跑不了〔推測〕，依據：助手的背景知識
 6. **層級指標改進**（階段 3 第 15 項）：投票規則要吃本線的族對照表；指標本身怎麼改仍在第 15 項討論，不搬過來
+7. **下一步：本機 Gemma 4 跑音訊裁判開發集**（接第 5 項）。不排成自動任務，下一階段 Harrison 在場看著做〔Harrison 2026-10-22〕：
+   > 「llama 先不要當作自動任務好了，就下階段我看著進行」
+
+   步驟〔建議〕：
+   1. `experiments/audio_judge.py` 加 `--url`（預設維持 OpenRouter），本機時不送 API key、模型名照 llama-server 的設定
+   2. 起 llama-server（指令見第 5 項），GPU 要先確認 tray 已卸載模型或關掉
+   3. 跑 2026-10-22 夜間任務的開發集（每類 6 題），主見與盲聽兩種問法都跑，跟雲端 6 個模型的結果對照
+      （開發集與規則見 [`docs/nightly/2026-10-22_音訊裁判層級逗號/progress.md`](docs/nightly/2026-10-22_音訊裁判層級逗號/progress.md)「A2」）
+   4. 開發集過了再上測試集（每類 40 題），門檻沿用 10-22 的（N 誤報 ≤5%、P2／P4 ≥90%、P3／P5 ≥95%、重跑一致 ≥90%）；
+      測試集缺「幾乎沒聲音＋看似合理的文字」那類（10-22 report「這場的問題」），要不要先補由 Harrison 定
+   5. E4B 可以的話再比 E2B（較快）與 12B（較準但 8 GB 偏緊）；之後再看 Phi-4-multimodal
+   - 輸出含逐字稿，寫到 `data/logs/review/` 或 `experiments/results/`；repo 內只記統計
+
+接回點（2026-10-22 下午，Harrison 要 compact）：本組第 1–6 項都還沒開始實做；第 5 項的引擎已實測可用，下一步是第 7 項，等 Harrison 在場再做。
+第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
 
 ## 其他長期線
 

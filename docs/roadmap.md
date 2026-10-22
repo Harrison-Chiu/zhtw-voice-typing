@@ -603,6 +603,9 @@ Phase 0 已落地：`pyproject.toml` 的 torch／torchaudio CUDA index 加上
 
 規格正本：[`docs/source-families-plan.md`](source-families-plan.md)。近期要討論的事集中在 `TODO.md`「H 來源家族」。
 
+進度：分群本身還沒實做。新的獨立來源方面，〔實測 2026-10-22〕本機 llama.cpp 的 llama-server 跑 Gemma 4 E4B 可以吃音訊（LM Studio 的 API 不收），
+下一步是用 2026-10-22 的音訊裁判開發集比它跟雲端模型，Harrison 在場時做、不排自動任務（`TODO.md`「H 來源家族」第 5、7 項）
+
 跨線依賴：
 - E 線層級（`TODO.md` 階段 3 第 15 項）的投票規則要用族對照表；層級指標本身怎麼改，仍在第 15 項討論
 - A 線 gold 走多來源 AI 主裁，同樣要知道哪些來源同族
