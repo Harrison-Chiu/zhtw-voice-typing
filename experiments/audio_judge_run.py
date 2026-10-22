@@ -320,7 +320,7 @@ def m2_located(parsed: dict, item: dict) -> bool:
     return False
 
 
-def score(split: str, models: list[str] | None) -> None:
+def score(split: str, models: list[str] | None, pair: str | None = None) -> None:
     data = json.loads((CONTROLS / "items.json").read_text(encoding="utf-8"))
     items = [it for it in data["items"] if it["split"] == split]
     runs = load_runs()
@@ -365,7 +365,7 @@ def score(split: str, models: list[str] | None) -> None:
         cells = " | ".join(f"{s[0]}/{s[1]}/{s[2]}/{s[3]}/{s[4]} of {s[5]}" for _, s in sorted(per.items()))
         any_total = sum(s[4] for s in per.values())
         print(f"{m} | {fa2}/{n_neg} | {fa1}/{n_neg} | {bad}/{n_calls} | {cells} | {any_total} | {cost:.4f}")
-    gates(items, found, names)
+    gates(items, found, names, pair)
 
 
 def stability_items() -> list[dict]:
@@ -427,8 +427,9 @@ def _flags(f: dict, it: dict) -> dict[str, bool]:
             "主見": bool(h2) and caught(h2, it)}
 
 
-def gates(items: list[dict], found: dict, names: list[str]) -> None:
-    """Pre-registered gates per model＋mode, and the two combination rules (plan A3)."""
+def gates(items: list[dict], found: dict, names: list[str], pair: str | None = None) -> None:
+    """Pre-registered gates per model＋mode, and the two combination rules (plan A3).
+    With pair: also "pair 主見 and X 主見 both flag" for every other model X (val split, 2026-10-23)."""
     rows = {}
     for m in names:
         fl = [(it, _flags(found.get(m, {}), it)) for it in items]
@@ -441,6 +442,11 @@ def gates(items: list[dict], found: dict, names: list[str]) -> None:
                  for k, (it, _) in enumerate(per_model[names[0]])]
     rows["組合：任一抓到（M1 或 M2位）"] = any_rule
     rows["組合：兩家都抓到"] = both_rule
+    if pair:
+        for m in names:
+            if m != pair:
+                rows[f"{pair} 主見＋{m} 主見 都報"] = [
+                    (it, a["主見"] and b["主見"]) for (it, a), (_, b) in zip(per_model[pair], per_model[m])]
     print("\n門檻（N 是誤報率，其他是抓到率）")
     print("模型＋用法 | " + " | ".join(("N", "P1", "P2", "P3", "P4", "P5")) + " | 過門檻")
     for name, xs in rows.items():
@@ -474,6 +480,7 @@ def main() -> int:
     s = sub.add_parser("score")
     s.add_argument("--split", default="dev")
     s.add_argument("--models", nargs="*")
+    s.add_argument("--pair", help="加算「這個模型的主見＋另一個模型的主見都報」")
     x = sub.add_parser("extra", help="M3／M5（開發集）、M4 有沒有說話、M4「呃」")
     x.add_argument("--models", nargs="+", required=True)
     x.add_argument("--modes", nargs="+", default=["m3", "m5", "m4s", "m4u"])
@@ -502,7 +509,7 @@ def main() -> int:
         score_extra(a.models)
         sys.stdout.flush()
         os._exit(0)
-    score(a.split, a.models)
+    score(a.split, a.models, a.pair)
     return 0
 
 

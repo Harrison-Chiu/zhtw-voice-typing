@@ -18,6 +18,10 @@ every model sits the same items.
     uv run python experiments/audio_judge_controls.py candidates   # list for the PII subagent
     uv run python experiments/audio_judge_controls.py build        # needs controls/pii_ok.json
     uv run python experiments/audio_judge_controls.py baseline     # ASR listeners on the same items
+    uv run python experiments/audio_judge_controls.py build-val    # fresh "val" split, appended to items.json
+
+The "val" split (2026-10-23) is a second test set for judge combinations that were picked after looking
+at the test split: same rules, a new seed, only cleared segments that no dev/test/M3 item uses.
 
 Everything written lives in data/logs/review/audio_judge/controls/ (gitignored, has transcripts);
 the printout is counts only.
@@ -263,6 +267,45 @@ def build(min_ratio: float) -> None:
     print(f"長度分布 {dict(bins)}；M3 {len(m3)} 題；沒有說話 {len(silence)} 段（有說話用 N 的 {len(speech)} 段）")
 
 
+VAL_SEED, VAL = 20261023, 40
+
+
+def build_val(min_ratio: float = 0.95) -> None:
+    """Append VAL items per class (split "val") drawn from cleared, agreeing segments not used yet."""
+    path = OUT / "items.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if any(it["split"] == "val" for it in data["items"]):
+        raise SystemExit("items.json 已經有 val")
+    used = {it["key"] for it in data["items"]} | {m["key"] for m in data["m3"]}
+    rng = random.Random(VAL_SEED)
+    cleared = set(json.loads((OUT / "pii_ok.json").read_text(encoding="utf-8")))
+    pool = {k: v for k, v in agreeing(min_ratio).items() if k in cleared and k not in used}
+    keys = sorted(pool)
+    rng.shuffle(keys)
+    texts = [pool[k]["text"] for k in keys]
+    groups, py = homophones(v["text"] for v in agreeing(0).values())
+    want = {c: VAL for c in CLASSES}
+    items = []
+    for k in keys:
+        open_classes = [c for c in CLASSES if want[c] > 0]
+        if not open_classes:
+            break
+        for cls in sorted(open_classes, key=lambda c: -want[c]):
+            others = [t for t in texts if t != pool[k]["text"]]
+            alt = make(cls, k, pool[k]["text"], others, groups, py, rng)
+            if alt:
+                items.append({"id": f"V{cls}-{VAL - want[cls]:02d}", "cls": cls, "key": k, "split": "val",
+                              "orig": pool[k]["text"], "sec": pool[k]["sec"], **alt})
+                want[cls] -= 1
+                break
+    data["items"] += items
+    data["val_seed"] = VAL_SEED
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    c = Counter(it["cls"] for it in items)
+    bins = Counter(("<3" if it["sec"] < 3 else "3-10" if it["sec"] < 10 else ">=10") for it in items)
+    print(f"未用過的放行段 {len(pool)}；val {len(items)} 題：{dict(sorted(c.items()))}；長度分布 {dict(bins)}")
+
+
 def caught(listener: str, item: dict) -> bool:
     """A listener (or M1 dictation) catches a positive item if its text differs from the altered
     text within one character of the change (light fold on both sides)."""
@@ -307,8 +350,9 @@ def main() -> int:
     b = sub.add_parser("build")
     b.add_argument("--min-ratio", type=float, default=0.95)
     sub.add_parser("baseline")
+    sub.add_parser("build-val")
     a = ap.parse_args()
-    {"candidates": candidates, "baseline": baseline}.get(a.cmd, lambda: build(a.min_ratio))()
+    {"candidates": candidates, "baseline": baseline, "build-val": build_val}.get(a.cmd, lambda: build(a.min_ratio))()
     return 0
 
 
