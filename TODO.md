@@ -243,11 +243,38 @@ Harrison 的決定附原話。
      〔推測〕依據：模型卡建議 temperature 1.0、top_p 0.95、top_k 64，我們用 temperature 0，思考可能陷入重複。還沒驗證
    - llama.cpp 官方 `docs/multimodal.md`（2026-10-23 讀）列為可輸入音訊的：Gemma 4 E2B／E4B（12B 沒列，但本機 b11804 載得起 12B 的音訊 mmproj）、
      Qwen2.5-Omni 3B／7B、Qwen3-Omni-30B-A3B（Instruct／Thinking）、Voxtral Mini 3B、Ultravox 1B／8B、Qwen3-ASR 0.6B／1.7B
-   - 下一步要 Harrison 選〔建議〕：12B 改用模型卡的 sampling、縮 context 讓它整個放進 GPU，先試幾段（不用下載）；
-     或下載 Qwen3-Omni-30B-A3B（約 18 GB，雲端過門檻的 qwen-omni 同家族，專家層放 CPU）、Qwen2.5-Omni-7B（放得進 8 GB）
+   - Harrison 2026-10-23 選兩個都做：「兩個都做，先試第 1 步，Qwen3-Omni 可以開始下載」
+     「你也可以呃就是你說調整預設嘛，以及可能把它的思考強度降低嘛，就幾個實驗」
+     「Qwen3-Omni-30B-A3B 因為它的大小肯定是裝不下在g p u的顯存，但是我不確定它實際運作到底會不會因為它的架構而比較快嗎？反正這個也是要實驗看看的」
+   - 〔實測〕12B 的幾組調整（開發集每類 1 題；探測腳本是 scratchpad 的一次性腳本，送的是 M2 提示）：
+     - 整個放進 GPU（`-ngl 99 -c 6144 -ctk q8_0 -ctv q8_0 --no-mmproj-offload`，VRAM 7.5 GB）：生成反而降到 11 tok/s、prompt 150 tok/s，
+       〔推測〕依據：VRAM 只剩約 0.7 GB，可能溢出到共用記憶體。思考到 2,500 token 上限還沒結束；思考內容反覆寫「我沒有音訊」
+     - 關思考、只叫它聽寫 3 段：一段說沒有音訊，一段答成無關的物理內容，一段聽寫的字跟原文大多對不上
+     - 部分放 CPU＋模型卡 sampling（temperature 1.0、top_p 0.95、top_k 64）＋`--reasoning-budget 512`：思考會停，約 19 tok/s、每次 30 秒，
+       但 6 題裡 N 被判「沒有說話」、P1 判「相符」、P2 的 heard 重複同一個字到 1,500 token 上限、P5 回答「你還沒提供音訊」
+     - 結論〔推測〕依據：上面三組都顯示它聽不到或聽不清內容，問題在音訊理解，不在 sampling 或思考長度。llama.cpp 官方文件的音訊模型
+       只列 Gemma 4 E2B／E4B；12B 的音訊是「Unified」架構（模型卡），llama.cpp 的支援可能還不完整。12B 不再試
+   - 〔實測〕Qwen3-Omni-30B-A3B Instruct（`ggml-org/Qwen3-Omni-30B-A3B-Instruct-GGUF`：Q4_K_M 18.56 GB＋mmproj Q8_0 1.33 GB，
+     放 `D:\Harrison\Apps_saves\LLM\models\qwen\Qwen3-Omni-30B-A3B-Instruct-GGUF\`）。llama-server 不給 `-ngl`，`--fit` 自動把
+     MoE 專家層放 CPU、其餘放 GPU，VRAM 總用量約 7.0 GB（其他程式約 0.9 GB），系統記憶體 32 GB 夠用。
+     模型名 `local/qwen3-omni-30b-a3b-q4km`。Instruct 版不思考
+     - 速度（開發集 78 次）：生成中位數 37.5 tok/s（p10–p90 34.6–38.6），prompt 中位數 86 tok/s（專家在 CPU，比 E4B 的 2,190 慢很多），
+       每次生成中位數 47 token；72 次 4 分鐘，平均約 3.4 秒一次，比 E4B 開思考的 13 秒快
+     - 開發集（每類 6 題）：
 
-接回點（2026-10-23 03:30）：12B server 還開著（log 在 scratchpad 的 `llama_server_12b.log`），等 Harrison 選上面的下一步。
-第 1–6 項都還沒開始實做；第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
+   | 模型＋用法 | N 誤報 | P1 | P2 | P3 | P4 | P5 |
+   |---|---|---|---|---|---|---|
+   | Qwen3-Omni 本機 主見 | 0/6 | 5/6 | 6/6 | 6/6 | 6/6 | 5/6 |
+   | Qwen3-Omni 本機 M1 盲聽 | 2/6 | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 |
+   | Qwen3-Omni 本機 M2 判決 | 0/6 | 1/6 | 1/6 | 2/6 | 1/6 | 3/6 |
+
+     - 解讀〔推測〕依據：上表。M2 判決幾乎都答「相符」，跟雲端 qwen-omni 一樣不能用判決欄；主見與盲聽比 E4B 好。
+       它跟 Qwen3-ASR 同一家，H 線把 qwen-omni 算一族一票，拿來裁 Qwen3-ASR 的輸出時錯誤可能相關
+
+接回點（2026-10-23 04:10）：Qwen3-Omni 測試集在背景跑（`run --models local/qwen3-omni-30b-a3b-q4km --split test --workers 1 --per-call 120`，
+server log 在 scratchpad 的 `llama_server_q3omni.log`）。跑完：`score --split test --models local/qwen3-omni-30b-a3b-q4km local/gemma-4-e4b-qat-q4_0
+qwen/qwen3.8-omni-flash xiaomi/mimo-v2.6-flash` → 記進本項、CHANGELOG → 停 server。第 1–6 項都還沒開始實做；
+第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
 
 ## 其他長期線
 
