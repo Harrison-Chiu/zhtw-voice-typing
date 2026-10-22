@@ -84,7 +84,7 @@ def run(models: list[str], jobs: list[tuple[str, str, str, Path, str | None]], w
     print(f"要送 {len(todo)} 次（快取已有 {len(jobs) - len(todo)}）", flush=True)
     if not todo:
         return
-    key = api_key()
+    key = "" if all(m.startswith("local/") for _, m, *_ in todo) else api_key()
     pool = ThreadPoolExecutor(workers)
     futs = {pool.submit(ask, m, wav, text, key, per_call, m not in NO_ZDR, prompt): (jid, m, mode, clip, text)
             for jid, m, mode, clip, wav, text, prompt in todo}

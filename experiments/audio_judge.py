@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -36,6 +37,12 @@ from asr_input.asr.openrouter import read_credential  # noqa: E402
 DB = ROOT / "data" / "logs" / "history.sqlite3"
 OUT = ROOT / "data" / "logs" / "review" / "audio_judge"
 URL = "https://openrouter.ai/api/v1/chat/completions"
+# Models named "local/..." go to a local OpenAI-compatible server instead (llama-server with an
+# audio mmproj, H line item 7); nothing leaves the machine, so no key and no OpenRouter fields.
+# The part after "local/" is only a label for runs.jsonl: llama-server answers with whatever it loaded.
+# A label ending in "-nothink" turns the chat template's thinking off: Gemma 4 E4B thinks before
+# answering on audio prompts (about 500 hidden tokens, 8 s instead of 1 s per call, 2026-10-22).
+LOCAL_URL = os.environ.get("ASR_JUDGE_LOCAL_URL", "http://127.0.0.1:8080/v1/chat/completions")
 VERDICTS = ("相符", "小差異", "多處不符", "大部分沒說", "沒有說話")
 
 PROMPT = """你會聽到一段中文（台灣口音，可能夾英文）的錄音，以及語音辨識寫出的文字。
@@ -61,8 +68,6 @@ BLIND_PROMPT = """你會聽到一段中文（台灣口音，可能夾英文）�
 
 
 def api_key() -> str:
-    import os
-
     key = os.environ.get("OPENROUTER_API_KEY") or read_credential("asr-input/openrouter", "api-key")
     if not key:
         raise SystemExit("找不到 OpenRouter key")
@@ -83,12 +88,17 @@ def ask(model: str, wav: Path, text: str | None, key: str, timeout: float = 90.0
                 "data": base64.b64encode(wav.read_bytes()).decode("ascii"), "format": "wav"}},
         ]}],
         "temperature": 0,
-        "provider": {"zdr": zdr},
-        "usage": {"include": True},
     }
-    req = urllib.request.Request(URL, data=json.dumps(body).encode("utf-8"), method="POST",
-                                 headers={"Authorization": f"Bearer {key}",
-                                          "Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if model.startswith("local/"):
+        url = LOCAL_URL
+        if model.endswith("-nothink"):
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+    else:
+        url = URL
+        body |= {"provider": {"zdr": zdr}, "usage": {"include": True}}
+        headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers=headers)
     t0 = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
