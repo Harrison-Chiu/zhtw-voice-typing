@@ -82,7 +82,7 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 | `CLAUDE.md`（本檔） | 工作規則、重要記事、架構要點、日常會碰到的決策摘要 | 會變動的路線狀態（→roadmap）、決策的理由與來源（→decisions） |
 | `docs/rule-sources.md` | 本檔工作規則的來源標記與 Harrison 原話 | 規則本身（→本檔） |
 | `docs/decisions.md` | 設計決策**正本**（D 編號）：決定、依據、重議條件、來源與 Harrison 原話 | 待辦（→roadmap／TODO） |
-| `docs/roadmap.md` | **主路線圖**：A–G 路線、優先順序、狀態、跨線依賴與待決策 | 專題參數（→各規格）、已完成項（→CHANGELOG） |
+| `docs/roadmap.md` | **主路線圖**：A–H 路線、優先順序、狀態、跨線依賴與待決策 | 專題參數（→各規格）、已完成項（→CHANGELOG） |
 | `TODO.md` | **近期執行入口**：只連到 roadmap 與專題規格 | 第二份完整 backlog、專題參數 |
 | `CHANGELOG.md` | **完成紀錄**（倒序、一條一行＋commit hash 指向細節） | 待辦、實作細節長文 |
 | `docs/asr-benchmark-proposal.md` | A 線資料、gold、指標、runner 與報告規格 | — |
@@ -91,6 +91,7 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 | `docs/error-labels-plan.md` | E 線錯誤標籤的把握、失效類型、工具清點、推測規劃與待討論點子 | 狀態與定案（→roadmap） |
 | `docs/vad-experiment-plan.md` | C 線 E0–E6 實驗與取代 Silero 的 gate | — |
 | `docs/macos-port-plan.md` | G 線 macOS 障礙清單、解法路線與待驗證未知數 | — |
+| `docs/source-families-plan.md` | H 線來源家族（錯誤相關性分群）的目的、現況、方法草案與驗證方式 | 狀態與定案（→roadmap） |
 | `docs/index-html-gaps.md` | `docs/index.html` 與現況的落差清單（F 線翻新前的輸入） | — |
 | `docs/night-plan-*.md` | 2026-10-13 以前夜間自動任務的計畫（歷史快照） | 現況（→roadmap） |
 | `docs/nightly/YYYY-MM-DD_主題/` | 自動任務的 `plan.md`、`progress.md`、`report.md`（見下方「自動任務」） | 現況（→roadmap）、決策（→decisions） |

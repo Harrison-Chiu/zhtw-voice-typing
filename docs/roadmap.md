@@ -38,6 +38,7 @@
 | E Log／回饋 | `exploration` | `in-progress` | 資料底座與訊號已上線；AI 主裁審核進行中，用來算 precision／recall（TODO 階段 3） |
 | F 發布工程 | `needs-decision` | `deferred` | 等「確定對外發布」的決定 |
 | G macOS | `spec-ready` | `in-progress` | Phase 0 完成；Phase 1+ 等取得機器 |
+| H 來源家族 | `exploration` | `not-started` | 2026-10-22 開線；方法要先用現有聽者資料試算 |
 
 ## 已確立共識
 
@@ -69,6 +70,7 @@ E Log／回饋／歷史介面 ──┴─ 可在邊界凍結後平行
 
 F 發布工程（確定對外發布時啟動）
 G macOS 支援（取得 mac 後啟動；Phase 0 可先做，不需要機器）
+H 來源家族（獨立；結果供 A 的 gold 與 E 的層級、審核共識使用）
 ```
 
 ### A — 評測基礎
@@ -590,6 +592,21 @@ Phase 0 已落地：`pyproject.toml` 的 torch／torchaudio CUDA index 加上
   **不是改用 transcribe/audio ratio**——後者為本線上方明文禁止的做法。
 - G-Phase 4（打包）與 F 線範圍重疊，啟動前先確認邊界。
 - G-Phase 3 會動 `tray.py`，與 D 線衝突，不可同時進行。
+
+### H — 來源家族
+
+狀態：規格 `exploration`／執行 `not-started`。2026-10-22 開線，Harrison 的原話與開線起因見規格檔開頭。
+
+要做的是：用錯誤的相關性判斷哪些來源（ASR 聽者、音訊裁判、文字裁判）不是獨立的一票，產出兩兩距離、分群樹與族對照表。
+輸入只要「每個項目、每個來源的輸出」，不依賴 ASR，所以做成獨立模組。現行的 `consensus.families()` 是用原文完全相同率加一條門檻，
+〔推測〕會把「都準」誤當成「同族」，依據與方法草案見規格檔。
+
+規格正本：[`docs/source-families-plan.md`](source-families-plan.md)。近期要討論的事集中在 `TODO.md`「H 來源家族」。
+
+跨線依賴：
+- E 線層級（`TODO.md` 階段 3 第 15 項）的投票規則要用族對照表；層級指標本身怎麼改，仍在第 15 項討論
+- A 線 gold 走多來源 AI 主裁，同樣要知道哪些來源同族
+- 本線的參考答案目前只能用共識（有循環，規格檔第 4 節用留一法處理）；A 線有 gold 後可改用 gold 驗證
 
 ## 平行開發邊界
 
