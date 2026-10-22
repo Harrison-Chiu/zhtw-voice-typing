@@ -239,10 +239,15 @@ Harrison 的決定附原話。
      GPU 使用率約 41%，表示有一部分在 CPU 上算。生成約 18.5 tok/s，是 E4B 的四分之一多一點；思考 1,000 token 以上就超過 60 秒，
      所以 `audio_judge_run.py run` 加了 `--per-call`（每次呼叫逾時秒數，預設照舊 60），12B 用 240
 
-接回點（2026-10-23 早上）：12B 開發集在背景跑（`run --models local/gemma-4-12b-qat-q4_0 --split dev --workers 1 --per-call 240`，
-server log 在 scratchpad 的 `llama_server_12b.log`）。跑完：`score --split dev --models local/gemma-4-12b-qat-q4_0 local/gemma-4-e4b-qat-q4_0`
-→ 從 log 算 tok/s → 停 server → 結果記進本項、CHANGELOG。第 1–6 項都還沒開始實做；
-第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
+   - 〔實測〕12B 開發集停掉：放寬到 240 秒後，連續 3 次 M2 都生成 4,000 token 以上還沒結束（llama-server log 的 `n_tokens`），一題都沒完成。
+     〔推測〕依據：模型卡建議 temperature 1.0、top_p 0.95、top_k 64，我們用 temperature 0，思考可能陷入重複。還沒驗證
+   - llama.cpp 官方 `docs/multimodal.md`（2026-10-23 讀）列為可輸入音訊的：Gemma 4 E2B／E4B（12B 沒列，但本機 b11804 載得起 12B 的音訊 mmproj）、
+     Qwen2.5-Omni 3B／7B、Qwen3-Omni-30B-A3B（Instruct／Thinking）、Voxtral Mini 3B、Ultravox 1B／8B、Qwen3-ASR 0.6B／1.7B
+   - 下一步要 Harrison 選〔建議〕：12B 改用模型卡的 sampling、縮 context 讓它整個放進 GPU，先試幾段（不用下載）；
+     或下載 Qwen3-Omni-30B-A3B（約 18 GB，雲端過門檻的 qwen-omni 同家族，專家層放 CPU）、Qwen2.5-Omni-7B（放得進 8 GB）
+
+接回點（2026-10-23 03:30）：12B server 還開著（log 在 scratchpad 的 `llama_server_12b.log`），等 Harrison 選上面的下一步。
+第 1–6 項都還沒開始實做；第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
 
 ## 其他長期線
 
