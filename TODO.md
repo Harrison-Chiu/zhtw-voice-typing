@@ -271,9 +271,25 @@ Harrison 的決定附原話。
      - 解讀〔推測〕依據：上表。M2 判決幾乎都答「相符」，跟雲端 qwen-omni 一樣不能用判決欄；主見與盲聽比 E4B 好。
        它跟 Qwen3-ASR 同一家，H 線把 qwen-omni 算一族一票，拿來裁 Qwen3-ASR 的輸出時錯誤可能相關
 
-接回點（2026-10-23 04:10）：Qwen3-Omni 測試集在背景跑（`run --models local/qwen3-omni-30b-a3b-q4km --split test --workers 1 --per-call 120`，
-server log 在 scratchpad 的 `llama_server_q3omni.log`）。跑完：`score --split test --models local/qwen3-omni-30b-a3b-q4km local/gemma-4-e4b-qat-q4_0
-qwen/qwen3.8-omni-flash xiaomi/mimo-v2.6-flash` → 記進本項、CHANGELOG → 停 server。第 1–6 項都還沒開始實做；
+   - 〔實測〕Qwen3-Omni 本機測試集（每類 40 題，480 次 31 分鐘，1 次失敗；指令 `score --split test --models local/qwen3-omni-30b-a3b-q4km
+     local/gemma-4-e4b-qat-q4_0 qwen/qwen3.8-omni-flash xiaomi/mimo-v2.6-flash`）。速度（log 557 次）：生成中位數 38.1 tok/s，
+     prompt 中位數 90 tok/s，每次生成中位數 50 token
+
+   | 模型＋用法 | N 誤報 | P1 | P2 | P3 | P4 | P5 | 過門檻 |
+   |---|---|---|---|---|---|---|---|
+   | Qwen3-Omni 本機 主見 | 4/40 | 38/40 | 39/40 | 39/40 | 39/40 | 39/40 | 沒過（只差 N） |
+   | Qwen3-Omni 本機 M1 盲聽 | 9/40 | 40/40 | 40/40 | 40/40 | 39/40 | 40/40 | 沒過（N） |
+   | Gemma 4 E4B QAT 主見 | 4/40 | 36/40 | 38/40 | 39/40 | 38/40 | 37/40 | 沒過（N、P5） |
+   | qwen3.8-omni-flash（雲端）主見 | 2/40 | 40/40 | 40/40 | 40/40 | 39/40 | 40/40 | 過 |
+
+   - 〔實測〕重跑一致性（`stability --models local/qwen3-omni-30b-a3b-q4km`，測試集 30 題）：主見抓到與否 30/30 一樣、判決 28/30，過 90% 門檻
+   - 〔實測〕N 類的主見誤報逐題對照（4 個模型，測試集 N 40 題）：本機 Qwen3-Omni 的 4 題裡，2 題四個模型的主見都報、或除了一家都報；
+     另 2 題只有它的主見報，但三個模型的盲聽也聽出跟文字不同。N 類的文字是 FW 和 Qwen3-ASR 一字不差的段，沒有人工確認過
+   - 解讀〔推測〕依據：上兩點。本機 Qwen3-Omni 主見照預先定的門檻差 N 兩題沒過；但這幾題可能是 N 標錯（兩家 ASR 一起錯），
+     不是裁判誤報。要確認得有人聽這 4 段，或換一個判法；不能事後改門檻讓它過。M2 判決欄幾乎都答「相符」，不能用
+
+接回點（2026-10-23 04:50）：Qwen3-Omni 測試集、重跑一致性做完，server 已停。待 Harrison 決定：要不要聽那 4 段 N 確認標註、
+本機 Qwen3-Omni 要不要接進 H 線（同家族問題見上）。第 1–6 項都還沒開始實做；
 第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
 
 ## 其他長期線

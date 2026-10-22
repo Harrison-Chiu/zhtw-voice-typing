@@ -5,6 +5,7 @@
 
 ## 2026-10-23
 
+- docs(todo): 本機音訊裁判：Gemma 4 12B 在 llama.cpp 聽不到內容，調 sampling／思考上限都沒用；Qwen3-Omni-30B-A3B Q4_K_M 專家層放 CPU 約 38 tok/s、每次 3.4 秒，測試集主見只差 N 誤報 2 題沒過（那幾題可能是 N 標錯），重跑一致 30/30 (pending)
 - feat(experiments): Gemma 4 E4B QAT 測試集（每類 40 題）主見沒過：N 誤報 4/40、P5 37/40；盲聽 N 誤報 18/40；qwen3.8-omni-flash 主見過。`audio_judge_run.py run` 加 `--per-call`，給只放得下一部分到 GPU 的 12B 用（約 18.5 tok/s）(3b16c27)
 
 ## 2026-10-22
