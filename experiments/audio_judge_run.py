@@ -468,6 +468,9 @@ def main() -> int:
     r.add_argument("--modes", nargs="+", default=["m1", "m2"])
     r.add_argument("--workers", type=int, default=16)
     r.add_argument("--deadline", type=float, default=1200.0)
+    # Gemma 4 12B on llama-server only partly fits in 8 GB VRAM: about 18 tok/s with ~900 thinking tokens, so a call
+    # can pass 60 s (2026-10-23)
+    r.add_argument("--per-call", type=float, default=60.0, help="每次呼叫的逾時秒數")
     s = sub.add_parser("score")
     s.add_argument("--split", default="dev")
     s.add_argument("--models", nargs="*")
@@ -489,7 +492,7 @@ def main() -> int:
         sys.stdout.flush()
         os._exit(0)
     if a.cmd == "run":
-        run(a.models, control_jobs(a.models, a.split, a.modes), a.workers, a.deadline)
+        run(a.models, control_jobs(a.models, a.split, a.modes), a.workers, a.deadline, a.per_call)
         sys.stdout.flush()
         os._exit(0)
     if a.cmd == "extra":

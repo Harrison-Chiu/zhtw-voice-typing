@@ -3,6 +3,10 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-10-23
+
+- feat(experiments): Gemma 4 E4B QAT 測試集（每類 40 題）主見沒過：N 誤報 4/40、P5 37/40；盲聽 N 誤報 18/40；qwen3.8-omni-flash 主見過。`audio_judge_run.py run` 加 `--per-call`，給只放得下一部分到 GPU 的 12B 用（約 18.5 tok/s）(pending)
+
 ## 2026-10-22
 
 - docs(todo): Gemma 4 E4B 換 Google 官方 QAT Q4_0 重跑開發集：主見與 M2 判決比 Q4_K_M 好（主見只差 P5 一題），盲聽誤報不變 3/6 (b4661fc)

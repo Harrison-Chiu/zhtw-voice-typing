@@ -220,9 +220,28 @@ Harrison 的決定附原話。
      `D:\Harrison\Apps_saves\LLM\models\gemma\gemma-4-12B-it-qat-q4_0-gguf\`）。8 GB 卡放不下全部，要調 `-ngl` 部分放 CPU，
      模型名用 `local/gemma-4-12b-qat-q4_0`；先只跑開發集，速度可能很慢
 
-接回點（2026-10-23 凌晨，Harrison 要 compact）：QAT E4B 開思考的測試集在背景跑（02:21 時 480 次做完 174 次、無 OOM，預計 03:05 左右完成；
-server log 在 scratchpad 的 `llama_server_qat_test.log`）。接著：重送逾時的 → `score --split test --models local/gemma-4-e4b-qat-q4_0 qwen/qwen3.8-omni-flash xiaomi/mimo-v2.6-flash`
-對照 → 停 server → 起 12B 跑開發集並統計 tok/s → 結果記進本項、CHANGELOG。第 1–6 項都還沒開始實做；
+   - 〔實測〕測試集結果（每類 40 題，2026-10-23；指令 `audio_judge_run.py score --split test --models local/gemma-4-e4b-qat-q4_0
+     qwen/qwen3.8-omni-flash xiaomi/mimo-v2.6-flash`）。480 次跑了 88 分鐘；第一輪 4 次逾時，重送後 1 次仍逾時，算進失敗
+
+   | 模型＋用法 | N 誤報 | P1 | P2 | P3 | P4 | P5 | 過門檻 |
+   |---|---|---|---|---|---|---|---|
+   | Gemma 4 E4B QAT 主見 | 4/40 | 36/40 | 38/40 | 39/40 | 38/40 | 37/40 | 沒過（N、P5） |
+   | Gemma 4 E4B QAT M1 盲聽 | 18/40 | 40/40 | 40/40 | 39/40 | 39/40 | 40/40 | 沒過（N） |
+   | Gemma 4 E4B QAT M2 判決 | 8/40 | 31/40 | 38/40 | 38/40 | 37/40 | 37/40 | 沒過 |
+   | qwen3.8-omni-flash 主見 | 2/40 | 40/40 | 40/40 | 40/40 | 39/40 | 40/40 | 過 |
+   | mimo-v2.6-flash 主見 | 1/40 | 39/40 | 40/40 | 37/40 | 36/40 | 40/40 | 沒過（P3、P4） |
+
+   - 解讀〔推測〕依據：上表。E4B QAT 主見的 N 誤報 10%（門檻 5%）、P5 92.5%（門檻 95%），兩項都差 1–2 題；
+     開發集看起來接近過，是 6 題太少看不出來。盲聽 N 誤報 45%，跟開發集的一半一致，E4B 不能當盲聽裁判
+   - 〔實測〕測試集這輪的速度（log 479 次）：prompt 中位數 2,190 tok/s，生成中位數 67.5 tok/s（p10–p90 65.8–69.9），
+     每次生成中位數 641 token（p90 1,003、最多 1,388）。統計腳本是 scratchpad 的一次性腳本，算法同上
+   - 12B（2026-10-23）：llama-server 不給 `-ngl`，讓它自動決定放多少層在 GPU；VRAM 總用量 7.1–7.3 GB（其他程式約 1.1 GB），
+     GPU 使用率約 41%，表示有一部分在 CPU 上算。生成約 18.5 tok/s，是 E4B 的四分之一多一點；思考 1,000 token 以上就超過 60 秒，
+     所以 `audio_judge_run.py run` 加了 `--per-call`（每次呼叫逾時秒數，預設照舊 60），12B 用 240
+
+接回點（2026-10-23 早上）：12B 開發集在背景跑（`run --models local/gemma-4-12b-qat-q4_0 --split dev --workers 1 --per-call 240`，
+server log 在 scratchpad 的 `llama_server_12b.log`）。跑完：`score --split dev --models local/gemma-4-12b-qat-q4_0 local/gemma-4-e4b-qat-q4_0`
+→ 從 log 算 tok/s → 停 server → 結果記進本項、CHANGELOG。第 1–6 項都還沒開始實做；
 第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
 
 ## 其他長期線
