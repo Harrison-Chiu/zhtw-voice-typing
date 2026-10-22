@@ -137,12 +137,21 @@ Harrison 的決定附原話。
 
    規劃〔建議〕：
    - 第一候選 Gemma 4 E4B，已在本機、不用下載；12B（約 6.7 GB）在 8 GB 上偏緊，E4B 不行再試
-   - 引擎先試 LM Studio 的 OpenAI 相容 server；它的 API 收不收 `input_audio` 還沒查證〔推測〕。不行就下載 llama.cpp 的 Windows CUDA 版跑 `llama-server`。
+   - 〔實測 2026-10-22〕LM Studio 0.4.16 的 OpenAI 相容 server 不收音訊：載入 Gemma 4 E4B 後送 `input_audio`，回 400，
+     content 只接受 `text` 與 `image_url`（重現：`lms server start`、`lms load gemma-4-e4b-it`，照 `audio_judge.py` 的格式送一段 wav）。
+     改走 llama.cpp 的 `llama-server`：官方 multimodal 文件說它經 `/chat/completions` 支援音訊、標為實驗性〔文件〕
+     [llama.cpp docs/multimodal.md](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md)；Gemma 4 的音訊能不能用還沒實測。
+     附帶：`lms` 記錄的安裝位置是已不存在的舊路徑，要先手動開一次 LM Studio 才能用 CLI
      Ollama 0.11.4 版本較舊，〔推測〕不支援 Gemma 4 的音訊，依據：版本早於 Gemma 4，沒查證
    - `experiments/audio_judge.py` 照 OpenAI 格式送 `input_audio`，接本機 server 只換 URL 與模型名；先跑 10-22 開發集（每類 6 題）對照雲端
    - 家族上的注意〔推測〕：Gemma 跟雲端的 Gemini 同一家，可能共用音訊編碼器，依據：同公司，沒查證；10-22 選上的雲端裁判是 qwen-omni 與 mimo，跟 Gemma 不同家。
      其他開源音訊 LLM 不少是拿 Whisper 編碼器或 Qwen 底座拼的（例如 MiniCPM-o、Kimi-Audio），依據：助手的背景知識，沒查證；
      這類會跟 FW 或 Qwen3-ASR 相關，選來源時要先查架構，再用本線的分群確認
+   - 音訊編碼器的出身〔推測〕，依據：助手的背景知識，都沒查證：自家訓練的有 Gemma 4（Google）、Phi-4-multimodal（Microsoft，官方語言含中文）、
+     Granite Speech（IBM，以英文為主）、Qwen3-Omni（自家 AuT，但 30B 放不下）；從 Whisper 來的有 Qwen2-Audio／Qwen2.5-Omni、Voxtral、Kimi-Audio、MiniCPM-o。
+     本機要找跟 FW 獨立的來源，候選是 Gemma 4 與 Phi-4-multimodal。Harrison 的方向〔Harrison 2026-10-22〕：
+     > 「畢竟 gemini 貴呀，就算一樣也如果有類似表現的話可以用於大範圍批量掃描之類的。嗯⏎嗯，所以可以多試試看不同的表現，目前懷疑編碼器很好，但畢竟還沒有實測，有測出結論的話會有用。⏎所以我才問有名的呀，像是 gemma 的音訊就是自己訓練的嘛，可能誰也有嗎？要看看」
+   - AssemblyAI 沒有開源模型，只能走付費 API，本機跑不了〔推測〕，依據：助手的背景知識
 6. **層級指標改進**（階段 3 第 15 項）：投票規則要吃本線的族對照表；指標本身怎麼改仍在第 15 項討論，不搬過來
 
 ## 其他長期線
