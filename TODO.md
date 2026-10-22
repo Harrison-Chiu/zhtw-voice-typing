@@ -123,10 +123,26 @@ Harrison 的決定附原話。
    （[`docs/nightly/2026-10-22_音訊裁判層級逗號/report.md`](docs/nightly/2026-10-22_音訊裁判層級逗號/report.md)「要 Harrison 判斷的事」第 3 條）
 4. **三來源的獨立性限制**：FW production 與 FW `temperature=0` 同一模型，共同偏誤可能一致（階段 3 第 7 項）。
    在本線當「必須同族」的錨點
-5. **本機音訊 LLM**：當成新的候選來源，加入前同樣要過分群。2026-10-22 助手提的做法〔建議〕：llama.cpp 的 `llama-server`
-   （Windows CUDA 版、OpenAI 相容 API）跑 Qwen2.5-Omni 3B／7B 的 GGUF，`experiments/audio_judge.py` 只換 URL 與模型名；
-   這台都還沒實測，要不要試、何時試還沒定。起因〔Harrison 2026-10-22〕：
+5. **本機音訊 LLM**：當成新的候選來源，加入前同樣要過分群。只規劃、還沒實做。起因〔Harrison 2026-10-22〕：
    > 「語言模型，支援語音的，比較好 prompt 就是類似雲端 api 的用法呀，但本機的？」
+
+   不以 Qwen 系列為主〔Harrison 2026-10-22〕：
+   > 「本機這樣聽起來先不要以 qwen-omni 為主好了，畢竟如果同群的話，要不看看 gemma 或有其他模型可以的嗎？」
+
+   這台已有的〔實測 2026-10-22〕（只列檔案與讀 GGUF 標頭，沒載入模型）：
+   - 模型 `D:\Harrison\Apps_saves\LLM\models\`：Gemma 4 E2B、E4B（Q4_K_M）、12B（QAT Q4_0），三個的 mmproj 標頭都有
+     `clip.has_audio_encoder` 與 `clip.audio.*` 欄位，即附音訊編碼器。另有 gpt-oss-20b、granite-4.0-h-tiny、一個 7B 微調模型，都沒有音訊
+   - 推論引擎：LM Studio 0.4.16（`lms` CLI 在 `~/.cache/lm-studio/bin/`）、Ollama 0.11.4；沒有單獨裝 llama.cpp
+   - GPU RTX 4060 8 GB、RAM 32 GB
+
+   規劃〔建議〕：
+   - 第一候選 Gemma 4 E4B，已在本機、不用下載；12B（約 6.7 GB）在 8 GB 上偏緊，E4B 不行再試
+   - 引擎先試 LM Studio 的 OpenAI 相容 server；它的 API 收不收 `input_audio` 還沒查證〔推測〕。不行就下載 llama.cpp 的 Windows CUDA 版跑 `llama-server`。
+     Ollama 0.11.4 版本較舊，〔推測〕不支援 Gemma 4 的音訊，依據：版本早於 Gemma 4，沒查證
+   - `experiments/audio_judge.py` 照 OpenAI 格式送 `input_audio`，接本機 server 只換 URL 與模型名；先跑 10-22 開發集（每類 6 題）對照雲端
+   - 家族上的注意〔推測〕：Gemma 跟雲端的 Gemini 同一家，可能共用音訊編碼器，依據：同公司，沒查證；10-22 選上的雲端裁判是 qwen-omni 與 mimo，跟 Gemma 不同家。
+     其他開源音訊 LLM 不少是拿 Whisper 編碼器或 Qwen 底座拼的（例如 MiniCPM-o、Kimi-Audio），依據：助手的背景知識，沒查證；
+     這類會跟 FW 或 Qwen3-ASR 相關，選來源時要先查架構，再用本線的分群確認
 6. **層級指標改進**（階段 3 第 15 項）：投票規則要吃本線的族對照表；指標本身怎麼改仍在第 15 項討論，不搬過來
 
 ## 其他長期線
