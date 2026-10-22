@@ -5,6 +5,7 @@
 
 ## 2026-10-22
 
+- docs(todo): Gemma 4 E4B 換 Google 官方 QAT Q4_0 重跑開發集：主見與 M2 判決比 Q4_K_M 好（主見只差 P5 一題），盲聽誤報不變 3/6 (pending)
 - feat(experiments): 音訊裁判可送本機 llama-server（模型名 `local/…`）；Gemma 4 E4B 跑開發集沒過：盲聽 N 誤報 3/6（關思考 4/6）、主見漏抓，開思考每段 7–14 秒；結果在 TODO H 第 7 項 (b5d5151)
 - docs(todo): H 線本機音訊 LLM 實測：LM Studio 0.4.16 的 API 不收音訊（400）；llama.cpp b11804 的 llama-server 跑本機已有的 Gemma 4 E4B 音訊可用，單段 12 秒約 1 秒回應，好壞待開發集 (b4cb4b6、c1c5e41)
 - docs: 開 H 線「來源家族」（錯誤相關性分群）：規格 `docs/source-families-plan.md`、roadmap 加 H 節、TODO 新組別併入 F3 家族、qwen-omni 一族一票、FW 兩版獨立性、本機音訊 LLM、層級投票 (dfb40ba、44ad464)
