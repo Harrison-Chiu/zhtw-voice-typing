@@ -211,7 +211,18 @@ Harrison 的決定附原話。
    - 下一步要 Harrison 選〔建議〕：(a) QAT 開思考直接上測試集（480 次，約 80 分鐘，本機不花錢），用測試集的 40 題判主見過不過；
      (b) 試 12B（QAT 版也有，8 GB 能不能放下要算）；(c) 停在這裡，雲端 qwen-omni 主見照用。E2B 更小，先不跑
 
-接回點（2026-10-22 晚）：第 7 項開發集已跑完，Q4_K_M 沒過，官方 QAT 開思考只差 P5 一題（上面），等 Harrison 選下一步。第 1–6 項都還沒開始實做；
+   - Harrison 2026-10-23 選了 (a) 與 (b)：「好呀，你可以測試測試集的」「喔所以有 12B 的 qat 版本，那你也可以測試一下。」
+   - 〔實測〕QAT E4B 開思考的速度（llama-server log 255 次）：prompt 處理中位數約 2,370 tok/s，生成中位數 67 tok/s（p10–p90 66–69）；
+     每次生成中位數 867 token（大多是隱藏的思考），所以一次 M2 約 13 秒。12B 也要照這樣統計（Harrison 要求）。
+     算法：llama-server log 的 `prompt eval time`／`eval time` 兩行的 tokens per second 與 token 數
+   - 測試集的 M2 有 3 次超過 `audio_judge_run.run` 每次 60 秒的上限而逾時；跑完後重送一次（快取會跳過成功的），仍逾時就算進「失敗或空回」
+   - 12B 已下載（`google/gemma-4-12B-it-qat-q4_0-gguf`：權重 6.98 GB＋mmproj 0.18 GB，放
+     `D:\Harrison\Apps_saves\LLM\models\gemma\gemma-4-12B-it-qat-q4_0-gguf\`）。8 GB 卡放不下全部，要調 `-ngl` 部分放 CPU，
+     模型名用 `local/gemma-4-12b-qat-q4_0`；先只跑開發集，速度可能很慢
+
+接回點（2026-10-23 凌晨，Harrison 要 compact）：QAT E4B 開思考的測試集在背景跑（02:21 時 480 次做完 174 次、無 OOM，預計 03:05 左右完成；
+server log 在 scratchpad 的 `llama_server_qat_test.log`）。接著：重送逾時的 → `score --split test --models local/gemma-4-e4b-qat-q4_0 qwen/qwen3.8-omni-flash xiaomi/mimo-v2.6-flash`
+對照 → 停 server → 起 12B 跑開發集並統計 tok/s → 結果記進本項、CHANGELOG。第 1–6 項都還沒開始實做；
 第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
 
 ## 其他長期線
