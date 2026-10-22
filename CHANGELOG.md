@@ -5,7 +5,7 @@
 
 ## 2026-10-23
 
-- feat(experiments): Gemma 4 E4B QAT 測試集（每類 40 題）主見沒過：N 誤報 4/40、P5 37/40；盲聽 N 誤報 18/40；qwen3.8-omni-flash 主見過。`audio_judge_run.py run` 加 `--per-call`，給只放得下一部分到 GPU 的 12B 用（約 18.5 tok/s）(pending)
+- feat(experiments): Gemma 4 E4B QAT 測試集（每類 40 題）主見沒過：N 誤報 4/40、P5 37/40；盲聽 N 誤報 18/40；qwen3.8-omni-flash 主見過。`audio_judge_run.py run` 加 `--per-call`，給只放得下一部分到 GPU 的 12B 用（約 18.5 tok/s）(3b16c27)
 
 ## 2026-10-22
 
