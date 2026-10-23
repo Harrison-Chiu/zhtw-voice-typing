@@ -164,8 +164,12 @@ Harrison 的決定附原話。
       對 08-12 以前沒存 asr_config 的 job 補當時 config 的 hotwords。以前用舊 `prompt-echo` 當陽性對照的分析（`experiments/ai_review.py`）
       是舊規則的結果
     - (c) 待 Harrison 定〔建議〕：tray 執行時遇到這種回吐要不要處理（目前會直接貼出「詞表，詞表，…」）。最簡單是比照 D16 捨棄文字、
-      保留音訊與嘗試紀錄；不給 hotwords 重跑一次的話，這 9 段約一半出現像樣的短句、一半換成別的幻覺（例如覆誦 initial_prompt），
-      對不對沒驗過
+      保留音訊與嘗試紀錄；另一種是不給 hotwords 重跑一次
+    - (c) 不給 hotwords 重跑對不對〔實測 2026-10-23〕Harrison 問「熱詞，你剛剛有實驗看看嗎」，確認指的是不給熱詞重跑後說「你用 llm 試」。
+      `experiments/comma_spaces.py echo-verify`：本機 Qwen3-Omni（Q4，llama-server）每段盲聽一次，跟 10-22 夜間任務的 nohot 重跑比。
+      9 段實際說的多半只有一個字或語助詞；nohot 跟盲聽一致 3 段（含 10-13 那段）、近音 1 段，
+      其餘 5 段仍是幻覺（4 段覆誦 initial_prompt 或「作詞・作曲」類，含 10-07 那段；1 段盲聽與有沒有說話的判讀都說沒有說話）。
+      給文字讓它判（M2）不可信：把回吐文字當對照組，8 段有 4 段判「相符」，所以只採盲聽。單一模型、各跑一次，未經人耳
 
 ## H 來源家族
 

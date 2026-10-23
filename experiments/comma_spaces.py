@@ -408,12 +408,64 @@ def echo() -> None:
     (OUT / "echo.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+ECHO_JUDGE = "local/qwen3-omni-30b-a3b-q4-nothink"
+
+
+def echo_verify(deadline: float) -> None:
+    """(c) follow-up: for the segments the current prompt-echo rule flags, does the rerun without
+    hotwords (cfg "nohot" in rerun.jsonl) match what was said? Needs llama-server with Qwen3-Omni
+    on 127.0.0.1:8080 (no key, nothing leaves the machine). Per segment: blind dictation (M1),
+    "is anyone speaking" (M4), and the M2 verdict on the nohot text and on the logged echo text
+    (control: the echo should come out as not said). Prints verdicts only; texts go to
+    data/logs/review/comma/echo_verify.json."""
+    sys.path.insert(0, str(ROOT / "experiments"))
+    import audio_judge_run as R
+    from audio_judge import clip_for
+
+    con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    segs = [r for r in json.loads((OUT / "echo.json").read_text(encoding="utf-8")) if r["new"]]
+    nohot = {r["key"]: r["text"] for r in map(json.loads, (OUT / "rerun.jsonl").open(encoding="utf-8"))
+             if r["cfg"] == "nohot"}
+    jobs, wavs = [], {}
+    for s in segs:
+        wav = wavs[s["key"]] = clip_for(con, s["key"])[0]
+        if wav is None:
+            print(s["key"], "沒有音訊")
+            continue
+        jobs += [(ECHO_JUDGE, "m1", s["key"], wav, None),
+                 (ECHO_JUDGE, "m4s", s["key"], wav, None, R.M4_SPEECH),
+                 (ECHO_JUDGE, "m2", s["key"], wav, nohot[s["key"]]),
+                 (ECHO_JUDGE, "m2", s["key"], wav, s["text"])]
+    R.run([ECHO_JUDGE], jobs, workers=1, deadline=deadline, per_call=300)
+    done = {(r["mode"], r["clip"], r.get("text")): r for r in R.load_runs().values() if r.get("model") == ECHO_JUDGE}
+
+    def parsed(mode, key, text=None):
+        return (done.get((mode, key, text)) or {}).get("parsed") or {}
+
+    out = []
+    print("日期        轉錄秒  有說話  nohot 判定      回吐文字判定")
+    for s in sorted(segs, key=lambda s: s["date"]):
+        k = s["key"]
+        row = {"key": k, "date": s["date"], "echo": s["text"], "nohot": nohot[k],
+               "heard": parsed("m1", k).get("heard"), "speech": parsed("m4s", k).get("answer"),
+               "nohot_verdict": parsed("m2", k, nohot[k]).get("verdict"),
+               "echo_verdict": parsed("m2", k, s["text"]).get("verdict")}
+        out.append(row)
+        print(f"{s['date']}  {s['transcribe_sec']:5.2f}  {row['speech']!s:<6} {row['nohot_verdict']!s:<14} "
+              f"{row['echo_verdict']!s}")
+    print("nohot 判定:", dict(Counter(r["nohot_verdict"] for r in out)),
+          " 回吐文字判定:", dict(Counter(r["echo_verdict"] for r in out)))
+    (OUT / "echo_verify.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("classify")
     sub.add_parser("analyze")
     sub.add_parser("echo")
+    ev = sub.add_parser("echo-verify")
+    ev.add_argument("--deadline", type=float, default=3600)
     d = sub.add_parser("dense")
     d.add_argument("--write-pairs", action="store_true")
     ds = sub.add_parser("dense-score")
@@ -428,6 +480,8 @@ def main() -> int:
         analyze()
     elif a.cmd == "echo":
         echo()
+    elif a.cmd == "echo-verify":
+        echo_verify(a.deadline)
     elif a.cmd == "dense":
         dense(a.write_pairs)
     elif a.cmd == "dense-score":
