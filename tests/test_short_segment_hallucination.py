@@ -188,3 +188,27 @@ def test_remote_engine_latency_never_drops_text(monkeypatch):
 
     assert session.stop() == "遠端結果"
     assert not session.segment_stats[0].get("rejected")
+
+
+@pytest.mark.parametrize(
+    ("raw", "dropped"),
+    [
+        ("詞表 詞表 詞表 詞表", True),
+        ("使用繁體中文，台灣用語。", True),
+        ("幫我把待辦事項記下來。", False),
+    ],
+)
+def test_fast_prompt_echo_is_dropped(monkeypatch, raw, dropped):
+    """熱詞回吐常是 <1.5s 的快段，延遲門檻抓不到（TODO 階段 3 第 17 項 (c)）。"""
+    engine = ScriptedEngine([])
+    engine.hotwords = "詞表 待辦 清單 聲學 標點 主分支 逗號"
+    engine.initial_prompt = "使用繁體中文，台灣用語。"
+    session = make_session(engine)
+    monkeypatch.setattr(session, "_transcribe_one", lambda audio: (raw, 0.3))
+    session.start_from_segments([(np.full(int(0.7 * 16000), 0.1, dtype=np.float32), [0.9])])
+
+    text, stat = session.stop(), session.segment_stats[0]
+
+    assert (text == "") is dropped
+    assert stat.get("rejected_reason") == ("prompt_echo" if dropped else None)
+    assert stat["raw"] == raw

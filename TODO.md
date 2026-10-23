@@ -163,7 +163,8 @@ Harrison 的決定附原話。
       又漏掉單一熱詞重複；已改成「熱詞出現 ≥2 次且佔輸出漢字 ≥50%」，報 9 段全是回吐。`scan_error_candidates.py`
       對 08-12 以前沒存 asr_config 的 job 補當時 config 的 hotwords。以前用舊 `prompt-echo` 當陽性對照的分析（`experiments/ai_review.py`）
       是舊規則的結果
-    - (c) 待 Harrison 定〔建議〕：tray 執行時遇到這種回吐要不要處理（目前會直接貼出「詞表，詞表，…」）。最簡單是比照 D16 捨棄文字、
+    - (c) 已定：暫時捨棄〔Harrison 2026-10-23〕：「暫時用捨棄的方式」。`streaming.py` 在延遲門檻之後再用 `signals.prompt_echo` 判，
+      命中就比照 D16 不進輸出、保留音訊與嘗試紀錄（`rejected_reason` 是 `prompt_echo`）。原本的選項：tray 執行時遇到這種回吐要不要處理（目前會直接貼出「詞表，詞表，…」）。最簡單是比照 D16 捨棄文字、
       保留音訊與嘗試紀錄；另一種是不給 hotwords 重跑一次
     - (c) 不給 hotwords 重跑對不對〔實測 2026-10-23〕Harrison 問「熱詞，你剛剛有實驗看看嗎」，確認指的是不給熱詞重跑後說「你用 llm 試」。
       `experiments/comma_spaces.py echo-verify`：本機 Qwen3-Omni（Q4，llama-server）每段盲聽一次，跟 10-22 夜間任務的 nohot 重跑比。

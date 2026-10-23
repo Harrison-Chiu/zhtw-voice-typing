@@ -17,6 +17,7 @@ import numpy as np
 from asr_input.asr.base import ASREngine
 from asr_input.audio.streaming_vad import StreamingVAD
 from asr_input.audio.vad_backend import VadModel
+from asr_input.eval.signals import prompt_echo
 from asr_input.output.session_log import SessionLogger
 from asr_input.processing.pipeline import ProcessingPipeline
 
@@ -530,13 +531,23 @@ class StreamingSession:
             latency_is_signal = getattr(
                 self._engine, "transcription_latency_is_quality_signal", True
             )
-            rejected = latency_is_signal and self._is_unrecoverable_hallucination(audio_sec, dt)
+            reason = None
+            if latency_is_signal and self._is_unrecoverable_hallucination(audio_sec, dt):
+                reason, why = "short_segment_hallucination", "短段無重切空間，判定幻覺"
+            elif echo := prompt_echo(
+                raw_text,
+                getattr(self._engine, "hotwords", None),
+                getattr(self._engine, "initial_prompt", None),
+            ):
+                # Fast enough to pass the latency gate, but the output is mostly the
+                # engine's own hotwords/initial_prompt (TODO 階段 3 第 17 項 (c)).
+                reason, why = "prompt_echo", f"回吐 hotwords／initial_prompt：{echo.detail}"
+            rejected = reason is not None
             attempts[adopted_attempt]["adopted"] = not rejected
             if rejected:
                 attempts[adopted_attempt]["rejected"] = True
                 print(
-                    f"  [⛔捨棄] {audio_sec:.1f}s→{dt:.1f}s "
-                    f"(短段無重切空間，判定幻覺) | {raw_text[:50]}",
+                    f"  [⛔捨棄] {audio_sec:.1f}s→{dt:.1f}s ({why}) | {raw_text[:50]}",
                     flush=True,
                 )
                 self._segment_stats.append(
@@ -550,7 +561,7 @@ class StreamingSession:
                         "processed": "",
                         "empty": False,
                         "rejected": True,
-                        "rejected_reason": "short_segment_hallucination",
+                        "rejected_reason": reason,
                         "fallback_exhausted": fallback_exhausted,
                         "attempts": attempts,
                     }
@@ -565,7 +576,7 @@ class StreamingSession:
                         rms=rms,
                         extra={
                             "rejected": True,
-                            "rejected_reason": "short_segment_hallucination",
+                            "rejected_reason": reason,
                             **({"usage": usage} if usage else {}),
                         },
                     )

@@ -191,13 +191,17 @@ def dominant_char_ratio(text: str) -> tuple[str, float]:
 
 
 def _prompt_terms(segment: Segment) -> list[str]:
+    return prompt_terms(segment.hotwords, segment.initial_prompt)
+
+
+def prompt_terms(hotwords: str | None, initial_prompt: str | None) -> list[str]:
     """Split hotwords / initial_prompt into terms long enough to be evidence.
 
     Single characters are excluded — they appear in ordinary speech and would
     make this signal fire on almost everything.
     """
     terms = set()
-    for source in (segment.hotwords, segment.initial_prompt):
+    for source in (hotwords, initial_prompt):
         for token in re.split(r"[\s，、。,.]+", source or ""):
             token = token.strip()
             if len(token) >= 2:
@@ -306,7 +310,11 @@ def _truncated(seg: Segment) -> SignalHit | None:
 
 
 def _prompt_echo(seg: Segment) -> SignalHit | None:
-    text = seg.text
+    return prompt_echo(seg.text, seg.hotwords, seg.initial_prompt)
+
+
+def prompt_echo(text: str, hotwords: str | None, initial_prompt: str | None) -> SignalHit | None:
+    """Also used live by `streaming.py` to drop the segment's text (TODO 階段 3 第 17 項 (c))."""
     if not text.strip():
         return None
     han = "".join(_HAN.findall(text))
@@ -316,7 +324,7 @@ def _prompt_echo(seg: Segment) -> SignalHit | None:
     # two different terms in a long sentence — is ordinary. The echo failure mode is
     # output made mostly of prompt terms, often one term repeated.
     rest, hits, echoed = han, 0, []
-    for term in sorted(_prompt_terms(seg), key=len, reverse=True):
+    for term in sorted(prompt_terms(hotwords, initial_prompt), key=len, reverse=True):
         term = "".join(_HAN.findall(term))
         n = rest.count(term) if len(term) >= 2 else 0
         if n:
