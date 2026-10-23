@@ -345,7 +345,17 @@ Harrison 的決定附原話。
      - 全部轉錄紀錄（`history.sqlite3` 4,729 段、8.5 小時）各跑一次 M2：雲端 qwen 約 1.1（但沒 ZDR，只能送個資篩過的段）、
        mimo 約 0.36；兩段式只送本機報的段，若報出一成約 0.15
 
-接回點（2026-10-23）：val 本機兩家跑完；雲端被 key 上限擋。待 Harrison：兩段式提案、雲端驗證 gold（暫緩）。
+   - 本機其他候選（〔文件〕2026-10-23 讀 llama.cpp `docs/multimodal.md` 與 HF 模型卡）：
+     - llama.cpp 官方列的音訊模型只有 Ultravox、Voxtral-Mini-3B、Qwen3-ASR、Qwen2.5-Omni、Qwen3-Omni、Gemma 4 E2B／E4B；
+       Gemma 4 的 MoE（26B A4B）與 31B 只收文字和影像，Gemma 沒有可用的 MoE 音訊模型
+     - MOSS-Audio-4B-Instruct（OpenMOSS，Apache-2.0，2026-04 發布）：卡片說音訊編碼器「train a dedicated encoder from scratch」，
+       LLM 底座是 Qwen3-4B；BF16 約 10.4 GB 放不進 8 GB；要裝它 GitHub 的套件（torch 2.9.1＋cu128），不在 llama.cpp 官方清單，
+       只有第三方 GGUF `cstr/MOSS-Audio-4B-Instruct-GGUF`（沒查能不能跑音訊）。卡片的中文 CER 多數比 Qwen3-Omni 差
+       （AISHELL-1 2.26 對 0.95、Fleurs 8.13 對 4.84），沒提繁中或台灣
+     - 〔推測〕依據：上面。編碼器獨立是它唯一的賣點，底座仍是 Qwen；不走 llama.cpp 時要另開環境、跑 transformers，通常比 llama.cpp 慢
+   - Ollama（〔實測〕0.11.4，沒有模型，安裝目錄是 ggml 的 DLL，即跟 llama.cpp 共用底層函式庫）：比 Gemma 4 舊，不用它
+
+接回點（2026-10-23）：val 本機兩家跑完；雲端被 key 上限擋。待 Harrison：兩段式提案、雲端驗證 gold（暫緩）、MOSS-Audio 要不要試。
 第 1–6 項都還沒開始實做；第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
 
 ## 其他長期線
