@@ -132,6 +132,10 @@ torch，tray 到「可錄音」約 0.4s）。等價性證據見 `experiments/com
 `experiments/results/vad_backend_compare_*.json`：498 秒實際音檔、逐窗機率最大差 4.7e-06、
 門檻決策零翻轉、切段邊界完全相同。E0–E6 的替代演算法評估不受影響，仍待執行。
 
+2026-10-23：切段規則改了兩處，都用重播原音訊＋本機音訊 LLM 參考驗過（TODO 階段 3 第 18 項）：段落下限 1.5 秒，
+短段併進下一段（D31）；接縫的段尾刪節號改逗號（D32，暫時）。下一步是研究讓 VAD 切在句子結束處（TODO 階段 3 第 19 項），
+做出來後 D32 要檢討。
+
 詳細規格：`docs/vad-experiment-plan.md`。
 
 ### D — 啟動／Tray／生命週期

@@ -7,6 +7,7 @@ Accumulates all transcribed text; copies to clipboard on stop.
 from __future__ import annotations
 
 import queue
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -20,6 +21,24 @@ from asr_input.audio.vad_backend import VadModel
 from asr_input.eval.signals import hesitation_only, prompt_echo
 from asr_input.output.session_log import SessionLogger
 from asr_input.processing.pipeline import ProcessingPipeline
+
+
+_TRAILING_ELLIPSIS = re.compile(r"(?:…+|\.{3,})[。，,.]?\s*$")
+
+
+def join_segments(segments: list[str]) -> str:
+    """Join segment texts; a trailing ellipsis on any segment but the last becomes "，".
+
+    FW transcribes each VAD segment alone, so a pause mid-sentence ends the segment with
+    "……" although the next segment continues the sentence; at 45 such junctions the
+    reference had no ellipsis (D32). Temporary until VAD cuts at sentence ends (TODO 第 19 項).
+    Per-segment texts in the history keep FW's output; only the joined result changes.
+    """
+    parts = [seg for seg in segments if seg]
+    return "".join(
+        _TRAILING_ELLIPSIS.sub("，", seg) if i < len(parts) - 1 else seg
+        for i, seg in enumerate(parts)
+    )
 
 
 class StreamingSession:
@@ -42,6 +61,7 @@ class StreamingSession:
         min_energy: float = 0.005,
         min_segment_sec: float = 0.0,
         hold_max_gap_ms: int = 3000,
+        junction_ellipsis_to_comma: bool = False,
         hallucination_threshold_sec: float = 1.5,
         min_hallucination_audio_sec: float = 3.0,
         fallback_silence_ms: list[int] | None = None,
@@ -73,6 +93,7 @@ class StreamingSession:
         self._session_start: float = 0
 
         self._segments: list[str] = []
+        self._junction_ellipsis_to_comma = junction_ellipsis_to_comma
         self._segment_stats: list[dict] = []
         self._segment_queue: queue.Queue[tuple[np.ndarray, list[float]] | None] = queue.Queue()
         self._worker: threading.Thread | None = None
@@ -168,7 +189,12 @@ class StreamingSession:
             error, self._worker_error = self._worker_error, None
             raise RuntimeError("ASR worker failed") from error
 
-        return "".join(self._segments)
+        return self._joined()
+
+    def _joined(self) -> str:
+        if not self._junction_ellipsis_to_comma:
+            return "".join(self._segments)
+        return join_segments(self._segments)
 
     @property
     def segment_stats(self) -> list[dict]:
@@ -195,7 +221,7 @@ class StreamingSession:
     @property
     def partial_text(self) -> str:
         """Current accumulated text (may still be incomplete)."""
-        return "".join(self._segments)
+        return self._joined()
 
     @property
     def segment_count(self) -> int:
@@ -527,7 +553,7 @@ class StreamingSession:
                             flush=True,
                         )
 
-                        self._notify_observer(self._on_partial, combined, "".join(self._segments))
+                        self._notify_observer(self._on_partial, combined, self._joined())
                         self._notify_observer(self._on_segment_done)
                         continue
                     fallback_exhausted = True
@@ -654,7 +680,7 @@ class StreamingSession:
                 flush=True,
             )
 
-            self._notify_observer(self._on_partial, processed, "".join(self._segments))
+            self._notify_observer(self._on_partial, processed, self._joined())
             self._notify_observer(self._on_segment_done)
 
     @staticmethod
