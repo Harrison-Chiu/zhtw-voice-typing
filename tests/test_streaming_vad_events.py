@@ -69,3 +69,61 @@ def test_subwindow_tail_is_logged_instead_of_disappearing():
     assert len(events) == 1
     assert events[0].reason == "unprocessed_tail_below_silero_window"
     assert (events[0].start_sample, events[0].end_sample) == (0, 100)
+
+
+def make_hold_vad(probabilities):
+    segments = []
+    events = []
+    vad = StreamingVAD(
+        on_speech_segment=lambda audio, probs: segments.append((audio, probs)),
+        on_decision_event=events.append,
+        sample_rate=16000,
+        min_speech_ms=1,
+        silence_trigger_ms=32,
+        silence_min_ms=32,
+        speech_pad_ms=0,
+        min_segment_sec=0.1,  # 1600 samples, a bit over 3 windows
+        hold_max_gap_ms=100,
+    )
+    vad.load(ProbabilityModel(probabilities))
+    return vad, segments, events
+
+
+def feed_windows(vad, probabilities):
+    vad.feed(
+        np.concatenate(
+            [np.full(512, 1.0 if p >= 0.5 else 0.0, dtype=np.float32) for p in probabilities]
+        )
+    )
+
+
+def test_short_segment_is_held_and_merged_with_next_speech():
+    probs = [0.9, 0.1, 0.9, 0.9, 0.9, 0.9, 0.1]
+    vad, segments, events = make_hold_vad(probs)
+    feed_windows(vad, probs)
+
+    assert len(segments) == 1
+    assert (
+        len(segments[0][0]) == 6 * 512
+    )  # short part + pause + next speech, trailing silence trimmed
+    assert [e.kind for e in events] == ["hold", "emit"]
+    assert (events[0].start_sample, events[0].end_sample) == (0, 512)
+
+
+def test_short_segment_is_emitted_alone_after_long_pause():
+    probs = [0.9] + [0.1] * 5
+    vad, segments, events = make_hold_vad(probs)
+    feed_windows(vad, probs)
+
+    assert len(segments) == 1
+    assert len(segments[0][0]) == 512
+    assert [e.kind for e in events] == ["hold", "emit"]
+
+
+def test_segment_at_lower_bound_is_not_held():
+    probs = [0.9] * 4 + [0.1]
+    vad, segments, events = make_hold_vad(probs)
+    feed_windows(vad, probs)
+
+    assert len(segments) == 1
+    assert [e.kind for e in events] == ["emit"]

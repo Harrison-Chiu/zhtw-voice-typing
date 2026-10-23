@@ -40,6 +40,8 @@ class StreamingSession:
         speech_pad_ms: int = 100,
         max_segment_sec: float = 30.0,
         min_energy: float = 0.005,
+        min_segment_sec: float = 0.0,
+        hold_max_gap_ms: int = 3000,
         hallucination_threshold_sec: float = 1.5,
         min_hallucination_audio_sec: float = 3.0,
         fallback_silence_ms: list[int] | None = None,
@@ -90,6 +92,8 @@ class StreamingSession:
             speech_pad_ms=speech_pad_ms,
             max_segment_sec=max_segment_sec,
             min_energy=min_energy,
+            min_segment_sec=min_segment_sec,
+            hold_max_gap_ms=hold_max_gap_ms,
             verbose=verbose,
         )
         self._vad.load(vad_model)

@@ -25,6 +25,12 @@ class StreamingVAD:
     Silence trigger ramps linearly from silence_trigger_ms down to
     silence_min_ms between ramp_start_sec and ramp_end_sec of accumulated
     speech, in 100ms steps.
+
+    A segment shorter than min_segment_sec is not cut at the silence trigger:
+    it keeps accumulating and merges into the next speech, unless the silence
+    reaches hold_max_gap_ms (then it is emitted alone). Merging short segments
+    into the next one was closer to the reference than cutting them
+    (TODO 階段 3 第 18 項, D31). 0 disables it.
     """
 
     SILERO_CHUNK_SAMPLES = 512  # 32 ms at 16 kHz
@@ -42,6 +48,8 @@ class StreamingVAD:
         speech_pad_ms: int = 100,
         max_segment_sec: float = 30.0,
         min_energy: float = 0.005,
+        min_segment_sec: float = 0.0,
+        hold_max_gap_ms: int = 3000,
         verbose: bool = False,
         on_decision_event: Callable[[VADDecisionEvent], None] | None = None,
     ) -> None:
@@ -56,6 +64,9 @@ class StreamingVAD:
         self._speech_pad_samples = int(speech_pad_ms * sample_rate / 1000)
         self._max_segment_samples = int(max_segment_sec * sample_rate)
         self._min_energy = min_energy
+        self._min_segment_samples = int(min_segment_sec * sample_rate)
+        self._hold_max_gap_samples = int(hold_max_gap_ms * sample_rate / 1000)
+        self._holding = False
         self._verbose = verbose
         self._on_decision_event = on_decision_event
         self._total_fed_samples = 0
@@ -86,6 +97,7 @@ class StreamingVAD:
         self._speech_buf.clear()
         self._speech_probs.clear()
         self._in_speech = False
+        self._holding = False
         self._silence_samples = 0
         self._speech_samples = 0
         self._pre_buf.clear()
@@ -248,7 +260,7 @@ class StreamingVAD:
                         f"[語音] {speech_sec:.1f}s | [靜音] {silence_ms}/{trigger_ms}ms"
                     )
 
-                if self._silence_samples >= trigger:
+                if self._silence_samples >= trigger and not self._hold_short_segment():
                     self._emit_segment("靜音")
             else:
                 self._pre_buf.append(window)
@@ -258,6 +270,29 @@ class StreamingVAD:
                     removed = self._pre_buf.pop(0)
                     self._pre_buf_samples -= len(removed)
                     self._pre_probs.pop(0)
+
+    def _hold_short_segment(self) -> bool:
+        """True while a would-be segment is too short to cut and the pause is
+        still short enough to merge it with the next speech."""
+        if self._silence_samples >= self._hold_max_gap_samples:
+            return False
+        kept = sum(len(w) for w in self._speech_buf) - max(
+            0, self._silence_samples - self._speech_pad_samples
+        )
+        if kept >= self._min_segment_samples:
+            return False
+        # Only hold what would have been emitted; noise and clicks are still discarded.
+        if kept < self._min_speech_samples:
+            return False
+        audio = np.concatenate(self._speech_buf)[:kept]
+        if float(np.sqrt(np.mean(audio**2))) < self._min_energy:
+            return False
+        if not self._holding:
+            self._holding = True
+            end = self._total_fed_samples - len(self._pending)
+            end -= max(0, self._silence_samples - self._speech_pad_samples)
+            self._emit_decision_event("hold", max(0, end - kept), end, "short_segment", 0.0, [])
+        return True
 
     def _emit_segment(self, reason: str = "") -> None:
         if not self._speech_buf:
@@ -307,6 +342,7 @@ class StreamingVAD:
         self._speech_buf.clear()
         self._speech_probs.clear()
         self._in_speech = False
+        self._holding = False
         self._silence_samples = 0
         self._speech_samples = 0
         self._pre_buf.clear()

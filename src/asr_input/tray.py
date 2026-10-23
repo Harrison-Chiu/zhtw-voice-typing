@@ -489,6 +489,8 @@ class TrayApp:
                 speech_pad_ms=vad_cfg.get("speech_pad_ms", 100),
                 max_segment_sec=streaming_cfg.get("max_segment_sec", 30.0),
                 min_energy=streaming_cfg.get("min_energy", 0.005),
+                min_segment_sec=streaming_cfg.get("min_segment_sec", 0.0),
+                hold_max_gap_ms=streaming_cfg.get("hold_max_gap_ms", 3000),
                 verbose=self._verbose,
             )
             vad.load(self._vad_model)
@@ -1010,6 +1012,8 @@ class TrayApp:
             speech_pad_ms=vad_cfg.get("speech_pad_ms", 100),
             max_segment_sec=streaming_cfg.get("max_segment_sec", 30.0),
             min_energy=streaming_cfg.get("min_energy", 0.005),
+            min_segment_sec=streaming_cfg.get("min_segment_sec", 0.0),
+            hold_max_gap_ms=streaming_cfg.get("hold_max_gap_ms", 3000),
             hallucination_threshold_sec=streaming_cfg.get("hallucination_threshold_sec", 1.5),
             min_hallucination_audio_sec=streaming_cfg.get("min_hallucination_audio_sec", 3.0),
             fallback_silence_ms=streaming_cfg.get("fallback_silence_ms", [500, 300]),
