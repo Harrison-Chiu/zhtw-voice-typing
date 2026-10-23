@@ -216,11 +216,208 @@ def analyze() -> None:
               f"{sum(map(f, p2))}/{len(p2)} {sum(map(f, n2))}/{len(n2)}")
 
 
+# --- 2026-10-23: dense segments only (TODO 階段 3 第 17 項 (b)) ------------------------------
+# Interjections that stand alone as a token, and characters that end a clause when a token ends
+# with them. A space after either kind is kept as a comma; other spaces in a dense segment go.
+FILLER_TOKENS = {"呃", "嗯", "嗯嗯", "欸", "誒", "唉", "啊", "哦", "喔", "噢", "對", "對啊", "對阿", "對呀",
+                 "好", "好啊", "那"}
+CLAUSE_END = set("嘛吧啦呢耶喔啊呀了")
+# Conjunctions that start a new clause; variant C puts a comma before them when the clause so far
+# has at least CONJ_MIN_RUN Han characters.
+CONJUNCTIONS = ("因為", "但是", "可是", "所以", "然後", "如果", "並且", "而且", "或者", "就是", "不過")
+CONJ_MIN_RUN = 3
+HOTWORDS_BEFORE_ASR_CONFIG = "詞表 待辦 清單 聲學 標點 主分支 逗號"  # config.yaml since 2026-06-25 (f327cde)
+
+
+def _joiners(tokens: list[str], variant: str) -> list[str]:
+    """What goes between tokens[i] and tokens[i+1]: '，' or ''."""
+    out, run = [], 0
+    for i, tok in enumerate(tokens[:-1]):
+        run += len(re.findall(HAN, tok))
+        nxt = tokens[i + 1]
+        if variant == "now":
+            comma = True
+        elif variant == "A":
+            comma = False
+        else:
+            comma = tok in FILLER_TOKENS or (len(tok) >= 2 and tok[-1] in CLAUSE_END)
+            if variant == "C" and not comma and nxt.startswith(CONJUNCTIONS) and run >= CONJ_MIN_RUN:
+                comma = True
+        out.append("，" if comma else "")
+        if comma:
+            run = 0
+    return out
+
+
+def apply_variant(raw: str, variant: str) -> str:
+    """Apply a variant to the CJK spaces of a raw FW output, then the tray's punctuation normalizer."""
+    from asr_input.processing.punct_norm import PunctuationNormalizer
+
+    tokens = CJK_SPACE.split(raw)
+    joined = tokens[0] + "".join(j + t for j, t in zip(_joiners(tokens, variant), tokens[1:]))
+    return PunctuationNormalizer().process(joined)
+
+
+def _hallucinated(con, key: str, raw: str) -> str | None:
+    """Why a segment is a hallucination rather than a punctuation question, or None."""
+    from asr_input.eval.signals import detect_phrase_repeat
+
+    job, idx = key.split(":")
+    t, meta = con.execute(
+        "SELECT s.transcribe_sec, j.metadata_json FROM segments s JOIN jobs j ON j.id = s.job_id "
+        "WHERE s.job_id = ? AND s.segment_index = ?", (job, int(idx))).fetchone()
+    hw = (json.loads(meta or "{}").get("asr_config") or {}).get("hotwords") or HOTWORDS_BEFORE_ASR_CONFIG
+    han = "".join(re.findall(HAN, raw))
+    rest = han
+    for term in sorted({x for x in hw.split() if len(x) >= 2}, key=len, reverse=True):
+        rest = rest.replace(term, "")
+    if han and 1 - len(rest) / len(han) >= 0.5:
+        return "hotword-echo"
+    if detect_phrase_repeat(raw) or re.search(r"(.)\1{4,}", raw):
+        return "repeat"
+    if t is not None and t > 1.5:
+        return "slow"
+    return None
+
+
+def dense(write_pairs: bool) -> None:
+    """Dense segments: how many are hallucinations, and variants now/A/B/C against the nohot target.
+
+    The nohot target (spaces where the rerun without hotwords has punctuation) is computed on the
+    rerun's own text, like `analyze`; the judging pairs use the logged raw text."""
+    import difflib
+    import random
+
+    con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    segs = [s for s in json.loads((OUT / "segments.json").read_text(encoding="utf-8")) if s["kind"] == "dense"]
+    reruns: dict[str, dict] = {}
+    for line in (OUT / "rerun.jsonl").read_text(encoding="utf-8").splitlines():
+        if line:
+            r = json.loads(line)
+            reruns.setdefault(r["key"], {})[r["cfg"]] = r["text"]
+    why = Counter()
+    keep = []
+    for s in segs:
+        w = _hallucinated(con, s["key"], s["raw"])
+        why[w or "punctuation"] += 1
+        if not w:
+            keep.append(s)
+    print(f"密集段 {len(segs)}：" + "、".join(f"{k} {v}" for k, v in why.most_common()))
+    variants = ("now", "A", "B", "C")
+    score = {v: [0, 0, 0, 0] for v in variants}  # kept/target, added/non-target
+    for s in keep:
+        v = reruns.get(s["key"], {})
+        if "hot" not in v or "nohot" not in v:
+            continue
+        hot, nohot = v["hot"], v["nohot"]
+        ha, na = "".join(re.findall(HAN, hot)), "".join(re.findall(HAN, nohot))
+        pos = {}
+        for a, b, size in difflib.SequenceMatcher(None, ha, na, autojunk=False).get_matching_blocks():
+            for i in range(size + 1):
+                pos[a + i] = b + i
+        np_ = _punct_after(nohot)
+        tokens = CJK_SPACE.split(hot)
+        for var in variants:
+            for (i, _, _), j in zip(_boundaries(hot), _joiners(tokens, var)):
+                aligned = all(k in pos for k in (i - 1, i, i + 1)) and pos[i] - pos[i - 1] == 1 \
+                    and pos[i + 1] - pos[i] == 1
+                if not aligned:
+                    continue
+                target = pos[i] in np_
+                score[var][0 if target else 2] += j == "，"
+                score[var][1 if target else 3] += 1
+    print("做法 | 不給 hotwords 有標點的位置：保留/目標 | 沒標點的位置：誤加/非目標")
+    for var, (k, nt, f, nn) in score.items():
+        print(f"{var} | {k}/{nt} | {f}/{nn}")
+    if not write_pairs:
+        return
+    rng = random.Random(20261023)
+    labels = "甲乙丙丁"
+    items, key = [], {}
+    for n, s in enumerate(keep):
+        texts: dict[str, list[str]] = {}
+        for var in variants:
+            texts.setdefault(apply_variant(s["raw"], var), []).append(var)
+        options = list(texts.items())
+        rng.shuffle(options)
+        iid = f"d{n:03d}"
+        items.append({"id": iid, **{labels[i]: t for i, (t, _) in enumerate(options)}})
+        key[iid] = {"key": s["key"], **{labels[i]: vs for i, (_, vs) in enumerate(options)}}
+    (OUT / "dense_pairs.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    (OUT / "dense_key.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"寫出 {len(items)} 題到 {OUT / 'dense_pairs.json'}")
+
+
+def dense_score(files: list[str]) -> None:
+    """Tally judge outputs: how often each variant is among the judge's best picks."""
+    key = json.loads((OUT / "dense_key.json").read_text(encoding="utf-8"))
+    picks = [{x["id"]: x["best"] for x in json.loads((OUT / f).read_text(encoding="utf-8"))} for f in files]
+    for name, pk in zip(files, picks):
+        c = Counter(v for iid, best in pk.items() for lab in best for v in key[iid][lab])
+        print(name, f"{len(pk)} 題；在最自然之列：", dict(c))
+    if len(picks) == 2:
+        both = Counter()
+        n = 0
+        for iid in key:
+            a, b = picks[0].get(iid), picks[1].get(iid)
+            if a is None or b is None:
+                continue
+            n += 1
+            va = {v for lab in a for v in key[iid][lab]}
+            vb = {v for lab in b for v in key[iid][lab]}
+            both.update(va & vb)
+        print(f"兩個都選進最自然之列（{n} 題）：", dict(both))
+
+
+def echo() -> None:
+    """(c): the old prompt-echo rule (>= 2 distinct terms) against the current one, on every segment.
+
+    Jobs logged before 2026-08-12 have no asr_config; they get HOTWORDS_BEFORE_ASR_CONFIG, the
+    config.yaml value at the time (assumes nobody overrode it locally). Prints dates and numbers
+    only; texts go to data/logs/review/comma/echo.json."""
+    from asr_input.eval.signals import Segment, _prompt_echo, _prompt_terms
+
+    con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    jobs = {}
+    for jid, created, meta in con.execute("SELECT id, created_at, metadata_json FROM jobs"):
+        cfg = json.loads(meta or "{}").get("asr_config") or {}
+        hw = cfg.get("hotwords")
+        if hw is None:
+            hw = HOTWORDS_BEFORE_ASR_CONFIG if (created or "") >= "2026-06-17" else ""
+        jobs[jid] = (created or "", hw, cfg.get("initial_prompt") or "")
+    rows, n = [], 0
+    q = ("SELECT job_id, segment_index, raw_text, processed_text, audio_sec, transcribe_sec FROM segments")
+    for jid, idx, raw, proc, asec, tsec in con.execute(q):
+        created, hw, ip = jobs[jid]
+        seg = Segment(audio_sec=asec, transcribe_sec=tsec, raw_text=raw or "", processed_text=proc or "",
+                      hotwords=hw, initial_prompt=ip)
+        if not seg.text.strip():
+            continue
+        n += 1
+        old = len([t for t in _prompt_terms(seg) if t in seg.text]) >= 2
+        new = _prompt_echo(seg)
+        if old or new:
+            rows.append({"key": f"{jid}:{idx}", "date": created[:10], "audio_sec": asec, "transcribe_sec": tsec,
+                         "old": old, "new": new.detail if new else None,
+                         "in_output": bool((proc or "").strip()), "text": seg.text})
+    print(f"有文字的段 {n}；舊規則報 {sum(r['old'] for r in rows)}、新規則報 {sum(bool(r['new']) for r in rows)}、"
+          f"兩者都報 {sum(r['old'] and bool(r['new']) for r in rows)}")
+    for r in sorted(rows, key=lambda r: r["date"]):
+        print(r["date"], f"音訊 {r['audio_sec']:.2f}s 轉錄 {r['transcribe_sec']}s", "舊" if r["old"] else "  ",
+              "新" if r["new"] else "  ", "進了輸出" if r["in_output"] else "已捨棄", r["new"] or "")
+    (OUT / "echo.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("classify")
     sub.add_parser("analyze")
+    sub.add_parser("echo")
+    d = sub.add_parser("dense")
+    d.add_argument("--write-pairs", action="store_true")
+    ds = sub.add_parser("dense-score")
+    ds.add_argument("files", nargs="+")
     r = sub.add_parser("rerun")
     r.add_argument("--limit", type=int)
     r.add_argument("--cfgs", nargs="+", default=["hot", "nohot", "hot_nowt"])
@@ -229,6 +426,12 @@ def main() -> int:
         classify()
     elif a.cmd == "analyze":
         analyze()
+    elif a.cmd == "echo":
+        echo()
+    elif a.cmd == "dense":
+        dense(a.write_pairs)
+    elif a.cmd == "dense-score":
+        dense_score(a.files)
     else:
         rerun(a.limit, a.cfgs)
     return 0

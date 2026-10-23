@@ -52,6 +52,13 @@ CPS_MIN_AUDIO_SEC = 2.0
 # （其中 127 段只有這一個訊號打中）、>=60 字命中 57 段。段落字數 p50 為 38、p75 為 76，
 # 所以 30 字的「長段」其實是中位數等級的一般語句。
 NO_COMMA_MIN_CHARS = 60
+# prompt-echo：hotwords／initial_prompt 的詞出現 >= 2 次，且佔輸出漢字 >= 一半。2026-10-23 在全部 4729 段上
+# 比過：舊規則（>= 2 種不同的詞）報 10 段，8 段是真的在講「標點」「待辦清單」的正常段，卻漏掉
+# 「詞表 詞表 詞表」這種單一熱詞重複；改成佔比後報 9 段，全是回吐，回吐段佔比 >= 0.55、正常段 <= 0.36。
+# 見 TODO 階段 3 第 17 項 (c)、experiments/comma_spaces.py 的 `echo`。
+PROMPT_ECHO_MIN_HITS = 2
+PROMPT_ECHO_MIN_SHARE = 0.5
+_HAN = re.compile(r"[㐀-鿿]")
 
 SIGNAL_LABELS = {
     "slow-transcription": "轉錄時間 > 1.5s（絕對值，幻覺高相關）",
@@ -71,7 +78,7 @@ SIGNAL_LABELS = {
     "no-comma-long": "長段完全沒有逗號",
     "processed-missing": "有 raw 但 processed 空白（後處理或紀錄斷點）",
     "truncated": "音訊 ≥ 2s 但輸出 ≤ 5 字",
-    "prompt-echo": "輸出疑似覆誦 hotwords／initial_prompt",
+    "prompt-echo": "輸出大半是 hotwords／initial_prompt 的詞（疑似回吐）",
     "near-silent": "音訊 RMS 接近靜音",
 }
 
@@ -302,11 +309,23 @@ def _prompt_echo(seg: Segment) -> SignalHit | None:
     text = seg.text
     if not text.strip():
         return None
-    echoed = [t for t in _prompt_terms(seg) if t in text]
-    # A single matching term is ordinary — hotwords exist because the user says
-    # those words. Two or more in one segment is the echo failure mode.
-    if len(echoed) >= 2:
-        return SignalHit("prompt-echo", "、".join(echoed))
+    han = "".join(_HAN.findall(text))
+    if not han:
+        return None
+    # Hotwords exist because the user says those words, so a term showing up — even
+    # two different terms in a long sentence — is ordinary. The echo failure mode is
+    # output made mostly of prompt terms, often one term repeated.
+    rest, hits, echoed = han, 0, []
+    for term in sorted(_prompt_terms(seg), key=len, reverse=True):
+        term = "".join(_HAN.findall(term))
+        n = rest.count(term) if len(term) >= 2 else 0
+        if n:
+            hits += n
+            echoed.append(term)
+            rest = rest.replace(term, "")
+    share = 1 - len(rest) / len(han)
+    if hits >= PROMPT_ECHO_MIN_HITS and share >= PROMPT_ECHO_MIN_SHARE:
+        return SignalHit("prompt-echo", f"{'、'.join(echoed)} ×{hits}，佔 {share:.0%}")
     return None
 
 

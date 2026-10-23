@@ -42,6 +42,13 @@ DEFAULT_OUT_DIR = logs_dir() / "review"
 # follow the observed audio_sec distribution (p25 4.3s, p50 9.0s, p75 18.0s).
 DURATION_BUCKETS = (1.0, 3.0, 6.0, 12.0, 24.0)
 
+# Jobs logged before 2026-08-12 have no asr_config, so prompt-echo could not see their hotwords.
+# They get config.yaml's value at the time (unchanged since 2026-06-25, f327cde; assumes no local
+# override). 2026-06-17..06-25 used close variants (without 逗號, or with 的嗎？ 嗯嗯 欸), so jobs from
+# those days get an approximation. Without it the 2026-07 「詞表 詞表 …」 echoes were invisible (2026-10-23).
+HOTWORDS_BEFORE_ASR_CONFIG = "詞表 待辦 清單 聲學 標點 主分支 逗號"
+HOTWORDS_SINCE = "2026-06-17"
+
 
 def bucket_of(audio_sec: float | None) -> str:
     if audio_sec is None:
@@ -65,11 +72,14 @@ def load_segments(db_path: Path) -> list[dict]:
     ):
         meta = json.loads(row["metadata_json"] or "{}")
         asr_cfg = meta.get("asr_config", {}) or {}
+        hotwords = asr_cfg.get("hotwords")
+        if hotwords is None and not asr_cfg and (row["created_at"] or "") >= HOTWORDS_SINCE:
+            hotwords = HOTWORDS_BEFORE_ASR_CONFIG
         jobs[row["id"]] = {
             "created_at": row["created_at"],
             "audio_path": row["audio_path"],
             "sample_rate": row["sample_rate"],
-            "hotwords": asr_cfg.get("hotwords") or "",
+            "hotwords": hotwords or "",
             "initial_prompt": asr_cfg.get("initial_prompt") or "",
             "model_id": asr_cfg.get("model_id"),
             "beam_size": asr_cfg.get("beam_size"),

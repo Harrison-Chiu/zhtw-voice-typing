@@ -184,13 +184,21 @@ def test_truncated_needs_long_enough_audio():
 # --- context-derived -------------------------------------------------------
 
 
-def test_prompt_echo_needs_more_than_one_term():
+def test_prompt_echo_needs_prompt_terms_to_dominate_the_output():
     hotwords = "待辦 清單 詞表"
     one_term = Segment(audio_sec=5.0, processed_text="幫我把待辦事項記下來。", hotwords=hotwords)
     assert "prompt-echo" not in names(one_term)
 
+    # Two different terms in an ordinary sentence: the speaker really said them.
+    said = Segment(audio_sec=3.5, processed_text="可以列一個待辦事項清單。", hotwords=hotwords)
+    assert "prompt-echo" not in names(said)
+
     echoed = Segment(audio_sec=5.0, processed_text="希望等待辦 清單 詞表", hotwords=hotwords)
     assert "prompt-echo" in names(echoed)
+
+    # One term repeated is the commonest echo; the old two-distinct-terms rule missed it.
+    repeated = Segment(audio_sec=0.7, processed_text="詞表，詞表，詞表，詞表", hotwords=hotwords)
+    assert "prompt-echo" in names(repeated)
 
 
 def test_state_flags_are_passed_through():
