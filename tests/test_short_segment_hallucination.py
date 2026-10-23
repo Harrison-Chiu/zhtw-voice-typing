@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from asr_input.audio.streaming_vad import StreamingVAD
+from asr_input.eval.signals import hesitation_only
 from asr_input.streaming import StreamingSession
 
 CASES_PATH = Path(__file__).parent / "data" / "short_segment_cases.json"
@@ -98,7 +99,8 @@ def test_recorded_short_hallucinations_are_dropped(monkeypatch, case):
 
 @pytest.mark.parametrize(
     "case",
-    [c for c in CASES if c["label"] == "normal"][:20],
+    # 整段只有呃的段由 hesitation_only 捨棄，另見 test_hesitation_only_segment_is_dropped
+    [c for c in CASES if c["label"] == "normal" and not hesitation_only(c["raw"])][:20],
     ids=lambda c: c["source"],
 )
 def test_recorded_normal_short_segments_still_pass(monkeypatch, case):
@@ -211,4 +213,21 @@ def test_fast_prompt_echo_is_dropped(monkeypatch, raw, dropped):
 
     assert (text == "") is dropped
     assert stat.get("rejected_reason") == ("prompt_echo" if dropped else None)
+    assert stat["raw"] == raw
+
+
+@pytest.mark.parametrize(
+    ("raw", "dropped"),
+    [("呃……", True), ("呃，呃。", True), ("嗯。", False), ("呃，好。", False)],
+)
+def test_hesitation_only_segment_is_dropped(monkeypatch, raw, dropped):
+    """整段只有呃沒有語意就捨棄；單獨的嗯可能是回答，保留（TODO 階段 3 第 18 項）。"""
+    session = make_session(ScriptedEngine([]))
+    monkeypatch.setattr(session, "_transcribe_one", lambda audio: (raw, 0.3))
+    session.start_from_segments([(np.full(int(0.8 * 16000), 0.1, dtype=np.float32), [0.9])])
+
+    text, stat = session.stop(), session.segment_stats[0]
+
+    assert (text == "") is dropped
+    assert stat.get("rejected_reason") == ("hesitation_only" if dropped else None)
     assert stat["raw"] == raw

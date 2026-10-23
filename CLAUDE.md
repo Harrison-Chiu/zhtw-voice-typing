@@ -210,7 +210,7 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
 
 ## 設計決策
 
-有決策要查，讀正本 [`docs/decisions.md`](docs/decisions.md)（D1–D29，各條附理由、來源與重議條件）。
+有決策要查，讀正本 [`docs/decisions.md`](docs/decisions.md)（D1–D30，各條附理由、來源與重議條件）。
 這裡只列還沒主動去讀決策時就會碰到的，以及專案核心的幾條：
 
 - D1 預設引擎是 faster-whisper large-v3-turbo；Qwen3-ASR 1.7B 是可選的研究引擎
@@ -224,6 +224,7 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
 - D27 OpenCC 之後補 6 個台灣標準字形（纔→才、裏→裡等，`processing.tw_glyphs`）；只收同詞同義、只差字形的字
 - D28 FW 每個詞之間都有空格的「密集段」，空格只在語助詞、句尾助詞後與連接詞前換成逗號，其他刪掉；稀疏段照舊全部換逗號
 - D29 輸出大半是 hotwords／initial_prompt 的段（回吐）比照 D16 捨棄文字；延遲門檻抓不到這種快段
+- D30 整段只有「呃」的段比照 D16 捨棄文字；單獨的「嗯」可能是回答，保留
 - 環境、build 與程式碼風格（uv、Python 3.12、src layout、ruff）見 `pyproject.toml`
 
 ## 目前狀態

@@ -449,3 +449,16 @@ API 事實，不是決策：引導文字用 `context` 參數（不是 `prompt`�
 - **前提與重議條件**：「暫時」是 Harrison 的用詞；短段處理（TODO 階段 3 第 18 項）有新做法時一起重議。會丟掉的是真的說出熱詞、
   而且整段幾乎只有熱詞的話，例如只講「詞表 詞表」；hotwords 改成常單獨講的詞時要重看佔比門檻
 - **來源**：TODO 階段 3 第 17 項 (c)；`experiments/comma_spaces.py echo`、`echo-verify`；commit 見 CHANGELOG 2026-10-23
+
+### D30 整段只有「呃」的段捨棄文字
+
+- **決定**：`streaming.py` 在 D29（回吐）之後再判一次 `signals.hesitation_only`：FW 原文去掉標點後只剩「呃」，就比照 D16 不進輸出，
+  保留音訊與嘗試紀錄（`rejected_reason` 是 `hesitation_only`）。只看整段，句中的呃不動；不限段長（長段只有呃也沒有語意）
+- **依據**：
+  - 〔實測 2026-10-23〕09-01 之後只有語助詞的段 5 段，全是 0.8–1.0 秒的「呃……」，都在多段錄音的中間、都進了輸出；
+    沒有單獨一個「嗯」的段。文字規則判這種段沒有誤判空間，成本是零（`experiments/short_segments.py`）
+  - 採用〔Harrison 2026-10-23〕：「嗯好，如果只有呃的短段不會有語意吼，那就丟。」「嗯好，可以丟呃」
+- **前提與重議條件**：不含「嗯」：單獨的嗯可能是在回答「是」〔推測〕依據：口語用法，沒有資料驗證。
+  跟 2026-10-22 的「日常輸出不改動呃」不衝突：那次說的是 `drop_hesitations`（句中的呃嗯，預設關閉），
+  原話「不改動啊，就是正規化規則的都是背景統計處理用的，目前都沒有要加入日常使用吧？」〔Harrison 2026-10-22〕；這條只丟整段只有呃的段
+- **來源**：TODO 階段 3 第 18 項；`tests/test_short_segment_hallucination.py::test_hesitation_only_segment_is_dropped`；commit 見 CHANGELOG 2026-10-23

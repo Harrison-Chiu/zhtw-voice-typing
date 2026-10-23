@@ -337,6 +337,17 @@ def prompt_echo(text: str, hotwords: str | None, initial_prompt: str | None) -> 
     return None
 
 
+_HESITATION_ONLY = re.compile(r"[呃额額]+")
+
+
+def hesitation_only(text: str) -> bool:
+    """Whole output is 呃 and punctuation: no meaning to keep, used live by `streaming.py`.
+
+    Only 呃: a lone 嗯 can be an answer ("yes"), so it stays (TODO 階段 3 第 18 項).
+    """
+    return bool(_HESITATION_ONLY.fullmatch(re.sub(r"[\W_]", "", text)))
+
+
 def _processed_missing(seg: Segment) -> SignalHit | None:
     """raw 有內容但 processed 空白。
 

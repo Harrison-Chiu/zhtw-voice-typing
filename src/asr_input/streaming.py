@@ -17,7 +17,7 @@ import numpy as np
 from asr_input.asr.base import ASREngine
 from asr_input.audio.streaming_vad import StreamingVAD
 from asr_input.audio.vad_backend import VadModel
-from asr_input.eval.signals import prompt_echo
+from asr_input.eval.signals import hesitation_only, prompt_echo
 from asr_input.output.session_log import SessionLogger
 from asr_input.processing.pipeline import ProcessingPipeline
 
@@ -542,6 +542,10 @@ class StreamingSession:
                 # Fast enough to pass the latency gate, but the output is mostly the
                 # engine's own hotwords/initial_prompt (TODO 階段 3 第 17 項 (c)).
                 reason, why = "prompt_echo", f"回吐 hotwords／initial_prompt：{echo.detail}"
+            elif hesitation_only(raw_text):
+                # Only 呃 carries no meaning; a lone 嗯 can mean "yes" and is kept
+                # (TODO 階段 3 第 18 項).
+                reason, why = "hesitation_only", "整段只有呃"
             rejected = reason is not None
             attempts[adopted_attempt]["adopted"] = not rejected
             if rejected:
