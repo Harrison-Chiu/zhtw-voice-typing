@@ -26,11 +26,76 @@ _HALF_TO_FULL = {
 # 故另開一道 re 前處理。半形句號 "." 不在 _HALF_TO_FULL（避免誤傷小數點），不衝突。
 _ELLIPSIS_RUN = re.compile(r"\.{3,}")
 
+_IDEOGRAPH = r"[一-鿿㐀-䶿豈-﫿\U00020000-\U0002a6df]"
+_IDEOGRAPH_RE = re.compile(_IDEOGRAPH)
+
 # CJK 字 + 一個空格 + CJK 字：模型把逗號輸出成空格（常見於語氣詞後，如「呃 我」「好 那」）
-_CJK_SPACE_CJK = re.compile(
-    r"(?<=[一-鿿㐀-䶿豈-﫿\U00020000-\U0002a6df]) "
-    r"(?=[一-鿿㐀-䶿豈-﫿\U00020000-\U0002a6df])"
+_CJK_SPACE_CJK = re.compile(rf"(?<={_IDEOGRAPH}) (?={_IDEOGRAPH})")
+
+# 密集段：至少 2 個這種空格，且平均每 <= 3 字就一個（FW 逐詞斷開）。全部換逗號會變成逐字加逗號，
+# 所以只在語助詞、句尾助詞之後，以及連接詞前面（這一句已有 >= 3 字）留逗號，其他空格刪掉。
+# 稀疏段照舊全部換逗號。2026-10-23 兩個 Sonnet 盲判 49 個密集段，這個做法 46 段在「最自然」之列，
+# 全部換逗號只有 8 段；Harrison 同意採用。見 TODO 階段 3 第 17 項、experiments/comma_spaces.py 的 dense。
+_DENSE_MAX_CHARS_PER_SPACE = 3
+_FILLER_TOKENS = frozenset(
+    {
+        "呃",
+        "嗯",
+        "嗯嗯",
+        "欸",
+        "誒",
+        "唉",
+        "啊",
+        "哦",
+        "喔",
+        "噢",
+        "對",
+        "對啊",
+        "對阿",
+        "對呀",
+        "好",
+        "好啊",
+        "那",
+    }
 )
+_CLAUSE_END = frozenset("嘛吧啦呢耶喔啊呀了")
+_CONJUNCTIONS = (
+    "因為",
+    "但是",
+    "可是",
+    "所以",
+    "然後",
+    "如果",
+    "並且",
+    "而且",
+    "或者",
+    "就是",
+    "不過",
+)
+_CONJ_MIN_RUN = 3
+
+
+def _ideographs(text: str) -> int:
+    return len(_IDEOGRAPH_RE.findall(text))
+
+
+def _replace_cjk_spaces(text: str) -> str:
+    tokens = _CJK_SPACE_CJK.split(text)
+    spaces = len(tokens) - 1
+    if spaces < 2 or _ideographs(text) / (spaces + 1) > _DENSE_MAX_CHARS_PER_SPACE:
+        return "，".join(tokens)
+    out, run = [tokens[0]], 0
+    for tok, nxt in zip(tokens, tokens[1:]):
+        run += _ideographs(tok)
+        comma = (
+            tok in _FILLER_TOKENS
+            or (len(tok) >= 2 and tok[-1] in _CLAUSE_END)
+            or (nxt.startswith(_CONJUNCTIONS) and run >= _CONJ_MIN_RUN)
+        )
+        out.append(("，" if comma else "") + nxt)
+        if comma:
+            run = 0
+    return "".join(out)
 
 
 def _is_cjk(ch: str) -> bool:
@@ -54,7 +119,7 @@ class PunctuationNormalizer(TextProcessor):
             return text
 
         text = _convert_ellipsis(text)
-        text = _CJK_SPACE_CJK.sub("，", text)
+        text = _replace_cjk_spaces(text)
         chars = list(text)
         result = []
 

@@ -85,7 +85,7 @@ def test_ellipsis_conversion(normalizer, text, expected):
         ("呃 我講一下", "呃，我講一下"),
         ("好 那就開始", "好，那就開始"),
         ("對 然後現在有", "對，然後現在有"),
-        ("嗯 沒關係 不用 你先", "嗯，沒關係，不用，你先"),
+        ("我覺得 這個方法還不錯 只是比較慢", "我覺得，這個方法還不錯，只是比較慢"),
         # 多個空格不轉（不是逗號替代）
         ("呃  我講一下", "呃  我講一下"),
         # ASCII 間空格不轉
@@ -96,6 +96,24 @@ def test_ellipsis_conversion(normalizer, text, expected):
     ],
 )
 def test_cjk_space_to_comma(normalizer, text, expected):
+    assert normalizer.process(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # 密集段（平均每 <= 3 字一個空格）：其他空格刪掉
+        ("將 重點 整理出來", "將重點整理出來"),
+        ("你 目前 是 不 需要 去", "你目前是不需要去"),
+        # 語助詞、句尾助詞之後留逗號
+        ("嗯 沒關係 不用 你先", "嗯，沒關係不用你先"),
+        ("要去睡了 對 差不多", "要去睡了，對，差不多"),
+        # 連接詞前面、這一句已有 >= 3 字才留
+        ("讓他 統一 並且 按照", "讓他統一，並且按照"),
+        ("然後 如果 其他", "然後如果其他"),
+    ],
+)
+def test_dense_cjk_spaces(normalizer, text, expected):
     assert normalizer.process(text) == expected
 
 
