@@ -107,6 +107,9 @@ runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smo
 4. token/segment diagnostics。
 5. 確認 API 缺口才 fork faster-whisper；profiler 證明 kernel 瓶頸才研究 CT2 fork。
 
+2026-10-27 小型試用 Breeze-ASR-25（台灣華語微調的 large-v2）：正常段準確度跟 FW 差不多，慢 1.3–2.8 倍、幾乎沒標點，
+不換；FW 迴圈的段它不迴圈。結果與微調可行性見 `docs/faster-whisper-customization-plan.md`「候選模型：Breeze-ASR-25 小型試用」。
+
 延後研究：台灣語料微調/LoRA、Fun-ASR 繁體鷹架補測、SenseVoice 等新引擎。既有模型橫評已收斂，
 沒有新需求或 A 線證據時不重啟模型競賽。標點 prompt／suppress tokens 不列在這裡：已有實驗結論，
 見 `docs/decisions.md` D5、D24。

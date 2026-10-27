@@ -1,0 +1,364 @@
+"""Small trial of Breeze-ASR-25 against the production faster-whisper model (2026-10-27).
+
+Breeze-ASR-25 (MediaTek Research) is Whisper large-v2 fine-tuned for Taiwanese Mandarin and
+Mandarin-English code-switching. The official fp16 safetensors were converted to CTranslate2
+float16 (same precision as production) with:
+
+    ct2-transformers-converter --model <hf dir> --output_dir <ct2 dir> --quantization float16 \
+        --copy_files tokenizer.json preprocessor_config.json
+
+and are loaded by the same `WhisperFWEngine` the tray uses. Each segment goes straight to
+`engine.transcribe` with the production decoding settings: no RMS retry, no resegment fallback,
+no D14/D16/D29/D30 rejection, so the raw model behaviour (speed, repetition, prompt echo) shows.
+
+Engines:
+- fw: production large-v3-turbo with the config.yaml initial_prompt and hotwords
+- breeze: Breeze-ASR-25 without prompt or hotwords
+- breeze_prompt: Breeze-ASR-25 with the same prompt and hotwords as fw
+
+Sets, all reused from earlier experiments (nobody labels anything new):
+- labelled: the 44-ish segments of `second_listener.build_set` (known hallucinations, normal
+  short segments, and Harrison's marks; a mark with a note or verdict ok is the reference)
+- mid / long: 3-10 s and >= 10 s segments that already have a local Qwen3-ASR text
+  (`experiments/results/long_segment_qwen/qwen.jsonl`), fixed random sample
+For segments without a mark the reference is Qwen3-ASR, which is another listener, not the truth.
+
+`long-file` runs the whole `data/test_audio/隊伍簡報日_8分鐘.m4a` without VAD (faster-whisper's
+own 30 s windows) to see whether a model collapses on long audio.
+
+Outputs contain transcripts and go to `experiments/results/breeze_asr25/` (gitignored); the
+terminal report prints counts only.
+
+    uv run python experiments/breeze_asr25.py run --engines fw breeze breeze_prompt
+    uv run python experiments/breeze_asr25.py long-file --engines fw breeze
+    uv run python experiments/breeze_asr25.py report
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import sqlite3
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from long_segment_qwen import OUT as QWEN_OUT  # noqa: E402
+from long_segment_qwen import S2T  # noqa: E402
+from second_listener import DB, audio_spec, build_set, read_audio  # noqa: E402
+
+from asr_input.asr.whisper_fw import WhisperFWEngine  # noqa: E402
+from asr_input.eval.metrics import error_rate  # noqa: E402
+from asr_input.eval.normalize import STEPS, normalize  # noqa: E402
+from asr_input.eval.signals import Segment, scan_segment  # noqa: E402
+
+OUT_DIR = ROOT / "experiments" / "results" / "breeze_asr25"
+BREEZE = r"D:\Harrison\Apps_saves\LLM\models\breeze\Breeze-ASR-25-ct2-float16"
+LONG_FILE = ROOT / "data" / "test_audio" / "隊伍簡報日_8分鐘.m4a"
+LISTENER_FILE = (
+    ROOT / "experiments" / "results" / "second_listener" / ("qwen__qwen3-asr-1.7b+pre-qwen.jsonl")
+)
+SAMPLE_N = 15
+SEED = 0
+# 'repeat' folds repetition loops, which is exactly what this trial looks for
+CER_STEPS = tuple(s for s in STEPS if s != "repeat")
+CRASH_SIGNALS = {
+    "char-repeat",
+    "phrase-repeat",
+    "dominant-char",
+    "prompt-echo",
+    "cps-high",
+    "cps-low",
+    "empty-output",
+    "simplified-residual",
+}
+
+
+def asr_cfg() -> dict:
+    return yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))["asr"]
+
+
+def build_engine(name: str) -> WhisperFWEngine:
+    cfg = asr_cfg()
+    prompt = name != "breeze"
+    return WhisperFWEngine(
+        model_id=cfg["model_id"] if name == "fw" else BREEZE,
+        device="cuda",
+        compute_type="float16",
+        language=cfg.get("language", "zh"),
+        initial_prompt=cfg.get("initial_prompt", "") if prompt else "",
+        hotwords=cfg.get("hotwords") if prompt else None,
+        beam_size=cfg.get("beam_size", 5),
+        temperature=cfg.get("temperature", [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]),
+    )
+
+
+def jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def items(conn: sqlite3.Connection) -> list[dict]:
+    listener = {r["key"]: r.get("text") or "" for r in jsonl(LISTENER_FILE)}
+    out = []
+    for it in build_set(conn):
+        ref = it["ref"] if it["ref"] is not None else listener.get(it["key"])
+        out.append(
+            {
+                "set": "labelled",
+                "key": it["key"],
+                "group": it["group"],
+                "ref": ref,
+                "ref_kind": "mark" if it["ref"] is not None else "qwen",
+            }
+        )
+    qwen = {r["key"]: r["text"] for r in jsonl(QWEN_OUT) if r.get("text") is not None}
+    secs = {}
+    for job_id, seg, sec, proc in conn.execute(
+        "SELECT job_id, segment_index, audio_sec, processed_text FROM segments"
+    ):
+        key = f"{job_id}:{seg}"
+        if key in qwen and proc:
+            secs[key] = sec
+    for name, lo, hi in (("mid", 3.0, 10.0), ("long", 10.0, float("inf"))):
+        keys = sorted(k for k, s in secs.items() if lo <= s < hi)
+        random.Random(SEED).shuffle(keys)
+        for key in keys[:SAMPLE_N]:
+            out.append(
+                {"set": name, "key": key, "group": name, "ref": qwen[key], "ref_kind": "qwen"}
+            )
+    return out
+
+
+def gpu_mib() -> int | None:
+    try:
+        r = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return int(r.stdout.split()[0])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return None
+
+
+def load(name: str) -> tuple[WhisperFWEngine, dict]:
+    before = gpu_mib()
+    engine = build_engine(name)
+    t0 = time.perf_counter()
+    engine.load()
+    load_sec = time.perf_counter() - t0
+    # first call pays CUDA kernel setup; keep it out of the per-segment timings
+    engine.transcribe(np.zeros(16000, dtype=np.float32))
+    after = gpu_mib()
+    vram = after - before if before is not None and after is not None else None
+    return engine, {"load_sec": round(load_sec, 2), "vram_mib": vram}
+
+
+def run(args: argparse.Namespace) -> None:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB)
+    todo = items(conn)
+    (OUT_DIR / "items.json").write_text(json.dumps(todo, ensure_ascii=False, indent=1), "utf-8")
+    for name in args.engines:
+        path = OUT_DIR / f"{name}.jsonl"
+        done = {r["key"] for r in jsonl(path) if "key" in r}
+        pending = [it for it in todo if it["key"] not in done]
+        if not pending:
+            continue
+        engine, info = load(name)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"meta": info, "at": time.strftime("%Y-%m-%d %H:%M")}) + "\n")
+            for n, it in enumerate(pending, 1):
+                spec = audio_spec(conn, it["key"])
+                if spec is None:
+                    continue
+                audio, sr = read_audio(spec[0])
+                if sr != 16000:
+                    raise SystemExit(f"unexpected sample rate {sr}")
+                t0 = time.perf_counter()
+                text = engine.transcribe(audio)
+                sec = time.perf_counter() - t0
+                f.write(
+                    json.dumps(
+                        {
+                            "key": it["key"],
+                            "audio_sec": round(len(audio) / sr, 3),
+                            "transcribe_sec": round(sec, 3),
+                            "text": text,
+                            "decode": engine.last_decode,
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+                f.flush()
+                print(f"\r{name} {n}/{len(pending)}", end="", flush=True)
+        print()
+        engine.unload()
+
+
+def decode_m4a(path: Path) -> np.ndarray:
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    return np.frombuffer(raw, dtype=np.float32).copy()
+
+
+def long_file(args: argparse.Namespace) -> None:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    audio = decode_m4a(LONG_FILE)
+    for name in args.engines:
+        engine, info = load(name)
+        t0 = time.perf_counter()
+        text = engine.transcribe(audio)
+        sec = time.perf_counter() - t0
+        (OUT_DIR / f"long_file_{name}.json").write_text(
+            json.dumps(
+                {
+                    "meta": info,
+                    "audio_sec": round(len(audio) / 16000, 1),
+                    "transcribe_sec": round(sec, 2),
+                    "text": text,
+                    "decode": engine.last_decode,
+                },
+                ensure_ascii=False,
+                indent=1,
+            ),
+            "utf-8",
+        )
+        engine.unload()
+        print(f"{name}: {sec:.1f} s")
+
+
+def cer_parts(ref: str, hyp: str) -> tuple[int, int]:
+    r = error_rate(normalize(ref, S2T, CER_STEPS), normalize(hyp, S2T, CER_STEPS))
+    return r.substitutions + r.deletions + r.insertions, r.ref_length
+
+
+def crash_hits(row: dict, engine: str) -> set[str]:
+    cfg = asr_cfg()
+    seg = Segment(
+        audio_sec=row["audio_sec"],
+        transcribe_sec=row["transcribe_sec"],
+        raw_text=row["text"],
+        processed_text=row["text"],  # raw on purpose: simplified-residual shows the model script
+        hotwords=cfg.get("hotwords") or "",
+        initial_prompt=cfg.get("initial_prompt") or "",
+    )
+    return {h.name for h in scan_segment(seg)} & CRASH_SIGNALS
+
+
+def report(args: argparse.Namespace) -> None:
+    todo = {it["key"]: it for it in json.loads((OUT_DIR / "items.json").read_text("utf-8"))}
+    engines = [p.stem for p in sorted(OUT_DIR.glob("*.jsonl"))]
+    rows = {e: {r["key"]: r for r in jsonl(OUT_DIR / f"{e}.jsonl") if "key" in r} for e in engines}
+    metas = {e: [r["meta"] for r in jsonl(OUT_DIR / f"{e}.jsonl") if "meta" in r] for e in engines}
+    groups = sorted({it["group"] for it in todo.values()})
+
+    print("== speed ==")
+    for e in engines:
+        rs = list(rows[e].values())
+        a = sum(r["audio_sec"] for r in rs)
+        t = sum(r["transcribe_sec"] for r in rs)
+        slow = sum(r["transcribe_sec"] > 1.5 for r in rs)
+        m = metas[e][-1] if metas[e] else {}
+        print(
+            f"{e:14s} n={len(rs):3d} audio={a:7.1f}s transcribe={t:6.1f}s RTF={t / a:.3f} "
+            f">1.5s={slow:3d} load={m.get('load_sec')}s vram={m.get('vram_mib')}MiB"
+        )
+        for lo, hi in ((0, 3), (3, 10), (10, 1e9)):
+            sub = [r for r in rs if lo <= r["audio_sec"] < hi]
+            if sub:
+                ts = sorted(r["transcribe_sec"] for r in sub)
+                print(
+                    f"    {lo:>2}-{hi if hi < 1e9 else '':<3}s n={len(sub):3d} "
+                    f"median={ts[len(ts) // 2]:.2f}s max={ts[-1]:.2f}s "
+                    f">1.5s={sum(x > 1.5 for x in ts)}"
+                )
+
+    print("\n== error vs reference (errors / reference chars, no repeat folding) ==")
+    print("group".ljust(18) + "".join(e.rjust(16) for e in engines))
+    for g in groups:
+        line = g.ljust(18)
+        for e in engines:
+            err = n = 0
+            for key, it in todo.items():
+                if it["group"] == g and key in rows[e] and it["ref"] is not None:
+                    x, y = cer_parts(it["ref"], rows[e][key]["text"])
+                    err, n = err + x, n + y
+            line += (f"{err}/{n}={err / n:.1%}" if n else "-").rjust(16)
+        print(line)
+
+    print("\n== crash signals (segments) ==")
+    for e in engines:
+        counts = defaultdict(int)
+        for key, r in rows[e].items():
+            for h in crash_hits(r, e):
+                counts[h] += 1
+        temp = sum(
+            any(s["temperature"] > 0 for s in (r["decode"] or {}).get("segments", []))
+            for r in rows[e].values()
+        )
+        print(f"{e:14s} {dict(counts)} temperature_fallback={temp}")
+
+    print("\n== per group: which engine is closer to the reference (segments) ==")
+    if "fw" in rows:
+        for e in engines:
+            if e == "fw":
+                continue
+            for g in groups:
+                better = worse = 0
+                for key, it in todo.items():
+                    if it["group"] != g or it["ref"] is None:
+                        continue
+                    if key in rows[e] and key in rows["fw"]:
+                        a = cer_parts(it["ref"], rows["fw"][key]["text"])[0]
+                        b = cer_parts(it["ref"], rows[e][key]["text"])[0]
+                        better += b < a
+                        worse += b > a
+                print(f"{e:14s} {g:18s} better={better:2d} worse={worse:2d}")
+
+    for p in sorted(OUT_DIR.glob("long_file_*.json")):
+        d = json.loads(p.read_text("utf-8"))
+        segs = (d["decode"] or {}).get("segments", [])
+        hits = crash_hits(
+            {"audio_sec": d["audio_sec"], "transcribe_sec": 0, "text": d["text"]}, p.stem
+        )
+        print(
+            f"\n{p.stem}: audio={d['audio_sec']}s transcribe={d['transcribe_sec']}s "
+            f"chars={len(d['text'])} windows={len(segs)} "
+            f"temp>0={sum(s['temperature'] > 0 for s in segs)} "
+            f"max_compression={max((s['compression_ratio'] for s in segs), default=0)} "
+            f"signals={sorted(hits)}"
+        )
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for cmd in ("run", "long-file"):
+        p = sub.add_parser(cmd)
+        p.add_argument("--engines", nargs="+", default=["fw", "breeze", "breeze_prompt"])
+    sub.add_parser("report")
+    args = ap.parse_args()
+    {"run": run, "long-file": long_file, "report": report}[args.cmd](args)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
