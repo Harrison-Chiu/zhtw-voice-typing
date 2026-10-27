@@ -236,6 +236,15 @@ Harrison 的決定附原話。
 20. **常用測試段集合的命名與定義**（2026-10-27）。各實驗各自湊樣本（例：Breeze 試用的 74 段＝`second_listener` 的 44 段＋3–10 秒、
     ≥10 秒各 15 段），報告時數字每次不同、名稱不一，Harrison 聽到的段數對不起來。要定幾個固定集合的名字、組成與用途〔Harrison 2026-10-27〕：
     > 「74 段？我怎麼感覺每次聽到的數字都不一樣，之後可能要找時間命名定義一下。」
+21. **hotwords 要不要留**（2026-10-27）。Breeze 支線拆 prompt 跑 74 段〔實測〕：turbo 的轉錄超過 1.5 秒段數，只給 hotwords 16、
+    只給 initial_prompt 5、都不給 1（現行兩者都給 19）；initial_prompt 提供標點與繁體（D4），拿掉會換成簡體與字幕句。
+    現行系統在 D31（VAD 段落下限 1.5 秒）上線後 189 段沒再出現慢段或回吐，上線前 1853 段裡有 30 段，佔轉錄時間 15%。
+    hotwords 的好處沒量過：74 段裡 Omni 聽到含 hotwords 詞的只有 2 段。細節見
+    [`docs/faster-whisper-customization-plan.md`](docs/faster-whisper-customization-plan.md)「第三輪」。起因〔Harrison 2026-10-27〕：
+    > 「啊你說現在 fw 幻覺可能是 prompt 造成的嗎？這有點嚴重，有空可以先評估後確認要不要處理，畢竟可能在純虧損」
+
+    〔建議〕下一步二選一，等 Harrison 決定：(a) 從 `history.sqlite3` 挑講到 hotwords 詞的段，比有無 hotwords 的辨識結果，量好處；
+    (b) 先不動，等 D31 後累積更多段再看慢段是否真的歸零
 
 ## H 來源家族
 

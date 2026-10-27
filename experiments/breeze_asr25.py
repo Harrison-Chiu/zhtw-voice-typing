@@ -18,6 +18,7 @@ Engines:
 - v2 / v3 (and *_prompt): stock Whisper large-v2 (Breeze's base) and large-v3 (turbo's base), to
   tell whether Breeze not looping comes from the fine-tune or from the base model
 - fw_noprompt: production turbo without prompt or hotwords, to tell the prompt's share in the loops
+- fw_nohot / fw_hotonly: production turbo with only the initial_prompt / only the hotwords
 
 Sets, all reused from earlier experiments (nobody labels anything new):
 - labelled: the 44-ish segments of `second_listener.build_set` (known hallucinations, normal
@@ -104,14 +105,14 @@ def asr_cfg() -> dict:
 def build_engine(name: str) -> WhisperFWEngine:
     cfg = asr_cfg()
     base = name.removesuffix("_prompt")
-    prompt = name == "fw" or name.endswith("_prompt")
+    both = name == "fw" or name.endswith("_prompt")
     return WhisperFWEngine(
         model_id=MODELS.get(base, cfg["model_id"]),
         device="cuda",
         compute_type="float16",
         language=cfg.get("language", "zh"),
-        initial_prompt=cfg.get("initial_prompt", "") if prompt else "",
-        hotwords=cfg.get("hotwords") if prompt else None,
+        initial_prompt=cfg.get("initial_prompt", "") if both or name == "fw_nohot" else "",
+        hotwords=cfg.get("hotwords") if both or name == "fw_hotonly" else None,
         beam_size=cfg.get("beam_size", 5),
         temperature=cfg.get("temperature", [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]),
     )

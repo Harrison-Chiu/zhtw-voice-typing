@@ -110,6 +110,7 @@ runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smo
 2026-10-27 小型試用 Breeze-ASR-25（台灣華語微調的 large-v2）：正常段準確度跟 FW 差不多，慢 1.3–2.8 倍、幾乎沒標點，
 不換；FW 迴圈的段它不迴圈。第二輪對照原版 large-v2／v3 與不給 prompt 的 turbo：迴圈是 prompt＋hotwords 在近乎無聲的短段帶出來的，
 不給 prompt 會換成「感謝觀看」這類字幕句，Breeze 兩種都沒有（微調的效果）；這些段現行規則已捨棄，不改 production。結果與微調可行性見 `docs/faster-whisper-customization-plan.md`「候選模型：Breeze-ASR-25 小型試用」。
+拆開 prompt 後，迴圈主要來自 hotwords，initial_prompt 提供標點與繁體；hotwords 要不要留待決定（`TODO.md` 第 21 項）。
 
 延後研究：台灣語料微調/LoRA、Fun-ASR 繁體鷹架補測、SenseVoice 等新引擎。既有模型橫評已收斂，
 沒有新需求或 A 線證據時不重啟模型競賽。標點 prompt／suppress tokens 不列在這裡：已有實驗結論，
