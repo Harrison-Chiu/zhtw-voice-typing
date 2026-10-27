@@ -5,6 +5,7 @@
 
 ## 2026-10-27
 
+- exp(breeze): 第二輪：加跑原版 large-v2／v3（有無 prompt）、不給 prompt 的 turbo、本機 Qwen3-Omni 盲聽與 Silero 重算；FW 的迴圈來自 prompt＋hotwords，不給 prompt 換成字幕句幻覺，Breeze 兩種都沒有；large-v3 沒比 turbo 準；TODO 加第 20 項（測試段集合命名）(pending)
 - exp(breeze): Breeze-ASR-25 小型試用（官方 fp16 轉 CT2 float16，74 段反覆測過的段＋8 分鐘整檔，不走 fallback／捨棄）：正常段準確度跟 FW 差不多，慢 1.3–2.8 倍、VRAM 多 1.7 GB、幾乎沒標點；FW 迴圈的已知幻覺段它不迴圈；記微調可行性（`docs/faster-whisper-customization-plan.md`）(f08a9cd)
 - docs: 分支規則改成一律在 main 做、不開分支 (fea3ce7)
 
