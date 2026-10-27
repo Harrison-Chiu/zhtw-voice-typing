@@ -3,6 +3,11 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-10-27
+
+- exp(breeze): Breeze-ASR-25 小型試用（官方 fp16 轉 CT2 float16，74 段反覆測過的段＋8 分鐘整檔，不走 fallback／捨棄）：正常段準確度跟 FW 差不多，慢 1.3–2.8 倍、VRAM 多 1.7 GB、幾乎沒標點；FW 迴圈的已知幻覺段它不迴圈；記微調可行性（`docs/faster-whisper-customization-plan.md`）(f08a9cd)
+- docs: 分支規則改成一律在 main 做、不開分支 (fea3ce7)
+
 ## 2026-10-23
 
 - docs: 第 18 項（短段）收尾查證〔實測〕：本階段（df47189 起）16 個來源標記，Haiku 盲查 Harrison 原話 10 題、其他標籤 11 題（各混 2 題對照題，4 題都抓到；語料 564 則訊息），主代理複查後修正：D31 的 3 秒停頓與往後併、D30 的不限段長改標成助手定的，D30 的 10-22 引文加補註；方法見 `scripts/prompts/verify-source-tags.md` (7a473b2)
