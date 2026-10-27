@@ -65,8 +65,9 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 
 各條規則的來源與 Harrison 原話見 [`docs/rule-sources.md`](docs/rule-sources.md)「分支與回退政策」。
 
-- **預設：直接 commit 到主分支 `main`**（小步、漸進：bugfix、調參、文件、單一明確功能）。沿用「每階段就 commit」的習慣，線性歷史方便比較各階段 diff
-- **開分支（符合任一才開）**：① 可能整包丟掉的探索（試新引擎、大重構）② 跨多 commit、要做完才有意義的大功能 ③ 想並排比較兩做法 → 完成用 `git merge --no-ff` 合回 `main`
+- **一律直接 commit 到主分支 `main`，不開分支**（2026-10-27 起，探索與試新引擎也一樣）。理由：做出來的東西終究會併進 main，
+  只要 commit 切得清楚就不會亂；沿用「每階段就 commit」的習慣，線性歷史方便比較各階段 diff。
+  2026-06-20 到 10-27 的舊規則是「三種情況才開分支」（可丟掉的探索、跨多 commit 的大功能、並排比較兩做法）
 - **回退優先 `git revert`（非破壞、加反向 commit），少用 `reset --hard`**（會丟掉可能已被參照的工作）
 - 此政策覆蓋 harness「在預設分支就先開分支」的反射
 
