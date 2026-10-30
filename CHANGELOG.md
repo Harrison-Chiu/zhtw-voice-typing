@@ -5,7 +5,7 @@
 
 ## 2026-10-30
 
-- exp(nemotron): Nemotron 3.5 Transcribe 試跑暫緩：`experiments/breeze_asr25.py` 加雲端引擎 `nemotron35`、`--groups`、`--max-cost`，OpenRouter 對所有音訊格式回 400；本機要 24 GB VRAM、NVFP4 只支援 Blackwell、GGUF 未公開；記恢復條件（`docs/faster-whisper-customization-plan.md`），TODO 加第 22 項 (pending)
+- exp(nemotron): Nemotron 3.5 Transcribe 試跑暫緩：`experiments/breeze_asr25.py` 加雲端引擎 `nemotron35`、`--groups`、`--max-cost`，OpenRouter 對所有音訊格式回 400；本機要 24 GB VRAM、NVFP4 只支援 Blackwell、GGUF 未公開；記恢復條件（`docs/faster-whisper-customization-plan.md`），TODO 加第 22 項 (86b1b12)
 
 ## 2026-10-27
 
