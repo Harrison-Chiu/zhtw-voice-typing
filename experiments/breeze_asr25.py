@@ -19,6 +19,9 @@ Engines:
   tell whether Breeze not looping comes from the fine-tune or from the base model
 - fw_noprompt: production turbo without prompt or hotwords, to tell the prompt's share in the loops
 - fw_nohot / fw_hotonly: production turbo with only the initial_prompt / only the hotwords
+- nemotron35 (2026-10-30): NVIDIA Nemotron 3.5 Transcribe (30B-A4B, BF16 on DeepInfra) through
+  OpenRouter with ZDR, default request (no instruction, no language). transcribe_sec is network
+  round trip, not model speed. `--groups gold` sends only Harrison's marked segments first
 
 Sets, all reused from earlier experiments (nobody labels anything new):
 - labelled: the 44-ish segments of `second_listener.build_set` (known hallucinations, normal
@@ -64,6 +67,7 @@ from long_segment_qwen import OUT as QWEN_OUT  # noqa: E402
 from long_segment_qwen import S2T  # noqa: E402
 from second_listener import DB, audio_spec, build_set, read_audio  # noqa: E402
 
+from asr_input.asr.openrouter import OpenRouterASREngine  # noqa: E402
 from asr_input.asr.whisper_fw import WhisperFWEngine  # noqa: E402
 from asr_input.eval.metrics import error_rate  # noqa: E402
 from asr_input.eval.normalize import STEPS, normalize  # noqa: E402
@@ -81,6 +85,7 @@ LONG_FILE = ROOT / "data" / "test_audio" / "隊伍簡報日_8分鐘.m4a"
 LISTENER_FILE = (
     ROOT / "experiments" / "results" / "second_listener" / ("qwen__qwen3-asr-1.7b+pre-qwen.jsonl")
 )
+CLOUD = {"nemotron35": "nvidia/nemotron-3.5-transcribe"}
 OMNI = "local/qwen3-omni-30b-a3b-q4-nothink"
 SAMPLE_N = 15
 SEED = 0
@@ -169,7 +174,12 @@ def gpu_mib() -> int | None:
         return None
 
 
-def load(name: str) -> tuple[WhisperFWEngine, dict]:
+def load(name: str) -> tuple[WhisperFWEngine | OpenRouterASREngine, dict]:
+    if name in CLOUD:
+        # no warm-up call: it would be billed and the latency is the network's anyway
+        engine = OpenRouterASREngine(CLOUD[name])
+        engine.load()
+        return engine, {"model": CLOUD[name], "cloud": True}
     before = gpu_mib()
     engine = build_engine(name)
     t0 = time.perf_counter()
@@ -185,42 +195,56 @@ def load(name: str) -> tuple[WhisperFWEngine, dict]:
 def run(args: argparse.Namespace) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB)
-    todo = items(conn)
-    (OUT_DIR / "items.json").write_text(json.dumps(todo, ensure_ascii=False, indent=1), "utf-8")
+    # keep the frozen set: new marks or Qwen rows since the first run would change the sample
+    frozen = OUT_DIR / "items.json"
+    if frozen.exists():
+        todo = json.loads(frozen.read_text("utf-8"))
+    else:
+        todo = items(conn)
+        frozen.write_text(json.dumps(todo, ensure_ascii=False, indent=1), "utf-8")
     for name in args.engines:
         path = OUT_DIR / f"{name}.jsonl"
-        done = {r["key"] for r in jsonl(path) if "key" in r}
-        pending = [it for it in todo if it["key"] not in done]
+        done = {r["key"] for r in jsonl(path) if "text" in r}
+        pending = [
+            it
+            for it in todo
+            if it["key"] not in done and (not args.groups or it["group"] in args.groups)
+        ]
         if not pending:
             continue
         engine, info = load(name)
+        spent = 0.0
         with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"meta": info, "at": time.strftime("%Y-%m-%d %H:%M")}) + "\n")
             for n, it in enumerate(pending, 1):
+                if spent >= args.max_cost:
+                    print(f"\ncost cap US${args.max_cost} reached")
+                    break
                 spec = audio_spec(conn, it["key"])
                 if spec is None:
                     continue
                 audio, sr = read_audio(spec[0])
                 if sr != 16000:
                     raise SystemExit(f"unexpected sample rate {sr}")
+                rec = {"key": it["key"], "audio_sec": round(len(audio) / sr, 3)}
                 t0 = time.perf_counter()
-                text = engine.transcribe(audio)
-                sec = time.perf_counter() - t0
-                f.write(
-                    json.dumps(
-                        {
-                            "key": it["key"],
-                            "audio_sec": round(len(audio) / sr, 3),
-                            "transcribe_sec": round(sec, 3),
-                            "text": text,
-                            "decode": engine.last_decode,
-                        },
-                        ensure_ascii=False,
-                    )
-                    + "\n"
-                )
+                try:
+                    rec["text"] = engine.transcribe(audio)
+                except RuntimeError as exc:  # cloud only; errors are kept so a rerun retries them
+                    rec["error"] = str(exc)[:300]
+                rec["transcribe_sec"] = round(time.perf_counter() - t0, 3)
+                rec["decode"] = getattr(engine, "last_decode", None)
+                usage = getattr(engine, "last_usage", None)
+                if usage is not None:
+                    rec["usage"] = usage.__dict__
+                    spent += usage.cost_usd or 0
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 f.flush()
-                print(f"\r{name} {n}/{len(pending)}", end="", flush=True)
+                print(f"\r{name} {n}/{len(pending)} US${spent:.4f}", end="", flush=True)
+                if "error" in rec:
+                    print(f"\n{it['key']} failed: {rec['error'][:160]}")
+                    if any(code in rec["error"] for code in ("(401)", "(402)", "(403)")):
+                        break
         print()
         engine.unload()
 
@@ -281,7 +305,7 @@ def crash_hits(row: dict, engine: str) -> set[str]:
 def report(args: argparse.Namespace) -> None:
     todo = {it["key"]: it for it in json.loads((OUT_DIR / "items.json").read_text("utf-8"))}
     engines = [p.stem for p in sorted(OUT_DIR.glob("*.jsonl"))]
-    rows = {e: {r["key"]: r for r in jsonl(OUT_DIR / f"{e}.jsonl") if "key" in r} for e in engines}
+    rows = {e: {r["key"]: r for r in jsonl(OUT_DIR / f"{e}.jsonl") if "text" in r} for e in engines}
     metas = {e: [r["meta"] for r in jsonl(OUT_DIR / f"{e}.jsonl") if "meta" in r] for e in engines}
     groups = sorted({it["group"] for it in todo.values()})
 
@@ -429,6 +453,8 @@ def main() -> int:
     for cmd in ("run", "long-file"):
         p = sub.add_parser(cmd)
         p.add_argument("--engines", nargs="+", default=["fw", "breeze", "breeze_prompt"])
+        p.add_argument("--groups", nargs="+", help="only these item groups (run only)")
+        p.add_argument("--max-cost", type=float, default=0.1, help="US$ cap per cloud engine")
     for cmd in ("report", "omni", "vad"):
         sub.add_parser(cmd)
     args = ap.parse_args()

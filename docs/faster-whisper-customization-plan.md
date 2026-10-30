@@ -265,3 +265,41 @@ Breeze 是試過的模型裡唯一兩種都沒有的，如果之後要重新處�
 
 **對現行系統的意義**〔推測〕依據：上面兩張表。D31 前，超過 1.5 秒的嘗試佔轉錄時間 15%
 （第一張表顯示大半跟 hotwords 有關，但沒逐段拆過），D31 後目前沒有這筆代價。要不要拿掉 hotwords，取決於它在講到那些詞時幫了多少，這還沒量。待決定的事記在 `TODO.md` 第 21 項。
+
+## 候選模型：Nemotron 3.5 Transcribe（2026-10-30，暫緩）
+
+起因〔Harrison 2026-10-30〕：「我看起來是滿心動的，但要看計算量以及繁體的支援程度。」
+測試順序〔Harrison 2026-10-30〕：「那你先跑 gold 看一下，如果沒有嚴重問題再跑整個 74 測試集」。
+兩條路都卡住後暫緩〔Harrison 2026-10-30〕：「那先暫緩，你記著就好，這邊收工」。
+
+**模型**〔文件〕NVIDIA 研究頁 <https://research.nvidia.com/labs/nemotron/NVIDIA-Nemotron-3.5-Transcribe/> 與 HF model card，2026-10-30 讀：
+- 2026-10-28 發布。MoE，總參數 34B、每 token 啟用 4.3B（Mamba-2／Transformer 混合，底座 Nemotron-3.5 Lightning 30B-A3B），只有離線、沒有串流。
+  跟之前雲端測過的 `nemotron-3.5-asr-streaming-multilingual-0.6b`（`docs/nightly/2026-10-20_幻覺標籤/progress.md` 雲端比較表）是不同模型
+- 用指令控制轉錄：逐字／整理兩種模式、`Context terms:` 給專有名詞（官方報告專名 WER 12.2→2.2）、`Write <language> in <script>` 指定文字系統
+- MTP（multi-token prediction，2 層、一次最多猜 8 個 token，走 vLLM）與 DFlash2 drafter 加速；H100 上 MTP2 的 RTFx 410，沒有不開 MTP 的速度
+- 中文普通話在最低的「Supported」層級：FLEURS zh CER 8.62、ASCEND（中英夾雜）18.74；沒有台灣華語資料，也沒跟 Whisper 比。
+  輸出據說是簡體〔推測〕依據：只看到網路說法、沒實際拿到輸出；是的話 OpenCC `s2t`（D6）會處理
+- 授權 OpenMDW-1.1
+
+**這台跑不跑得動**〔文件〕model card 與 NeMo-Speech.cpp README，2026-10-30 讀；這台是 RTX 4060 8 GB（Ada）、32 GB RAM：
+- 官方列的最小配置是 24 GB VRAM（GGUF IQ4_NL），預設 32 GB；BF16 權重 67.5 GB
+- NVFP4（21.6 GB）只支援 Blackwell，這台不行
+- 官方 GGUF repo 2026-10-30 回 401，還沒公開〔實測〕；Harrison 自己也進不去
+- NeMo-Speech.cpp 只能整個 backend 選 `--device cuda|cpu|vulkan`，沒有部分層或 MoE 專家放 CPU 的選項，所以 IQ4_NL 在這台只能全跑 CPU
+- 自己轉的路〔推測〕依據：上面幾點：下載 BF16 67.5 GB（加中間檔，放 E: 較寬）、在 Windows 編改過的 `llama-quantize`（不確定編得過）、
+  轉成 IQ4_NL 後全 CPU 推論，估計每段數秒、32 GB RAM 吃緊。不划算，沒做
+
+**雲端試跑**〔實測〕OpenRouter `nvidia/nemotron-3.5-transcribe`（DeepInfra bf16，每秒音訊 US$0.0000333，ZDR）：
+`experiments/breeze_asr25.py` 加了 `nemotron35` 引擎、`--groups`、`--max-cost`，送 gold 7 段全部回
+`400 Provider could not process the audio input (unsupported or malformed audio)`。另外用一段 gold 換格式試：WAV 16k mono、FLAC、OGG、MP3、
+48 kHz、雙聲道、`language=zh`／`en`、2 秒合成 440 Hz 純音，全部 400；同一個 WAV 送 `nemotron-3.5-asr-streaming-multilingual-0.6b` 正常回文字。
+判斷是 provider 端壞了，我們這邊修不了；失敗的請求沒有計費。
+
+**恢復條件與做法**：OpenRouter 這個模型不再回 400，或官方 GGUF 公開（再評估 CPU 推論速度）。雲端恢復後：
+
+```bash
+uv run python experiments/breeze_asr25.py run --engines nemotron35 --groups gold --max-cost 0.02
+```
+
+gold 沒有嚴重問題再拿掉 `--groups` 跑全部 74 段（約 568 秒音訊，約 US$0.02）。重跑會補做失敗的段（結果檔只把有 `text` 的段算完成）。
+要看的：繁體／簡體、標點、FW 迴圈的幻覺段它怎麼轉、跟 FW 的字差；預設請求不帶指令與語言，`Context terms:` 要另外試。

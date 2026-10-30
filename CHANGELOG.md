@@ -3,6 +3,10 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-10-30
+
+- exp(nemotron): Nemotron 3.5 Transcribe 試跑暫緩：`experiments/breeze_asr25.py` 加雲端引擎 `nemotron35`、`--groups`、`--max-cost`，OpenRouter 對所有音訊格式回 400；本機要 24 GB VRAM、NVFP4 只支援 Blackwell、GGUF 未公開；記恢復條件（`docs/faster-whisper-customization-plan.md`），TODO 加第 22 項 (pending)
+
 ## 2026-10-27
 
 - exp(breeze): 第三輪：拆開 initial_prompt 與 hotwords 跑 74 段，FW 幻覺段的迴圈主要來自 hotwords，initial_prompt 提供標點與繁體；加對照頁產生腳本 `experiments/breeze_compare_page.py`（輸出含逐字稿，gitignore）；TODO 加第 21 項（hotwords 要不要留）(4039fa8)
