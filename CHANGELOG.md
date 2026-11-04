@@ -5,7 +5,7 @@
 
 ## 2026-11-04
 
-- exp(nemotron): Nemotron 3.5 Transcribe 雲端恢復，gold 7 段錯字率 47.0%（FW 1.8%；2 段輸出英文翻譯，扣掉後 5.6% 對 0.9%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 22 項 (pending)
+- exp(nemotron): Nemotron 3.5 Transcribe 雲端恢復，gold 7 段錯字率 47.0%（FW 1.8%；2 段輸出英文翻譯，扣掉後 5.6% 對 0.9%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 22 項 (7cf1155)
 
 ## 2026-10-30
 
