@@ -3,6 +3,10 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-11-04
+
+- exp(nemotron): Nemotron 3.5 Transcribe 雲端恢復，gold 7 段錯字率 47.0%（FW 1.8%；2 段輸出英文翻譯，扣掉後 5.6% 對 0.9%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 22 項 (pending)
+
 ## 2026-10-30
 
 - exp(nemotron): Nemotron 3.5 Transcribe 試跑暫緩：`experiments/breeze_asr25.py` 加雲端引擎 `nemotron35`、`--groups`、`--max-cost`，OpenRouter 對所有音訊格式回 400；本機要 24 GB VRAM、NVFP4 只支援 Blackwell、GGUF 未公開；記恢復條件（`docs/faster-whisper-customization-plan.md`），TODO 加第 22 項 (86b1b12)

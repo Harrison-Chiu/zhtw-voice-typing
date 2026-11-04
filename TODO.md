@@ -245,10 +245,12 @@ Harrison 的決定附原話。
 
     〔建議〕下一步二選一，等 Harrison 決定：(a) 從 `history.sqlite3` 挑講到 hotwords 詞的段，比有無 hotwords 的辨識結果，量好處；
     (b) 先不動，等 D31 後累積更多段再看慢段是否真的歸零
-22. **Nemotron 3.5 Transcribe 試跑，暫緩**（2026-10-30）。NVIDIA 新的 34B（啟用 4.3B）離線 ASR，有指令控制轉錄與 MTP 加速。
+22. **Nemotron 3.5 Transcribe 試跑，暫緩**（2026-10-30；2026-11-04 試 gold 後不展開）。NVIDIA 新的 34B（啟用 4.3B）離線 ASR，有指令控制轉錄與 MTP 加速。
     雲端 OpenRouter 這個模型對所有音訊回 400（provider 端壞了）；本機最小要 24 GB VRAM、NVFP4 只支援 Blackwell、官方 GGUF 還沒公開。
     恢復條件、重跑指令與要看的事見 [`docs/faster-whisper-customization-plan.md`](docs/faster-whisper-customization-plan.md)「候選模型：Nemotron 3.5 Transcribe」〔Harrison 2026-10-30〕：
     > 「那先暫緩，你記著就好，這邊收工」
+    2026-11-04 雲端恢復，gold 7 段錯字率 47.0%（FW 1.8%）：2 段輸出英文翻譯，扣掉後仍是 5.6%（FW 0.9%），不展開〔Harrison 2026-11-04〕：
+    > 「嗯，那應該沒料，你紀錄一下就可以了」
 
 ## H 來源家族
 

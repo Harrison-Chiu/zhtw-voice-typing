@@ -266,11 +266,13 @@ Breeze 是試過的模型裡唯一兩種都沒有的，如果之後要重新處�
 **對現行系統的意義**〔推測〕依據：上面兩張表。D31 前，超過 1.5 秒的嘗試佔轉錄時間 15%
 （第一張表顯示大半跟 hotwords 有關，但沒逐段拆過），D31 後目前沒有這筆代價。要不要拿掉 hotwords，取決於它在講到那些詞時幫了多少，這還沒量。待決定的事記在 `TODO.md` 第 21 項。
 
-## 候選模型：Nemotron 3.5 Transcribe（2026-10-30，暫緩）
+## 候選模型：Nemotron 3.5 Transcribe（2026-10-30 暫緩，2026-11-04 試 gold 後不展開）
 
 起因〔Harrison 2026-10-30〕：「我看起來是滿心動的，但要看計算量以及繁體的支援程度。」
 測試順序〔Harrison 2026-10-30〕：「那你先跑 gold 看一下，如果沒有嚴重問題再跑整個 74 測試集」。
 兩條路都卡住後暫緩〔Harrison 2026-10-30〕：「那先暫緩，你記著就好，這邊收工」。
+2026-11-04 雲端恢復後只跑 gold〔Harrison 2026-11-04〕：「我只是想要看看效果而已，你可以跑個 7 段的那個讓我看看對比的效果就好，很驚艷的話再展開」。
+看完結果不展開〔Harrison 2026-11-04〕：「嗯，那應該沒料，你紀錄一下就可以了」。
 
 **模型**〔文件〕NVIDIA 研究頁 <https://research.nvidia.com/labs/nemotron/NVIDIA-Nemotron-3.5-Transcribe/> 與 HF model card，2026-10-30 讀：
 - 2026-10-28 發布。MoE，總參數 34B、每 token 啟用 4.3B（Mamba-2／Transformer 混合，底座 Nemotron-3.5 Lightning 30B-A3B），只有離線、沒有串流。
@@ -278,7 +280,7 @@ Breeze 是試過的模型裡唯一兩種都沒有的，如果之後要重新處�
 - 用指令控制轉錄：逐字／整理兩種模式、`Context terms:` 給專有名詞（官方報告專名 WER 12.2→2.2）、`Write <language> in <script>` 指定文字系統
 - MTP（multi-token prediction，2 層、一次最多猜 8 個 token，走 vLLM）與 DFlash2 drafter 加速；H100 上 MTP2 的 RTFx 410，沒有不開 MTP 的速度
 - 中文普通話在最低的「Supported」層級：FLEURS zh CER 8.62、ASCEND（中英夾雜）18.74；沒有台灣華語資料，也沒跟 Whisper 比。
-  輸出據說是簡體〔推測〕依據：只看到網路說法、沒實際拿到輸出；是的話 OpenCC `s2t`（D6）會處理
+  輸出是簡體〔實測 2026-11-04〕見下方 gold 7 段；OpenCC `s2t`（D6）可以處理
 - 授權 OpenMDW-1.1
 
 **這台跑不跑得動**〔文件〕model card 與 NeMo-Speech.cpp README，2026-10-30 讀；這台是 RTX 4060 8 GB（Ada）、32 GB RAM：
@@ -289,17 +291,35 @@ Breeze 是試過的模型裡唯一兩種都沒有的，如果之後要重新處�
 - 自己轉的路〔推測〕依據：上面幾點：下載 BF16 67.5 GB（加中間檔，放 E: 較寬）、在 Windows 編改過的 `llama-quantize`（不確定編得過）、
   轉成 IQ4_NL 後全 CPU 推論，估計每段數秒、32 GB RAM 吃緊。不划算，沒做
 
-**雲端試跑**〔實測〕OpenRouter `nvidia/nemotron-3.5-transcribe`（DeepInfra bf16，每秒音訊 US$0.0000333，ZDR）：
+**雲端試跑（2026-10-30）**〔實測〕OpenRouter `nvidia/nemotron-3.5-transcribe`（DeepInfra bf16，每秒音訊 US$0.0000333，ZDR）：
 `experiments/breeze_asr25.py` 加了 `nemotron35` 引擎、`--groups`、`--max-cost`，送 gold 7 段全部回
 `400 Provider could not process the audio input (unsupported or malformed audio)`。另外用一段 gold 換格式試：WAV 16k mono、FLAC、OGG、MP3、
 48 kHz、雙聲道、`language=zh`／`en`、2 秒合成 440 Hz 純音，全部 400；同一個 WAV 送 `nemotron-3.5-asr-streaming-multilingual-0.6b` 正常回文字。
 判斷是 provider 端壞了，我們這邊修不了；失敗的請求沒有計費。
 
-**恢復條件與做法**：OpenRouter 這個模型不再回 400，或官方 GGUF 公開（再評估 CPU 推論速度）。雲端恢復後：
+**gold 7 段（2026-11-04）**〔實測〕OpenRouter 不再回 400，7 段全部成功，花 US$0.0036。指令：
 
 ```bash
 uv run python experiments/breeze_asr25.py run --engines nemotron35 --groups gold --max-cost 0.02
+uv run python experiments/breeze_asr25.py report
 ```
 
-gold 沒有嚴重問題再拿掉 `--groups` 跑全部 74 段（約 568 秒音訊，約 US$0.02）。重跑會補做失敗的段（結果檔只把有 `text` 的段算完成）。
-要看的：繁體／簡體、標點、FW 迴圈的幻覺段它怎麼轉、跟 FW 的字差；預設請求不帶指令與語言，`Context terms:` 要另外試。
+`report` 的 gold 列（錯字／參考字數，參考是 Harrison 的標記，先轉繁體再比，所以簡體不算錯）：
+
+| 引擎 | gold 7 段 | 扣掉輸出英文的 2 段 |
+|------|-----------|---------------------|
+| fw（現行 turbo） | 7/400 = 1.8% | 3/342 = 0.9% |
+| breeze_prompt | 12/400 = 3.0% | 8/342 = 2.3% |
+| nemotron35 | 188/400 = 47.0% | 19/342 = 5.6% |
+
+「扣掉 2 段」那欄是從 `experiments/results/breeze_asr25/*.jsonl` 逐段的錯字數手算的，`report` 沒有這欄。
+- 7 段裡 2 段（9.5 秒、5.0 秒）輸出英文翻譯，不是轉錄；5 秒那段的英文內容跟原話對不上。請求沒帶語言與指令，
+  所以多半是它自己判斷成英文〔推測〕依據：預設請求不帶語言；沒用 `language=zh` 或 `Write ... in ...` 指令重送驗證
+- 其他 5 段：簡體；口吃與重複照寫（例「我我」）；有一段句號切得很碎。少數字比 FW 對（FW 把同一個名詞寫錯字的段，它寫對）
+- 7 段裡有 6 段比 FW 差、0 段比 FW 好（`report` 的 better／worse）
+- 每段 1.2–2.5 秒是網路來回，不是模型速度
+
+結論：不跑 74 段，也不另外試指定語言（扣掉英文段後仍比 FW 差，補試不太可能翻盤）。
+
+**重議條件**：官方 GGUF 公開、這台跑得動（再評估 CPU 推論速度），或出現台灣華語表現明顯更好的版本。要補試指定語言或
+`Context terms:`，只需重送 gold 那 2 段，費用不到 US$0.001。
