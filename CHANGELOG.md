@@ -5,7 +5,7 @@
 
 ## 2026-11-11
 
-- exp(lfm3): LFM3-Audio-2B 本機試跑：另建 `.venv-lfm3`（transformers 5.x），加 `experiments/lfm3_audio.py`；gold 7 段錯字率 9.2%（FW 1.8%），system prompt 寫 Traditional Chinese／zh-TW／Taiwanese Mandarin 仍全是簡體（9.0–10.0%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 23 項 (pending)
+- exp(lfm3): LFM3-Audio-2B 本機試跑：另建 `.venv-lfm3`（transformers 5.x），加 `experiments/lfm3_audio.py`；gold 7 段錯字率 9.2%（FW 1.8%），system prompt 寫 Traditional Chinese／zh-TW／Taiwanese Mandarin 仍全是簡體（9.0–10.0%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 23 項 (bd33e93)
 
 ## 2026-11-04
 
