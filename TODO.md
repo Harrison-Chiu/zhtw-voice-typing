@@ -251,6 +251,11 @@ Harrison 的決定附原話。
     > 「那先暫緩，你記著就好，這邊收工」
     2026-11-04 雲端恢復，gold 7 段錯字率 47.0%（FW 1.8%）：2 段輸出英文翻譯，扣掉後仍是 5.6%（FW 0.9%），不展開〔Harrison 2026-11-04〕：
     > 「嗯，那應該沒料，你紀錄一下就可以了」
+23. **LFM3-Audio-2B 試跑，不展開**（2026-11-11）。LiquidAI 的 2B 端到端音訊語言模型，本機 `.venv-lfm3`（transformers 5.x）跑 gold 7 段：
+    錯字率 9.2%（FW 1.8%），7 段裡 6 段比 FW 差；system prompt 改寫成 Traditional Chinese／zh-TW／Taiwanese Mandarin 仍全是簡體、錯字率 9.0–10.0%。
+    結果、指令與重議條件見 [`docs/faster-whisper-customization-plan.md`](docs/faster-whisper-customization-plan.md)「候選模型：LFM3-Audio-2B」。
+    助手建議不展開後〔Harrison 2026-11-11〕：
+    > 「好喔，那就可以紀錄跟收工了。」
 
 ## H 來源家族
 

@@ -3,6 +3,10 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-11-11
+
+- exp(lfm3): LFM3-Audio-2B 本機試跑：另建 `.venv-lfm3`（transformers 5.x），加 `experiments/lfm3_audio.py`；gold 7 段錯字率 9.2%（FW 1.8%），system prompt 寫 Traditional Chinese／zh-TW／Taiwanese Mandarin 仍全是簡體（9.0–10.0%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 23 項 (pending)
+
 ## 2026-11-04
 
 - exp(nemotron): Nemotron 3.5 Transcribe 雲端恢復，gold 7 段錯字率 47.0%（FW 1.8%；2 段輸出英文翻譯，扣掉後 5.6% 對 0.9%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 22 項 (7cf1155)

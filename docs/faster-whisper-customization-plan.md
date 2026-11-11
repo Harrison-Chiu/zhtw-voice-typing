@@ -323,3 +323,59 @@ uv run python experiments/breeze_asr25.py report
 
 **重議條件**：官方 GGUF 公開、這台跑得動（再評估 CPU 推論速度），或出現台灣華語表現明顯更好的版本。要補試指定語言或
 `Context terms:`，只需重送 gold 那 2 段，費用不到 US$0.001。
+
+## 候選模型：LFM3-Audio-2B（2026-11-11 試 gold，不展開）
+
+起因〔Harrison 2026-11-11〕：「幫我看一下 LiquidAI 好像有一個版本的 LFM3 是可以用語音輸入的嗎？類似之前的流程我想要試試看他的測試？」
+試跑理由〔Harrison 2026-11-11〕：「因為剛剛測試 LFM3-1.7B 是會使用繁體的，所以可以試試看。」
+看完兩輪結果，助手建議不展開〔Harrison 2026-11-11〕：「好喔，那就可以紀錄跟收工了。」
+
+**模型**〔文件〕HF model card <https://huggingface.co/LiquidAI/LFM3-Audio-2B>，2026-11-11 讀：
+- 2026-10-27 發布，2B 端到端音訊語言模型，輸入文字或語音、輸出文字或語音；ASR 用 system prompt `Perform ASR in <language>.`（語言用英文名），
+  或 `Perform ASR.` 讓模型自己判斷
+- 語音語言列表有「Chinese」，沒分繁簡、沒提台灣；多語 ASR 只給 FLEURS 9 語平均 6.03%（含 zh），沒有中文單獨的數字。LiveASR（串流）只支援英文
+- 授權 LFM Open License v1.0：年營收 1000 萬美元以上的組織不在授權範圍
+- 格式有 BF16（transformers／vLLM）、GGUF（llama.cpp）、ONNX、MLX；卡片只有 transformers 的 ASR 範例，沒寫 GGUF 支援哪些音訊模式
+
+**環境**〔實測 2026-11-11〕：要 `transformers>=5.20.2`，專案鎖 4.57.6，所以另建 `.venv-lfm3`（gitignore 已含 `.venv-*/`）：
+
+```bash
+uv venv .venv-lfm3 --python 3.12
+uv pip install --python .venv-lfm3/Scripts/python.exe torch --index-url https://download.pytorch.org/whl/cu128
+uv pip install --python .venv-lfm3/Scripts/python.exe "transformers>=5.20.2" accelerate librosa soundfile
+```
+
+裝到 torch 2.11.0+cu128、transformers 5.22.2。載入要 `trust_remote_code=True`（官方 repo 的模型與 processor 程式碼）。
+沒裝 `causal_conv1d`，走 PyTorch 參考實作，下面的速度不是最佳值。
+
+**gold 7 段**〔實測 2026-11-11〕bf16、greedy、只出文字（model card 的 ASR 設定），不走 OpenCC 與捨棄規則。指令：
+
+```bash
+uv run python experiments/lfm3_audio.py export
+.venv-lfm3\Scripts\python.exe experiments/lfm3_audio.py run --engine lfm3
+uv run python experiments/breeze_asr25.py report
+```
+
+`export` 在專案 venv 把 `breeze_asr25.py` 凍結的 gold 段寫成 wav（`experiments/results/lfm3_audio/`，gitignore），
+`run` 在 `.venv-lfm3` 轉錄，寫進 `experiments/results/breeze_asr25/<engine>.jsonl`，跟其他引擎同一份 `report`。
+錯字率算法同 Nemotron（參考先轉繁體再比，簡體不算錯）：
+
+| 引擎（system prompt） | gold 7 段 | 比 FW 好／差（段） |
+|------|-----------|---------------------|
+| fw（現行 turbo） | 7/400 = 1.8% | — |
+| lfm3（`Perform ASR in Chinese.`） | 37/400 = 9.2% | 1／6 |
+| lfm3_trad（`... in Traditional Chinese.`） | 36/400 = 9.0% | 1／6 |
+| lfm3_zhtw（`... in zh-TW.`） | 40/400 = 10.0% | 1／6 |
+| lfm3_tw（`... in Taiwanese Mandarin.`） | 38/400 = 9.5% | 1／6 |
+
+後三種寫法是 Harrison 提議試的〔Harrison 2026-11-11〕：「畢竟是語言模型嗎？如果你直接在語言寫 zh-tw 會怎麼樣？或是類似繁體的語言的話？」
+
+- 四種寫法 7 段全是簡體（`report` 的 simplified-residual 7/7）。後三種跟 `Chinese` 的輸出有 4–6 段不同，差在個別用字，不是字體：
+  prompt 有被讀到，但沒被當成「用繁體寫」〔推測〕依據：上表；沒查訓練細節
+- 錯字一部分是它照寫「呃」「嗯」和口吃重複（Harrison 的標記沒寫這些）；扣掉這部分仍有同音亂字、開頭冒出英文、詞義寫錯
+- 唯一比 FW 好的一段：FW 把同一個名詞寫錯字，它寫對
+- VRAM 約 3.9 GB（FW 2.2 GB）；10 秒以上的段每段 4–7 秒（FW 中位數約 0.5 秒）
+
+結論：不跑 74 段，也不試 llama.cpp（GGUF 只影響速度與 VRAM，量化不會讓準確度變好）。
+
+**重議條件**：出現有台灣華語或繁體資料的版本，或官方公布中文單獨成績明顯優於 Whisper turbo。重跑只要上面三行指令，7 段約 1 分鐘，不花雲端費用。

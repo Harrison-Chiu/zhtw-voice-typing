@@ -112,6 +112,7 @@ runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smo
 不給 prompt 會換成「感謝觀看」這類字幕句，Breeze 兩種都沒有（微調的效果）；這些段現行規則已捨棄，不改 production。結果與微調可行性見 `docs/faster-whisper-customization-plan.md`「候選模型：Breeze-ASR-25 小型試用」。
 拆開 prompt 後，迴圈主要來自 hotwords，initial_prompt 提供標點與繁體；hotwords 要不要留待決定（`TODO.md` 第 21 項）。
 2026-10-30 想試 Nemotron 3.5 Transcribe（34B MoE、啟用 4.3B）：雲端端點對所有音訊回 400、這台跑不動官方格式，暫緩。2026-11-04 雲端恢復，gold 7 段錯字率 47%（FW 1.8%，有 2 段輸出英文翻譯），不展開（`TODO.md` 第 22 項）。
+2026-11-11 試 LFM3-Audio-2B（LiquidAI 2B 端到端音訊語言模型，本機）：gold 7 段錯字率 9.2%（FW 1.8%），指定繁體的寫法仍輸出簡體，不展開（`TODO.md` 第 23 項）。
 
 延後研究：台灣語料微調/LoRA、Fun-ASR 繁體鷹架補測、SenseVoice 等新引擎。既有模型橫評已收斂，
 沒有新需求或 A 線證據時不重啟模型競賽。標點 prompt／suppress tokens 不列在這裡：已有實驗結論，

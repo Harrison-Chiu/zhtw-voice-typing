@@ -365,7 +365,7 @@ def report(args: argparse.Namespace) -> None:
             for h in crash_hits(r, e):
                 counts[h] += 1
         temp = sum(
-            any(s["temperature"] > 0 for s in (r["decode"] or {}).get("segments", []))
+            any(s["temperature"] > 0 for s in (r.get("decode") or {}).get("segments", []))
             for r in rows[e].values()
         )
         print(f"{e:14s} {dict(counts)} temperature_fallback={temp}")
