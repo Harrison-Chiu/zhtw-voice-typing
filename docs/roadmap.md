@@ -38,7 +38,7 @@
 | E Log／回饋 | `exploration` | `in-progress` | 資料底座與訊號已上線；AI 主裁審核進行中，用來算 precision／recall（TODO 階段 3） |
 | F 發布工程 | `needs-decision` | `deferred` | 等「確定對外發布」的決定 |
 | G macOS | `spec-ready` | `in-progress` | Phase 0 完成；Phase 1+ 等取得機器 |
-| H 來源家族 | `exploration` | `not-started` | 2026-10-22 開線；方法要先用現有聽者資料試算 |
+| H 來源家族 | `exploration` | `in-progress` | 2026-10-22 開線；2026-12-05 完成錯誤相關性模組與現有資料試算，待決策是否採納 |
 
 ## 已確立共識
 
@@ -607,7 +607,7 @@ Phase 0 已落地：`pyproject.toml` 的 torch／torchaudio CUDA index 加上
 
 ### H — 來源家族
 
-狀態：規格 `exploration`／執行 `not-started`。2026-10-22 開線，Harrison 的原話與開線起因見規格檔開頭。
+狀態：規格 `exploration`／執行 `in-progress`。2026-10-22 開線，Harrison 的原話與開線起因見規格檔開頭。
 
 要做的是：用錯誤的相關性判斷哪些來源（ASR 聽者、音訊裁判、文字裁判）不是獨立的一票，產出兩兩距離、分群樹與族對照表。
 輸入只要「每個項目、每個來源的輸出」，不依賴 ASR，所以做成獨立模組。現行的 `consensus.families()` 是用原文完全相同率加一條門檻，
@@ -615,7 +615,7 @@ Phase 0 已落地：`pyproject.toml` 的 torch／torchaudio CUDA index 加上
 
 規格正本：[`docs/source-families-plan.md`](source-families-plan.md)。近期要討論的事集中在 `TODO.md`「H 來源家族」。
 
-進度：分群本身還沒實做。新的獨立來源方面，〔實測 2026-10-22〕本機 llama.cpp 的 llama-server 跑 Gemma 4 E4B 可以吃音訊（LM Studio 的 API 不收），
+進度：2026-12-05 完成第 1 項〔實測〕：新增 `src/asr_input/eval/families.py`（排除兩方皆正確的段、支援留一法與外部參考、UPGMA 分群樹與 bootstrap CI）與 `experiments/source_families_trial.py`。在現有 ASR 五來源（`fw, fr, qw, aa, f3`）以外部音訊裁判 `om_cloud` 為參考時，`fw–fr` 距離 0.218（CI [0.166, 0.276]）、`qw–f3` 距離 0.413（CI [0.277, 0.574], `kappa=0.894`），顯著小於異廠錨點 `aa–fw`（0.940）與 `aa–qw`（0.786），穩定分出 `fw+fr | qw+f3 | aa` 三族；詳細統計與音訊裁判跨來源覆蓋限制見 `docs/source-families-plan.md` 第 8 節。新的獨立來源方面，〔實測 2026-10-22〕本機 llama.cpp 的 llama-server 跑 Gemma 4 E4B 可以吃音訊（LM Studio 的 API 不收），
 下一步是用 2026-10-22 的音訊裁判開發集比它跟雲端模型，Harrison 在場時做、不排自動任務（`TODO.md`「H 來源家族」第 5、7 項）
 
 跨線依賴：

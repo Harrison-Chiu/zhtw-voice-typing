@@ -32,3 +32,11 @@
   - 開啟容許同音字（`P3`）：`71/80`（誤標 `12/619`）；再加近音字（`P4`）：`69/80`（誤標 `10/619`）。
 - 全體 747 段四來源對稱比對（`max_diff_chars=1`, `P2`）：`all_agree=603`、`single_outlier=64`（`fw:61, f3:2, qw:1`）、`split_groups=34`、`all_disagree=41`、`insufficient_sources=5`。
 - 非逐字稿統計摘要寫至 `data/logs/review/diff_compare/eval_summary.json`。
+
+## 步驟 3：H 線（來源家族：錯誤相關性分群）第 1 項試算（2026-12-05 03:30:33）
+
+- 新增 `src/asr_input/eval/families.py`、`tests/test_families.py`（3 passed）、`experiments/source_families_trial.py`；ruff format/check 全過。
+- 結果寫入 `experiments/results/source_families_trial_2026-12-05.json`（不含逐字稿），結論已寫入 `docs/source-families-plan.md` 第 8 節並更新 `docs/roadmap.md` H 線狀態為 `in-progress`。
+- 關鍵數字（排除兩方皆正確段落、只看錯誤交集）：
+  - ASR 五來源以外部音訊裁判 `om_cloud` M1 盲聽為參考：`fw–fr`（同模型錨點）距離 `0.218 [0.166, 0.276]`（`n_active=211, kappa=0.949`）；`qw–f3` 距離 `0.413 [0.277, 0.574]`（`n_active=46, kappa=0.894`）；獨立對 `aa–qw` `0.786`、`aa–f3` `0.821`、`fw–qw` `0.936`、`aa–fw` `0.940`、`f3–fw` `0.981`。在留一法（排除 `fr` 兩票劫持）與外部參考下穩定分出三族 `fw+fr | qw+f3 | aa`。
+  - 納入音訊裁判的五來源嚴格共同段（`n=100`）：`om_cloud–qw` 距離 `0.842 [0.632, 1.000]`（`n_active=19`）；全體 `747` 段直接跑留一法時因缺值只剩 `fw` 單一參考會把距離假性拉低至 `0.491`，已標明此假象。`om_local` 與 `gemma_e4b` 目前交集太小，尚不足以分群。
