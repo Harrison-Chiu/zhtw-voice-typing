@@ -3,6 +3,16 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-12-05
+
+- docs(nightly): 2026-12-05 非 GPU 自動任務收尾：彙整 `report.md` 與待決策清單，更新 `TODO.md`（階段 2、第 15/20/21 項、H 線第 1 項）、`docs/roadmap.md`（E 線）與 `CHANGELOG.md` (pending)
+- docs(ui): 盤點 D/E/F/第 16 項久遠介面待辦與唯讀日常使用數據（2,979 jobs、avg 38.7/天），找出 `scripts/build_log_viewer.py` 與 `analysis_entries()` 5 處退化落差並產出 `docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/ui_tray_proposals.md` (95a40d3)
+- docs: 核對 2026-10-14 紀錄品質報告 9 題去處、刪除殘留 `grep.exe.stackdump`，並補記 `docs/index.html` L510 vs L381 矛盾至 `docs/index-html-gaps.md` (5aae882)
+- docs(eval): 實測清點 10 個既有實驗資料集精確筆數與真值性質，於 `docs/asr-benchmark-proposal.md` §2.3 建立對照表與暫定標準代號（TODO 第 20 項） (c35526d)
+- feat(eval): 新增 H 線來源家族錯誤相關性分群模組 `src/asr_input/eval/families.py`（`tests/test_families.py` 3/3）與本機試算 `experiments/source_families_trial.py`；以外部音訊裁判為參考穩定分出 `fw+fr | qw+f3 | aa` 三族（`docs/source-families-plan.md` 第 8 節、`docs/roadmap.md`） (27c75cf)
+- feat(eval): 新增第 15 項對稱順序 diff 模組 `src/asr_input/eval/diff_compare.py`（`tests/test_diff_compare.py` 9/9）與快取音訊裁判驗證 `experiments/symmetric_diff_eval.py`，現行說明與實測結果寫入 `docs/error-labels-plan.md` 第 10 節 (babd2a4)
+- exp(hotwords): 新增 `experiments/post_d31_hotwords_audit.py` 離線盤點 D31 上線後 464 jobs／1,508 段：慢段降至 `0.13%`（2/1508）、`prompt-echo=0`，7 個 hotwords 僅出現 `6/1508 (0.40%)`，匯出無逐字稿段索引供日後 GPU A/B（TODO 第 21 項） (df337cb)
+
 ## 2026-11-11
 
 - exp(lfm3): LFM3-Audio-2B 本機試跑：另建 `.venv-lfm3`（transformers 5.x），加 `experiments/lfm3_audio.py`；gold 7 段錯字率 9.2%（FW 1.8%），system prompt 寫 Traditional Chinese／zh-TW／Taiwanese Mandarin 仍全是簡體（9.0–10.0%），不展開；結果記進 `docs/faster-whisper-customization-plan.md` 與 TODO 第 23 項 (bd33e93)

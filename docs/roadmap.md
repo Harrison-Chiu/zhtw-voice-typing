@@ -281,6 +281,7 @@ Phase 1 的資料底座已落地。2026-09-03 補上真實 log 的篩選工具�
 細節見 `docs/nightly/2026-10-20_正規化/report.md`「補 18」「補 23」「補 24」。
 2026-10-21 3–10 秒 1719 段全部補上本機 Qwen 對照訊號〔實測〕（`experiments/mid_segment_qwen.py`）：七步正規化後差異 > 30% 的 20 段，訊號一段都沒標到；訊號在這一帶只標 1.0%。差異大的段給兩個 Haiku 盲判（`experiments/disagreement_judge.py`，對照組全對）：FW 被判有錯的 12 段（> 30% 的 2/20、10–30% 的 10/40）多是同音錯字，訊號同樣都沒標到；> 30% 的反而 Qwen 錯較多。〔建議〕3–10 秒的審核候選改用「第二個聽者有差異＋文字裁判」來挑，不靠差異率排序，依據是上面的比例，樣本 60 段、沒有人耳確認。≥ 10 秒段（當時有 Qwen 的 935 段）同樣做法：差異 > 30% 的只有 1 段，10–30% 抽 40 段 FW 被判有錯 15，訊號都沒標到。≥ 10 秒段補到 1247/1979 段有 Qwen（`mid_segment_qwen.py --min-sec 10`）：差異 > 10% 的 63 段訊號只標到 3 段，比差異 ≤ 10% 的段（12.2%）還低，訊號跟兩聽者差異沒有正相關。細節見同一份 report「補 25」到「補 28」。
 「最近準確率較低」2026-10-21 結案〔Harrison 2026-10-21〕：統計上不明顯，是單次幻覺吸引注意造成的偏誤；之後說「幻覺嚴重」時先找單次嚴重的個案。原話見 `TODO.md` 階段 3 第 5 項。
+2026-12-05 完成第 15 項（錯誤分級／對稱比對）原型〔實測〕：新增 `src/asr_input/eval/diff_compare.py` 與 `experiments/symmetric_diff_eval.py`，在 `< 3s` 音訊裁判一致集上 `P2_+語尾助詞 >= 2 字` 抓到 78/80、誤標 17/619（細節見 `docs/error-labels-plan.md` 第 10 節），待 Harrison 定容許開關、門檻與名稱。同日並盤點 Tray／歷史 Viewer 介面現況與體驗改進提案（`docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/ui_tray_proposals.md`）。
 
 2026-09-03 另補上審核佇列的**排序訊號**（`experiments/preannotate_review_queue.py`，
 結果 JSON 在 gitignore 的 `data/logs/review/`，含逐字稿）。做法是對同一段音訊取三個獨立

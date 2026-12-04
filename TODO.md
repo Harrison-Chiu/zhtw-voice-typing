@@ -14,6 +14,7 @@ Harrison 的決定附原話。
   刪不刪由 Harrison 確認〔Harrison 2026-10-13〕：「嗯，記憶早上確認」
   - 2026-10-14 夜間任務用情境題逐份驗證：37 題答對 28，repo 還缺 7 題的內容、1 題自相矛盾，清單在
     [`docs/nightly/2026-10-14_紀錄品質排查/report.md`](docs/nightly/2026-10-14_紀錄品質排查/report.md)，補完才算每份都有去處
+  - 2026-12-05 核對結果〔實測〕：該報告列的 9 題皆已核對完成（8 處已在 repo、`feedback-no-show-widget` 在全域），已刪 `grep.exe.stackdump`；記憶資料夾與工作檔仍保留，待 Harrison 確認後刪除（詳見 [`docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/report.md`](docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/report.md)）
 - 一併評估 Codex 約 2026-08-10 留下、從未提交也未經 Harrison 確認的方向提案（2026-10-12 清理 worktree 時只保留摘要，
   原文已隨 worktree 刪除）。提案者是 Codex〔推測〕，依據：提案只存在 Codex 的 worktree、從未提交（2026-10-12 清理時看到的）
   - A 線第一版 baseline 先用真實失敗案例（fallback、卡住、空輸出、漏段、爆量重複）量 severe-error、recovery、
@@ -133,6 +134,7 @@ Harrison 的決定附原話。
       先寫現行機制說明給 Harrison → 順序 diff 產出每對來源的差異片段 → 片段分級（順序錯、讀音錯、語助詞、字形、多吐、其他），
       每級可開關、記絕對字數 → 所有來源兩兩比對，段級分「全部不同／單一來源不同／沒有嚴重差異」→ 拿音訊裁判結果檢查
       「一般狀況不被誤抓、不合理的都抓得到」→ 門檻與名稱最後定。不改 tray 輸出；併進正規化另外問
+    - 2026-12-05 進度〔實測〕：現行機制說明＋純 Python 對稱順序 diff 模組（`src/asr_input/eval/diff_compare.py`，9/9 單元測試通過）＋快取音訊裁判驗證（`experiments/symmetric_diff_eval.py`）已完成並記進 [`docs/error-labels-plan.md`](docs/error-labels-plan.md) 第 10 節。在 `< 3s` 音訊裁判一致集（錯=80、乾淨=619）上，`P2_+語尾助詞` 於 `>= 2` 字抓到 78/80（97.5%）、誤標 17/619（2.7%）；`tier_metric` 抽樣抓到 73/74（舊比例 0.5 為 45/74）。待 Harrison 定容許開關預設、門檻數字與正式中文名稱
 16. **整 repo 的機制總覽**：Harrison 之後自己開〔Harrison 2026-10-21〕：
     > 「現行有多少機制？ㄟ啊，這下對話問好了，就我要開整 repo 的機制總覽這樣，幫我記一下我之後弄。」
     - 2026-10-23 定的形式（助手提「一頁 HTML，主線加支線，節點連到程式碼與 D 編號」並問三件事）〔Harrison 2026-10-23〕：
@@ -236,6 +238,7 @@ Harrison 的決定附原話。
 20. **常用測試段集合的命名與定義**（2026-10-27）。各實驗各自湊樣本（例：Breeze 試用的 74 段＝`second_listener` 的 44 段＋3–10 秒、
     ≥10 秒各 15 段），報告時數字每次不同、名稱不一，Harrison 聽到的段數對不起來。要定幾個固定集合的名字、組成與用途〔Harrison 2026-10-27〕：
     > 「74 段？我怎麼感覺每次聽到的數字都不一樣，之後可能要找時間命名定義一下。」
+    - 2026-12-05 進度〔實測〕：已實測盤點 10 個既有實驗資料集的精確筆數、組成、真值性質與檔案對應，並提出暫定標準代號（`short-143`、`marks-gold-7`、`listener-core-44`、`breeze-mix-74`、`short-scan-747`、`tier-sample-170`、`judge-ctrl-*`、`cand-pool-109`、`det-100`、`smoke-8min-file`），對照表寫進 [`docs/asr-benchmark-proposal.md`](docs/asr-benchmark-proposal.md) §2.3，待 Harrison 確認命名
 21. **hotwords 要不要留**（2026-10-27）。Breeze 支線拆 prompt 跑 74 段〔實測〕：turbo 的轉錄超過 1.5 秒段數，只給 hotwords 16、
     只給 initial_prompt 5、都不給 1（現行兩者都給 19）；initial_prompt 提供標點與繁體（D4），拿掉會換成簡體與字幕句。
     現行系統在 D31（VAD 段落下限 1.5 秒）上線後 189 段沒再出現慢段或回吐，上線前 1853 段裡有 30 段，佔轉錄時間 15%。
@@ -243,8 +246,8 @@ Harrison 的決定附原話。
     [`docs/faster-whisper-customization-plan.md`](docs/faster-whisper-customization-plan.md)「第三輪」。起因〔Harrison 2026-10-27〕：
     > 「啊你說現在 fw 幻覺可能是 prompt 造成的嗎？這有點嚴重，有空可以先評估後確認要不要處理，畢竟可能在純虧損」
 
-    〔建議〕下一步二選一，等 Harrison 決定：(a) 從 `history.sqlite3` 挑講到 hotwords 詞的段，比有無 hotwords 的辨識結果，量好處；
-    (b) 先不動，等 D31 後累積更多段再看慢段是否真的歸零
+    - 2026-12-05 離線盤點〔實測〕（`experiments/post_d31_hotwords_audit.py`，唯讀查 `history.sqlite3` 6,237 段）：
+      D31 生效（`2026-10-26T09:41Z`）後共 464 jobs、1,508 段（3.61 小時），慢段（`>1.5s`）從 D31 前的 `1.40%`（佔轉錄時間 `8.13%`）降至 **`0.13%`**（2/1508，佔 `0.72%`），`fallback_exhausted=0`、`prompt-echo=0`；7 個 hotwords 在 D31 後已採用段只出現 **`6/1508 (0.40%)`**（只有 `待辦:4`、`清單:3`，其餘 5 詞皆 0 次，`聲學` 全庫 6,237 段 0 次），同時仍有同音誤寫 `待辦->代辦` 等 4 例。已匯出這 6 段的無逐字稿索引（`data/logs/review/hotwords_audit/`），待 Harrison 決定直接刪／精簡或等有 GPU 時補跑這 6 段的有無 hotwords A/B
 22. **Nemotron 3.5 Transcribe 試跑，暫緩**（2026-10-30；2026-11-04 試 gold 後不展開）。NVIDIA 新的 34B（啟用 4.3B）離線 ASR，有指令控制轉錄與 MTP 加速。
     雲端 OpenRouter 這個模型對所有音訊回 400（provider 端壞了）；本機最小要 24 GB VRAM、NVFP4 只支援 Blackwell、官方 GGUF 還沒公開。
     恢復條件、重跑指令與要看的事見 [`docs/faster-whisper-customization-plan.md`](docs/faster-whisper-customization-plan.md)「候選模型：Nemotron 3.5 Transcribe」〔Harrison 2026-10-30〕：
@@ -265,8 +268,7 @@ Harrison 的決定附原話。
 
 下面是跟「哪些來源不獨立」有關、原本散在別處的項目，併到這裡一起討論；原處留一行指過來。
 
-1. **先試算**〔建議〕：用現有本機資料（Qwen3-ASR、AssemblyAI、fish-audio、FW 兩版）算錯誤相關性與分群樹，
-   看跟現行 `consensus.families()` 的結果（Qwen＋fish-audio 一族、AssemblyAI 一族）是否一致。不花雲端、不用 GPU
+1. ~~**先試算**~~：2026-12-05 完成〔實測〕（`src/asr_input/eval/families.py`、`experiments/source_families_trial.py`），結果記進 [`docs/source-families-plan.md`](docs/source-families-plan.md) 第 8 節。排除兩方皆正確段落、以外部音訊裁判 `om_cloud` M1 為參考時，`fw–fr` 距離 0.218、`qw–f3` 距離 0.413（`kappa=0.894`），顯著小於異廠錨點（`>= 0.786`），在切點 0.60 穩定分出 `fw+fr | qw+f3 | aa` 三族；另留一法需排除分身 `fr` 以免兩票劫持參考。待 Harrison 確認是否採納此分群規則與 `qw+f3` 同族結論
 2. **F3（fish-audio）要不要併入 Qwen 家族投票**：原本在階段 3 第 11 項第一點。現行規則判同族，但兩者的關係沒查證
    （[`docs/error-labels-plan.md`](docs/error-labels-plan.md) 9.8「F3 跟 QW 不像獨立」）
    同族要有統計證據才能在投票上差別對待〔Harrison 2026-10-23〕：「家族嗯，但你只有猜測同一族目前，要實際偏袒前需要有證據統計。」
@@ -506,9 +508,7 @@ Harrison 的決定附原話。
      - 〔推測〕依據：上面。編碼器獨立是它唯一的賣點，底座仍是 Qwen；不走 llama.cpp 時要另開環境、跑 transformers，通常比 llama.cpp 慢
    - Ollama（〔實測〕0.11.4，沒有模型，安裝目錄是 ggml 的 DLL，即跟 llama.cpp 共用底層函式庫）：比 Gemma 4 舊，不用它
 
-接回點（2026-10-23）：val 本機兩家跑完；雲端被 key 上限擋。待 Harrison：兩段式提案、雲端驗證 gold（暫緩）。
-MOSS-Audio 不試〔Harrison 2026-10-23〕：「那算了」。第 17 項（逗號）2026-10-23 完成；下一步：第 18 項（短段）、第 15 項（分級）→ 第 16 項（機制總覽，排在分級之後）
-第 1–6 項都還沒開始實做；第 1 項（現有聽者資料試算分群）只用本機資料，要不要排自動任務還沒問
+接回點（2026-12-05）：2026-12-05 非 GPU 自動任務已完成階段 2 記憶核對、第 15 項對稱順序 diff 原型與驗證、第 20 項資料集命名對照、第 21 項 D31 後 hotwords 離線盤點、H 線第 1 項錯誤相關性試算，以及介面／Tray 體驗盤點提案（`docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/report.md`）。待 Harrison 拍板上述各項後接續執行（第 16 項機制總覽仍排在第 15 項定案之後；H 線兩段式／雲端 gold 仍暫緩）。
 
 ## 其他長期線
 

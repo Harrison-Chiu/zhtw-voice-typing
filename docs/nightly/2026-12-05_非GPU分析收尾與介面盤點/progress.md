@@ -69,3 +69,9 @@
 - 唯讀統計 `history.sqlite3`（2979 jobs、77 活躍天、平均每天 38.7 次、最高 99 次；原生 SQLite 1429 筆中 `≥60s` 218 次、無語音／空輸出 66 次）＋ `launcher.log`（預載 136、卸載 130、no_speech 79、callback 警告 5）與原始碼檢視。
 - 發現 `scripts/build_log_viewer.py`＋`history_store.py:analysis_entries()` 已存在 5 處實質落差（ASC 排序＋截斷 200 筆導致只看得到六月舊資料、播音播整檔忽略 `start_sample:end_sample`、被捨棄段 `processed_text` 空值回退成整筆 job 文字、缺一鍵複製、缺 9–10 月新欄位）。
 - 撰寫 `docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/ui_tray_proposals.md`（分 Tier 1／Tier 2／Tier 3，每項附程式行號與實際 log 證據；未改任何生產程式碼）。
+
+## 步驟 7：全面驗證、主檔同步與收工報告（2026-12-05 03:36:17）
+
+- `.\.venv\Scripts\ruff.exe format --check`（57 檔全符合）與 `check`（All checks passed）通過。
+- 沙盒 Python 3.13（`PYTHONPATH=src;.venv/Lib/site-packages`）跑過全部 16 個純 Python 測試檔：**`259 passed in 2.99s`**；另 18 個測試檔因依賴 Python 3.12 編譯之 C 擴充套件（`numpy`/`PIL`/`soundfile`）在沙盒無法載入，留待一般終端 `uv run pytest` 跑完整套件（本次未改動該 18 檔所測模組）。
+- 已同步 `TODO.md`、`docs/roadmap.md`、`CHANGELOG.md`，並撰寫收工報告 `docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/report.md`（含完整前後文的 6 項待決策題）。
