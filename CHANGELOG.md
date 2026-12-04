@@ -5,7 +5,7 @@
 
 ## 2026-12-05
 
-- docs(nightly): 2026-12-05 非 GPU 自動任務收尾：彙整 `report.md` 與待決策清單，更新 `TODO.md`（階段 2、第 15/20/21 項、H 線第 1 項）、`docs/roadmap.md`（E 線）與 `CHANGELOG.md` (pending)
+- docs(nightly): 2026-12-05 非 GPU 自動任務收尾：彙整 `report.md` 與待決策清單，更新 `TODO.md`（階段 2、第 15/20/21 項、H 線第 1 項）、`docs/roadmap.md`（E 線）與 `CHANGELOG.md` (c30e8a7)
 - docs(ui): 盤點 D/E/F/第 16 項久遠介面待辦與唯讀日常使用數據（2,979 jobs、avg 38.7/天），找出 `scripts/build_log_viewer.py` 與 `analysis_entries()` 5 處退化落差並產出 `docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/ui_tray_proposals.md` (95a40d3)
 - docs: 核對 2026-10-14 紀錄品質報告 9 題去處、刪除殘留 `grep.exe.stackdump`，並補記 `docs/index.html` L510 vs L381 矛盾至 `docs/index-html-gaps.md` (5aae882)
 - docs(eval): 實測清點 10 個既有實驗資料集精確筆數與真值性質，於 `docs/asr-benchmark-proposal.md` §2.3 建立對照表與暫定標準代號（TODO 第 20 項） (c35526d)
