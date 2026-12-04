@@ -16,8 +16,9 @@
 | L284、L376、L445、L458-459 | OpenCC 用 `s2twp`（字形＋慣用詞一起轉） | 預設改為純字形 `s2t`；台灣詞彙本地化拆成 `localize_tw_terms`，**預設關閉**（2026-08-18 決策） |
 | L435-446 | `config.yaml` 範例只有 asr／audio／processing／output 四段 | 現行有 12 個頂層區塊（另有 `vad`／`microphone`／`streaming`／`logging`／`recovery`／`history`／`hotkey`／`lifecycle`）；`engine: qwen` 與 `prompt:` 欄位名也已不符 |
 | L389-392「ASR 引擎比較」 | Whisper 標「可替換」、SenseVoice／FireRedASR「待評估」 | 四引擎橫評已於 2026-06-29 收斂：FW 勝出並成為預設，Fun-ASR-Nano 與 whisper-zh-TW 微調版皆評測後不採用 |
-| L494-530「後續計畫」 | v0.2 VAD、v0.3 快捷鍵／Tray、v0.4 串流「下一步／未來」 | 三者都已上線（VAD 切段、全域快捷鍵 + Tray、串流逐句辨識）；路線圖已改為 A–G 七條線 |
-| L550 footer | `v0.1.0` | v0.3 |
+| L494-530「後續計畫」 | v0.2 VAD、v0.3 快捷鍵／Tray、v0.4 串流「下一步／未來」 | 三者都已上線（VAD 切段、全域快捷鍵 + Tray、串流逐句辨識）；路線圖已改為 A–H 八條線 |
+| L510（相對於 L381） | L510 寫「直接貼到游標位置或剪貼簿」 | 頁面內部前後矛盾：L381 寫目前僅剪貼簿；實際上直接輸出到游標仍暫緩（`docs/roadmap.md` D 線） |
+| L550 footer | `v0.1.0` | 2026-10-12 起已停用版本號（`CLAUDE.md`「目前狀態」） |
 
 ## 2. 頁面完全沒提到的現有能力
 

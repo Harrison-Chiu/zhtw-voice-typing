@@ -45,3 +45,20 @@
 
 - 實測清點現有 10 個常用集合的精確筆數、組成、真值性質與檔案／腳本對應（`short-143`、`marks-gold-7`、`listener-core-44`、`breeze-mix-74`、`short-scan-747`、`tier-sample-170`、`judge-ctrl-dev/test/val`、`cand-pool-109`、`det-100`、`smoke-8min-file`）。
 - 對照表與暫定標準命名已寫進 `docs/asr-benchmark-proposal.md` §2.3（待 Harrison 確認命名）。
+
+## 步驟 5：階段 2 紀錄原則整理段 4 核對與殘留清理（2026-12-05 03:32:07）
+
+- 逐項核對 `docs/nightly/2026-10-14_紀錄品質排查/report.md` 列出的 9 題：
+  1. `feedback-no-show-widget`：位於全域 `CLAUDE.md`，故意不複製進公開 repo。
+  2. `hotwords-experiment`（≤10 個上限）：已補進 `docs/decisions.md` D8（L146）。
+  3. `numpy25-numba-librosa-conflict`（ffmpeg 繞法）：已補進 `CLAUDE.md` 注意事項（L285–288）。
+  4. `smart-opencc-design`（不用比例門檻的理由）：已補進 `docs/decisions.md` D6（L126–129）。
+  5. `test-audio-file`（`隊伍簡報日_8分鐘.m4a` 幻覺位置）：已補進 `CLAUDE.md` 注意事項（L305–308）。
+  6. `whisper-initial-prompt-steers-script`（`initial_prompt` 管不到的部分）：已補進 `docs/decisions.md` D4（L96–98）。
+  7. `worktree-venv-import-shadowing`（印 `asr_input.tray.__file__` 確認）：已補進 `CLAUDE.md` 注意事項（L289–292）。
+  8. `pytest-setup`（A 組標題與 pytest 矛盾）：已於 `0c45156` 在 `CLAUDE.md` L42 修正為「1、2 動到程式碼才需要；3 每次都跑」。
+  9. `whisper-hallucination-detection`：已在 `docs/decisions.md`（D15、D16、D25）與 `docs/roadmap.md` 完整接起。
+- 兩處順手記的不一致核對：
+  - `config.yaml:16` 註解「context 對簡繁無效」與 D10（特定措辭在部分短檔有效、整體不穩）表述較簡略；依自動任務規則不改 `config.yaml`，列入 `report.md` 提醒 Harrison。
+  - `docs/index.html` L510「貼到游標位置或剪貼簿」與 L381「目前僅剪貼簿」內部矛盾，已補記進 `docs/index-html-gaps.md`。
+- 已刪除根目錄未追蹤殘留檔 `grep.exe.stackdump`；依計畫保留專案外記憶資料夾與 `docs/worklog-2026-10-record-principles.md`，交由 Harrison 在 `report.md` 確認後再刪。
