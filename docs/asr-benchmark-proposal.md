@@ -76,6 +76,25 @@ Core 集至少覆蓋：
 音訊因含個人語音，不進 Git；Git 只保存匿名 sample ID、標籤、時長、音訊 hash、
 gold transcript 與允許的正規化規則。私密 manifest 在本機將 sample ID 對應到 log 路徑。
 
+### 2.3 既有實驗資料集對照表與暫定標準命名〔實測／建議〕
+
+針對多輪實驗重複取用、混合拼湊導致報告段數對不起來的問題（`TODO.md` 第 20 項），以下依 2026-12-05 實測各資料檔案整理標準代號與精確筆數（暫定命名待 Harrison 確認）：
+
+| 暫定標準代號 | 精確筆數 | 組成與抽樣規則 | 真值／參考性質 | 檔案與建立腳本 | 建議用途 |
+|---|---:|---|---|---|---|
+| `short-143` | 143 | 2026-09-01 當時 `asr_attempts` 中全部 `< 3s` 嘗試（normal 135、hallucination 7、filler 1） | Claude 人工逐筆判讀，Harrison 未複核 | `tests/data/short_segment_cases.json`（`extract_short_segment_cases.py`） | D15／D16 短段幻覺門檻與回歸測試 |
+| `marks-gold-7` | 7 | `marks.json` 10 筆人工標記中有逐字稿註記或標 `verdict=="ok"` 的 7 段（5 段取自可用原輸出） | 人標（非完全獨立盲寫，不可當完整 gold） | `data/logs/review/marks.json` | 雲／本機新模型快速 smoke 篩選（如 Nemotron、LFM3） |
+| `listener-core-44` | 44（快取 47） | `second_listener.build_set`：已知幻覺 18（D15 標的 6 + 被擋 12）＋正常短段 19（快取 22）＋`marks-gold-7` | 混合（無統一逐字稿真值） | `experiments/second_listener.py`（快取 `results/second_listener/`） | 多聽者分歧校驗、幻覺／正常短段分離度 |
+| `breeze-mix-74` | 74 | `listener-core-44`＋3–10s 隨機 15＋≥10s 隨機 15（有本機 Qwen 對照） | 7 段有標記，其餘僅以 Qwen 為第二聽者參考 | `experiments/breeze_asr25.py`（`results/breeze_asr25/items.json`） | 候選模型／prompt 拆解小規模對照 |
+| `short-scan-747` | 747 | 歷史 `< 3s` 已採用段（2026-10-20；快取診斷表覆蓋 747 段、Qwen jsonl 774 行含對照） | 多聽者（FW/FR/QW/AA/F3）與部分音訊裁判快取，無統一真值 | `data/logs/review/diagnosis_2026-10-20.json`（`scan_short_segments.py`） | 離線訊號、錯誤分級（第 15 項）與來源家族（H 線）試算 |
+| `tier-sample-170` | 170 | 由 `short-scan-747` 抽出的層級驗證集：邊緣判錯 ≤2 字 37＋判乾淨 ≥2 字 37＋分層 126（含重疊） | 音訊裁判 M1/M2 快取當代理參考 | `data/logs/review/tier_metric/sample.json`（`tier_metric.py`） | 第 15 項層級／差異指標對照 |
+| `judge-ctrl-dev` / `test` / `val` | 36 / 240 / 240 | 合成對照題：每類 N、P1–P5 各 6 / 40 / 40 題（另有 `m3` 6 題、`silence` dev 6 / test 30） | **合成已知答案**（腳本依規則注入單字／刪減錯） | `data/logs/review/audio_judge/controls/items.json`（`audio_judge_controls.py`） | 音訊裁判模型準確度與主見門檻考試（dev 調、test/val 驗） |
+| `cand-pool-109` | 109 | 2026-09-03 掃描 1425 段得候選 87＋同時長分布對照 22 | 僅含訊號標籤與三來源分歧排序 | `data/logs/review/candidates_20260903_015905.json`（`scan_error_candidates.py`） | 離線訊號與審核佇列設計 |
+| `det-100` | 100 | 5 個時長帶各隨機 20 段 × 2 組解碼設定 × 5 次重跑（`records=200`） | 無文字真值（僅量逐字決定性） | `experiments/results/determinism_20260902_190524.json`（`measure_determinism.py`） | 解碼參數決定性驗證 |
+| `smoke-8min-file` | 1 整檔 | 約 475 秒實機錄音（及切出的 5 段診斷音檔） | 無逐字稿真值 | `data/test_audio/隊伍簡報日_8分鐘.m4a`（§2.1.1） | 長檔穩定度與崩潰煙霧測試 |
+
+報告數字時應直接引用上述代號（或寫明母體與抽樣條件），避免只寫「74 段」「44 段」造成比對混淆。
+
 ## 3. Gold transcript 與品質指標
 
 ### 3.1 Gold 製作
