@@ -21,3 +21,14 @@
   - 全庫 6237 段累計：`詞表:13`、`待辦:17`、`清單:25`、`聲學:0`、`標點:17`、`主分支:5`、`逗號:9`。
 - 產物：`data/logs/review/hotwords_audit/post_d31_hotword_segments.json`（僅含 6 筆段 ID 與樣本座標，無逐字稿，供日後有 GPU 時跑有無 hotwords A/B 比較）與 `era_summary.json`。
 - 小結：D31 上線後慢段比例從 `1.40%`（`8.13%` 耗時）大幅降到 `0.13%`（`0.72%` 耗時）且 `prompt-echo` 歸零；但目前 7 個 hotwords 在日常使用幾乎用不到（`0.40%`，且 `聲學` 歷史 0 次），後續可由 Harrison 決定是否精簡／移除或等有 GPU 時補 A/B（若要精簡，從 0 次或只在工作初期用到、目前日常不再提及的詞先刪風險最低）。
+
+## 步驟 2：第 15 項（錯誤分級與對稱比對機制）— 現行說明 ＋ 對稱順序 diff 原型（2026-12-05 03:27:33）
+
+- 新增 `src/asr_input/eval/diff_compare.py`、`tests/test_diff_compare.py`（9 passed）、`experiments/symmetric_diff_eval.py`；ruff format/check 全過。
+- 寫入 `docs/error-labels-plan.md` 第 10 節：完整列出現行 0.5 比例制公式與合成反例、順序 diff 設計（11 個可開關類別、對調不放寬、多字重複迴圈歸入 `loop_or_extra` 不摺疊、N 來源對稱結構）。
+- 快取音訊裁判驗證（`qwen/qwen3.8-omni-flash` M1+M2 一致，涵蓋 `< 3s` 段落；`錯=80, 乾淨=619`）：
+  - `P2_+語尾助詞`、差異 `>= 2` 字：抓到 `78/80 (97.5%)`、誤標 `17/619 (2.7%)`。
+  - 在 `tier_metric` 抽樣（`錯=74, 乾淨=62`）：舊比例 0.5 抓到 `45/74`，`P2_+語尾助詞 >= 2` 字抓到 **`73/74`**（誤標 `16/62`）。
+  - 開啟容許同音字（`P3`）：`71/80`（誤標 `12/619`）；再加近音字（`P4`）：`69/80`（誤標 `10/619`）。
+- 全體 747 段四來源對稱比對（`max_diff_chars=1`, `P2`）：`all_agree=603`、`single_outlier=64`（`fw:61, f3:2, qw:1`）、`split_groups=34`、`all_disagree=41`、`insufficient_sources=5`。
+- 非逐字稿統計摘要寫至 `data/logs/review/diff_compare/eval_summary.json`。
