@@ -62,3 +62,10 @@
   - `config.yaml:16` 註解「context 對簡繁無效」與 D10（特定措辭在部分短檔有效、整體不穩）表述較簡略；依自動任務規則不改 `config.yaml`，列入 `report.md` 提醒 Harrison。
   - `docs/index.html` L510「貼到游標位置或剪貼簿」與 L381「目前僅剪貼簿」內部矛盾，已補記進 `docs/index-html-gaps.md`。
 - 已刪除根目錄未追蹤殘留檔 `grep.exe.stackdump`；依計畫保留專案外記憶資料夾與 `docs/worklog-2026-10-record-principles.md`，交由 Harrison 在 `report.md` 確認後再刪。
+
+## 步驟 6：久遠介面待辦盤點與 Tray／操作體驗改進提案（2026-12-05 03:33:59）
+
+- 盤點 5 類久遠介面待辦：D 線實機與 16×16 視覺驗收、E 線第 5 期歷史 Viewer（`scripts/build_log_viewer.py`）、TODO 第 16 項機制總覽、F 線 `docs/index.html` 翻新、E 線末延後 UI 點子。
+- 唯讀統計 `history.sqlite3`（2979 jobs、77 活躍天、平均每天 38.7 次、最高 99 次；原生 SQLite 1429 筆中 `≥60s` 218 次、無語音／空輸出 66 次）＋ `launcher.log`（預載 136、卸載 130、no_speech 79、callback 警告 5）與原始碼檢視。
+- 發現 `scripts/build_log_viewer.py`＋`history_store.py:analysis_entries()` 已存在 5 處實質落差（ASC 排序＋截斷 200 筆導致只看得到六月舊資料、播音播整檔忽略 `start_sample:end_sample`、被捨棄段 `processed_text` 空值回退成整筆 job 文字、缺一鍵複製、缺 9–10 月新欄位）。
+- 撰寫 `docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/ui_tray_proposals.md`（分 Tier 1／Tier 2／Tier 3，每項附程式行號與實際 log 證據；未改任何生產程式碼）。
