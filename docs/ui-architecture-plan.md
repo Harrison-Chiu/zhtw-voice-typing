@@ -7,7 +7,8 @@
 依使用者確認的方向〔Harrison 2026-12-05〕，介面分為三個職責清楚的層級，共用同一套狀態機與視覺語言：
 
 1. **浮動字幕條 HUD（日常互動主角）**
-   - 非視窗型、置頂、預設不搶焦點（Windows `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`），平常隱藏，錄音／辨識時浮現。
+   - 採**雙視窗分離架構**：互動控制條（細長低存在感，半透明預設 `0.72`、滑鼠移入亮起至 `0.94`，全條非按鈕區可拖曳並記住座標）＋ 獨立浮動字幕窗（套用 `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE` **滑鼠穿透**、半透明 `0.64`，沒辨識出文字時完全隱藏，有字才浮於控制條上方／頂部翻下）。
+   - 提供可熱切換的外觀主題（`frost` 淺霧／`smoke` 深霧／`glass` 極簡透）與造型（`bar` 細長方條／`pill` 極簡膠囊），並維持預設底部中央與不搶打字焦點。
    - 提供完整版視覺導引（即時音量波形、VAD 語音脈動、辨識中琥珀色閃爍、麥克風靜音／無資料警告、排隊徽章）與**段落級即時字幕**。
    - 支援錄音中緊急取消、結束後短暫停留複製／快速微調，以及可切換的「送出前預覽編輯」模式。
 2. **System Tray（極簡常駐錨點）**
@@ -60,9 +61,9 @@ RecordingSession (on_level / on_vad_state / on_segment / on_status)
 ```
 
 - `src/asr_input/ui/events.py`：`UIStateSnapshot`、`UIEventBus`、`UIActions`。
-- `src/asr_input/ui/win32_overlay.py`：Windows `ctypes` 視窗樣式（置頂、工具視窗、`WS_EX_NOACTIVATE` 切換、Win11 DWM 圓角深色與工作區邊界夾持）。
-- `src/asr_input/ui/overlay.py`：`OverlayConfig`、`OverlayVisibilityController`、`WaveformSmoother`、`format_subtitle_lines`、`FloatingOverlay`。
-- `src/asr_input/ui/demo_overlay.py`：純離線無 GPU 腳本化示範程式（支援 `--headless`）。
+- `src/asr_input/ui/win32_overlay.py`：Windows `ctypes` 視窗樣式（置頂、工具視窗、`WS_EX_NOACTIVATE` 切換、`WS_EX_LAYERED | WS_EX_TRANSPARENT` 滑鼠穿透、Win11 DWM 圓角與深淺邊框切換、工作區夾持與字幕隨動定位）。
+- `src/asr_input/ui/overlay.py`：`OVERLAY_THEMES`、`OverlayConfig`、`OverlayVisibilityController`、`WaveformSmoother`、`format_subtitle_lines`、`FloatingOverlay`（雙視窗管理、全條拖曳記憶座標、動態懸停透明度與即時外觀熱重載）。
+- `src/asr_input/ui/demo_overlay.py`：純離線無 GPU 腳本化示範程式（支援 `--headless`、`--theme`、`--style`、`--opacity`）。
 - `src/asr_input/ui/corrections.py`：`difflib` 修正片段提取、風險提示、`data/tw_dict.yaml` 原子讀寫。
 - `src/asr_input/ui/history_repo.py`：純 Python `sqlite3` 唯讀／編修倉儲、規則全庫影響預覽、`.wav`/`.flac` 區段音訊裁切。
 - `src/asr_input/ui/postprocess_lab.py`：呼叫真實後處理管線產生逐步驟 diff 追蹤。

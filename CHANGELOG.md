@@ -5,6 +5,7 @@
 
 ## 2026-12-05
 
+- feat(ui): 重構浮動字幕條 HUD 為「極簡半透明控制條＋獨立滑鼠穿透字幕窗（`WS_EX_TRANSPARENT`）」，修正拖曳後位置記憶與全條可拖曳（支援底部對齊展開）、無字時隱藏空字幕框、懸停淡入與可熱切換外觀（`frost`/`smoke`/`glass` 主題與 `bar`/`pill` 造型，含 Tray「浮動條外觀」與重設位置選單） (c2145e4)
 - docs(nightly): 2026-12-05 浮動字幕與操作介面收工報告與主檔同步（補跑完整 .venv pytest 466 passed 並分段 commit） (ec0c2c1)
 - feat(tray): 整合浮動字幕條、操作工作台、錄音取消（ctrl+shift+backspace）與送出前預覽模式至 tray.py，並安全補齊 config.yaml 預設鍵 (7345963)
 - feat(ui): 新增本機安全 HTTP+SSE 操作工作台伺服器（workbench_server.py、workbench.py）與四合一離線 SPA（src/asr_input/ui/static/*） (75d53fb)
