@@ -24,3 +24,28 @@ class ProcessingPipeline:
         for step in self._steps:
             text = step.process(text)
         return text
+
+
+def build_text_pipeline(config: dict) -> ProcessingPipeline:
+    """Build the pure-Python text post-processing pipeline without importing ASR/output."""
+    from asr_input.config import PROJECT_ROOT
+    from asr_input.processing.hesitations import HesitationRemover
+    from asr_input.processing.opencc_conv import OpenCCConverter
+    from asr_input.processing.punct_norm import PunctuationNormalizer
+    from asr_input.processing.tw_glyphs import TaiwanGlyphNormalizer
+    from asr_input.processing.tw_terms import TaiwanTermReplacer
+
+    proc_cfg = config.get("processing", {})
+    pipeline = ProcessingPipeline()
+    pipeline.add(PunctuationNormalizer())
+    pipeline.add(OpenCCConverter(proc_cfg.get("opencc_config", "s2t")))
+    if proc_cfg.get("tw_glyphs", True):
+        pipeline.add(TaiwanGlyphNormalizer())
+    if proc_cfg.get("drop_hesitations", False):
+        pipeline.add(HesitationRemover())
+    if proc_cfg.get("localize_tw_terms", False):
+        dict_path = proc_cfg.get("tw_dict_path")
+        pipeline.add(
+            TaiwanTermReplacer(PROJECT_ROOT / dict_path) if dict_path else TaiwanTermReplacer()
+        )
+    return pipeline

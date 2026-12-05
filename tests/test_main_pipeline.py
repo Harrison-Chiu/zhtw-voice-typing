@@ -27,11 +27,11 @@ def test_localization_can_be_enabled_independently():
 
 def test_tw_dict_path_from_config_is_honoured(tmp_path, monkeypatch):
     """config 的 tw_dict_path 要真的被讀，否則它會退化成沒人用的死設定。"""
-    import asr_input.main as main_mod
+    import asr_input.config as config_mod
 
     custom = tmp_path / "custom_dict.yaml"
     custom.write_text("默認: 客製結果\n", encoding="utf-8")
-    monkeypatch.setattr(main_mod, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(config_mod, "PROJECT_ROOT", tmp_path)
 
     config = make_config(localize=True)
     config["processing"]["tw_dict_path"] = "custom_dict.yaml"

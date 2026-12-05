@@ -6,6 +6,9 @@ Usage:
     python scripts/build_log_viewer.py --serve       # 產生後啟動 HTTP server（支援音訊播放）
     python scripts/build_log_viewer.py --serve 9000  # 指定 port
 
+Note (2026-12-05): 若要使用新版倒序分頁、單段音訊裁切播放與線上修正工作台，
+                   請改用 `uv run python -m asr_input.ui.workbench`。
+
 Output: data/logs/viewer.html (open in browser, audio playback via relative paths)
 Note: Audio playback requires HTTP server (not file://) due to browser security.
       Use --serve or manually run a server from data/logs/.

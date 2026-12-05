@@ -346,21 +346,26 @@ class HistoryStore:
                     )
                 except ValueError:
                     audio_url = audio_path.as_posix()
+            is_rejected = bool(
+                segment_metadata.get("rejected") or segment_metadata.get("rejected_sub_segments")
+            )
+            is_empty = bool(segment_metadata.get("empty"))
+            if row["segment_index"] is not None and (is_rejected or is_empty):
+                processed_text = row["processed_text"] or ""
+            else:
+                processed_text = row["processed_text"] or row["text"] or ""
             entries.append(
                 {
                     "ts": row["created_at"],
                     "raw": row["raw_text"] or "",
-                    "processed": row["processed_text"] or row["text"] or "",
+                    "processed": processed_text,
                     "audio_sec": row["audio_sec"],
                     "transcribe_sec": row["transcribe_sec"],
                     "start_sample": row["start_sample"],
                     "end_sample": row["end_sample"],
                     "fallback": bool(segment_metadata.get("fallback")),
                     "fallback_exhausted": bool(segment_metadata.get("fallback_exhausted")),
-                    "rejected": bool(
-                        segment_metadata.get("rejected")
-                        or segment_metadata.get("rejected_sub_segments")
-                    ),
+                    "rejected": is_rejected,
                     "audio_file": audio_path.name if audio_path else "",
                     "_audio_url": audio_url,
                     "_session_dir": str(audio_path.parent) if audio_path else "",
