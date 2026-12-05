@@ -5,7 +5,7 @@
 
 ## 2026-12-05
 
-- docs(nightly): 2026-12-05 浮動字幕與操作介面收工報告與主檔同步（補跑完整 .venv pytest 466 passed 並分段 commit） (pending)
+- docs(nightly): 2026-12-05 浮動字幕與操作介面收工報告與主檔同步（補跑完整 .venv pytest 466 passed 並分段 commit） (ec0c2c1)
 - feat(tray): 整合浮動字幕條、操作工作台、錄音取消（ctrl+shift+backspace）與送出前預覽模式至 tray.py，並安全補齊 config.yaml 預設鍵 (7345963)
 - feat(ui): 新增本機安全 HTTP+SSE 操作工作台伺服器（workbench_server.py、workbench.py）與四合一離線 SPA（src/asr_input/ui/static/*） (75d53fb)
 - feat(ui): 新增純 Python 歷史檢索與單段裁切播音、修正提煉與 tw_dict 影響預覽、後期處理實驗室與安全設定編輯器，抽離 build_text_pipeline() 並修正 history_store.py:analysis_entries() 被捨棄段誤顯 (a34b88d)
