@@ -86,6 +86,14 @@ class StreamingVAD:
         self._pre_probs: list[float] = []
         self._segment_count = 0
 
+    @property
+    def in_speech(self) -> bool:
+        return self._in_speech
+
+    @property
+    def current_speech_sec(self) -> float:
+        return self._speech_samples / self._sample_rate if self._in_speech else 0.0
+
     def load(self, model) -> None:
         """Accept a `VadModel` backend, or a bare torch JIT model for callers
         that still hand over `torch.hub.load(...)` output directly."""

@@ -1,0 +1,334 @@
+"""Thread-safe runtime UI event bus, state snapshots, and action dispatchers."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
+from typing import Any
+
+LEVEL_BAR_COUNT = 16
+_RMS_CEILING = 0.025
+
+
+def normalize_rms(rms: float, *, ceiling: float = _RMS_CEILING) -> float:
+    """Normalize raw RMS onto [0.0, 1.0] for overlay waveform rendering."""
+    if rms <= 0.0 or ceiling <= 0.0:
+        return 0.0
+    return min(1.0, float(rms) / ceiling)
+
+
+@dataclass(frozen=True)
+class UIStateSnapshot:
+    """Immutable snapshot of live application state shared by Tray, Overlay, and Workbench."""
+
+    seq: int = 0
+    phase: str = "starting"
+    model_state: str = "unloaded"
+    model_load_elapsed_sec: float = 0.0
+    recording: bool = False
+    transcribing: bool = False
+    vad_speaking: bool = False
+    capture_elapsed_sec: float = 0.0
+    input_level: float = 0.0
+    level_bars: tuple[float, ...] = (0.0,) * LEVEL_BAR_COUNT
+    vad_segment_count: int = 0
+    transcribed_segment_count: int = 0
+    rejected_segment_count: int = 0
+    live_segments: tuple[dict[str, Any], ...] = ()
+    accumulated_text: str = ""
+    queued_jobs: int = 0
+    failed_jobs: int = 0
+    warning: str | None = None
+    error: str | None = None
+    hotkey_label: str = "CTRL+SHIFT+SPACE"
+    cancel_hotkey_label: str = "CTRL+SHIFT+BACKSPACE"
+    preview_before_copy: bool = False
+    pending_preview: dict[str, Any] | None = None
+    last_result: dict[str, Any] | None = None
+    overlay_visible: bool = True
+    updated_at: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["level_bars"] = list(self.level_bars)
+        data["live_segments"] = [dict(seg) for seg in self.live_segments]
+        return data
+
+
+@dataclass
+class UIActions:
+    """Action dispatcher connecting UI surfaces back to TrayApp or test doubles."""
+
+    toggle_recording: Callable[[], dict[str, Any]] | None = None
+    cancel_recording: Callable[[], dict[str, Any]] | None = None
+    toggle_model: Callable[[], dict[str, Any]] | None = None
+    set_idle_unload: Callable[[int], dict[str, Any]] | None = None
+    copy_text: Callable[[str], dict[str, Any]] | None = None
+    set_preview_mode: Callable[[bool], dict[str, Any]] | None = None
+    confirm_preview: Callable[[str, str | None], dict[str, Any]] | None = None
+    dismiss_preview: Callable[[str | None], dict[str, Any]] | None = None
+    open_workbench: Callable[[str | None], dict[str, Any]] | None = None
+    toggle_overlay: Callable[[bool | None], dict[str, Any]] | None = None
+    save_overlay_position: Callable[[int, int], dict[str, Any]] | None = None
+    edit_job_text: Callable[[str, str, bool], dict[str, Any]] | None = None
+    reload_runtime_settings: Callable[[], dict[str, Any]] | None = None
+
+    def dispatch(self, name: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        fn = getattr(self, name, None)
+        if fn is None or not callable(fn):
+            return {"ok": False, "reason": "unavailable", "action": name}
+        result = fn(*args, **kwargs)
+        if isinstance(result, dict):
+            return result
+        return {"ok": True, "action": name, "result": result}
+
+
+class UIEventBus:
+    """Thread-safe pub/sub store publishing immutable `UIStateSnapshot` updates."""
+
+    def __init__(self, *, max_events: int = 120) -> None:
+        self._lock = threading.RLock()
+        self._snapshot = UIStateSnapshot(updated_at=time.time())
+        self._bars: deque[float] = deque([0.0] * LEVEL_BAR_COUNT, maxlen=LEVEL_BAR_COUNT)
+        self._events: deque[dict[str, Any]] = deque(maxlen=max_events)
+        self._subscribers: list[tuple[int, Callable[[UIStateSnapshot], None], bool]] = []
+        self._next_sub_id = 1
+
+    @property
+    def snapshot(self) -> UIStateSnapshot:
+        with self._lock:
+            return self._snapshot
+
+    def subscribe(
+        self,
+        callback: Callable[[UIStateSnapshot], None],
+        *,
+        include_levels: bool = True,
+        emit_initial: bool = False,
+    ) -> Callable[[], None]:
+        with self._lock:
+            sub_id = self._next_sub_id
+            self._next_sub_id += 1
+            self._subscribers.append((sub_id, callback, include_levels))
+            initial = self._snapshot
+
+        if emit_initial:
+            self._safe_call(callback, initial)
+
+        def unsubscribe() -> None:
+            with self._lock:
+                self._subscribers = [item for item in self._subscribers if item[0] != sub_id]
+
+        return unsubscribe
+
+    def recent_events(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock:
+            items = list(self._events)
+        if limit <= 0:
+            return []
+        return items[-limit:]
+
+    def update(self, *, event_type: str | None = "state", **changes: Any) -> UIStateSnapshot:
+        with self._lock:
+            snap = self._commit_locked(**changes)
+            if event_type:
+                self._record_event_locked(
+                    event_type,
+                    {
+                        "phase": snap.phase,
+                        "model_state": snap.model_state,
+                        "recording": snap.recording,
+                        "transcribing": snap.transcribing,
+                    },
+                )
+            subscribers = list(self._subscribers)
+        self._notify(subscribers, snap, is_level=False)
+        return snap
+
+    def push_level(
+        self,
+        rms: float,
+        *,
+        vad_speaking: bool | None = None,
+        capture_elapsed_sec: float | None = None,
+    ) -> UIStateSnapshot:
+        norm = normalize_rms(rms)
+        with self._lock:
+            self._bars.append(norm)
+            changes: dict[str, Any] = {
+                "input_level": norm,
+                "level_bars": tuple(self._bars),
+            }
+            if vad_speaking is not None:
+                changes["vad_speaking"] = bool(vad_speaking)
+            if capture_elapsed_sec is not None:
+                changes["capture_elapsed_sec"] = max(0.0, float(capture_elapsed_sec))
+            snap = self._commit_locked(**changes)
+            subscribers = list(self._subscribers)
+        self._notify(subscribers, snap, is_level=True)
+        return snap
+
+    def begin_session(
+        self,
+        *,
+        phase: str = "recording",
+        capture_elapsed_sec: float = 0.0,
+    ) -> UIStateSnapshot:
+        with self._lock:
+            self._bars = deque([0.0] * LEVEL_BAR_COUNT, maxlen=LEVEL_BAR_COUNT)
+            snap = self._commit_locked(
+                phase=phase,
+                recording=True,
+                vad_speaking=False,
+                capture_elapsed_sec=capture_elapsed_sec,
+                input_level=0.0,
+                level_bars=tuple(self._bars),
+                vad_segment_count=0,
+                transcribed_segment_count=0,
+                rejected_segment_count=0,
+                live_segments=(),
+                accumulated_text="",
+                warning=None,
+            )
+            self._record_event_locked("session_begin", {"phase": phase})
+            subscribers = list(self._subscribers)
+        self._notify(subscribers, snap, is_level=False)
+        return snap
+
+    def record_segment_event(self, event: dict[str, Any]) -> UIStateSnapshot:
+        with self._lock:
+            kind = str(event.get("kind") or "segment")
+            rejected = bool(event.get("rejected"))
+            text = str(event.get("text") or "")
+            accumulated = str(event.get("accumulated") or self._snapshot.accumulated_text)
+            live_segments = list(self._snapshot.live_segments)
+            transcribed_count = self._snapshot.transcribed_segment_count
+            rejected_count = self._snapshot.rejected_segment_count
+
+            if rejected:
+                rejected_count += 1
+            elif text.strip():
+                transcribed_count += 1
+                live_segments.append(
+                    {
+                        "index": int(event.get("index") or transcribed_count),
+                        "text": text,
+                        "audio_sec": event.get("audio_sec"),
+                        "transcribe_sec": event.get("transcribe_sec"),
+                        "fallback": bool(event.get("fallback")),
+                        "rejected_sub_segments": int(event.get("rejected_sub_segments") or 0),
+                    }
+                )
+                # Keep the latest 40 segments so long sessions stay responsive.
+                if len(live_segments) > 40:
+                    live_segments = live_segments[-40:]
+
+            snap = self._commit_locked(
+                transcribed_segment_count=transcribed_count,
+                rejected_segment_count=rejected_count,
+                live_segments=tuple(live_segments),
+                accumulated_text=accumulated,
+            )
+            self._record_event_locked(
+                f"segment_{kind}",
+                {
+                    "index": event.get("index"),
+                    "rejected": rejected,
+                    "rejected_reason": event.get("rejected_reason"),
+                    "fallback": bool(event.get("fallback")),
+                    "chars": len(text),
+                },
+            )
+            subscribers = list(self._subscribers)
+        self._notify(subscribers, snap, is_level=False)
+        return snap
+
+    def set_pending_preview(
+        self,
+        preview: dict[str, Any] | None,
+        *,
+        phase: str | None = None,
+    ) -> UIStateSnapshot:
+        with self._lock:
+            changes: dict[str, Any] = {"pending_preview": dict(preview) if preview else None}
+            if phase is not None:
+                changes["phase"] = phase
+            elif preview is not None:
+                changes["phase"] = "preview"
+            if preview is not None and "text" in preview:
+                changes["accumulated_text"] = str(preview["text"])
+            snap = self._commit_locked(**changes)
+            self._record_event_locked(
+                "pending_preview",
+                {"active": preview is not None, "job_id": (preview or {}).get("job_id")},
+            )
+            subscribers = list(self._subscribers)
+        self._notify(subscribers, snap, is_level=False)
+        return snap
+
+    def finish_result(
+        self,
+        result: dict[str, Any] | None,
+        *,
+        phase: str = "copied",
+    ) -> UIStateSnapshot:
+        with self._lock:
+            payload = dict(result) if result else None
+            changes: dict[str, Any] = {
+                "phase": phase,
+                "transcribing": False,
+                "last_result": payload,
+                "pending_preview": None,
+            }
+            if payload is not None and "text" in payload:
+                changes["accumulated_text"] = str(payload["text"])
+            snap = self._commit_locked(**changes)
+            self._record_event_locked(
+                "finish_result",
+                {
+                    "phase": phase,
+                    "job_id": (payload or {}).get("job_id"),
+                    "chars": len((payload or {}).get("text") or ""),
+                },
+            )
+            subscribers = list(self._subscribers)
+        self._notify(subscribers, snap, is_level=False)
+        return snap
+
+    def _commit_locked(self, **changes: Any) -> UIStateSnapshot:
+        changes.setdefault("updated_at", time.time())
+        changes["seq"] = self._snapshot.seq + 1
+        self._snapshot = replace(self._snapshot, **changes)
+        return self._snapshot
+
+    def _record_event_locked(self, kind: str, detail: dict[str, Any]) -> None:
+        self._events.append(
+            {
+                "seq": self._snapshot.seq,
+                "ts": self._snapshot.updated_at,
+                "kind": kind,
+                **detail,
+            }
+        )
+
+    @staticmethod
+    def _safe_call(callback: Callable[[UIStateSnapshot], None], snap: UIStateSnapshot) -> None:
+        try:
+            callback(snap)
+        except Exception as exc:
+            print(f"UIEventBus subscriber failed: {type(exc).__name__}: {exc}", flush=True)
+
+    def _notify(
+        self,
+        subscribers: list[tuple[int, Callable[[UIStateSnapshot], None], bool]],
+        snap: UIStateSnapshot,
+        *,
+        is_level: bool,
+    ) -> None:
+        for _sub_id, callback, include_levels in subscribers:
+            if is_level and not include_levels:
+                continue
+            self._safe_call(callback, snap)

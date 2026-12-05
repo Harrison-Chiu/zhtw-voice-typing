@@ -1,0 +1,107 @@
+"""Tests for UIEventBus, UIStateSnapshot, and UIActions."""
+
+from __future__ import annotations
+
+from asr_input.ui.events import LEVEL_BAR_COUNT, UIActions, UIEventBus, normalize_rms
+
+
+def test_normalize_rms_clamps_range():
+    assert normalize_rms(-0.1) == 0.0
+    assert normalize_rms(0.0) == 0.0
+    assert 0.0 < normalize_rms(0.01) < 1.0
+    assert normalize_rms(0.5) == 1.0
+
+
+def test_event_bus_level_ring_buffer_and_subscriber_filtering():
+    bus = UIEventBus()
+    all_snaps = []
+    state_only_snaps = []
+
+    unsub_all = bus.subscribe(all_snaps.append, include_levels=True, emit_initial=True)
+    unsub_state = bus.subscribe(state_only_snaps.append, include_levels=False, emit_initial=False)
+
+    assert len(all_snaps) == 1
+    assert state_only_snaps == []
+
+    bus.begin_session()
+    bus.push_level(0.015, vad_speaking=True, capture_elapsed_sec=1.2)
+    bus.push_level(0.025, vad_speaking=True, capture_elapsed_sec=1.4)
+
+    assert len(all_snaps) == 4
+    assert len(state_only_snaps) == 1
+    latest = bus.snapshot
+    assert len(latest.level_bars) == LEVEL_BAR_COUNT
+    assert latest.level_bars[-1] == 1.0
+    assert latest.vad_speaking is True
+    assert latest.capture_elapsed_sec == 1.4
+
+    unsub_all()
+    unsub_state()
+    bus.update(phase="idle", recording=False)
+    assert len(all_snaps) == 4
+
+
+def test_event_bus_isolates_failing_subscriber():
+    bus = UIEventBus()
+    seen = []
+
+    def broken(_snap):
+        raise RuntimeError("boom")
+
+    bus.subscribe(broken)
+    bus.subscribe(lambda s: seen.append(s.phase))
+
+    bus.update(phase="recording", recording=True)
+
+    assert seen == ["recording"]
+
+
+def test_event_bus_tracks_live_segments_rejections_and_preview():
+    bus = UIEventBus()
+    bus.begin_session()
+
+    bus.record_segment_event(
+        {
+            "kind": "segment",
+            "index": 1,
+            "text": "測試第一句，",
+            "accumulated": "測試第一句，",
+            "audio_sec": 1.8,
+            "transcribe_sec": 0.3,
+        }
+    )
+    bus.record_segment_event(
+        {
+            "kind": "rejected",
+            "index": 1,
+            "text": "",
+            "accumulated": "測試第一句，",
+            "audio_sec": 0.4,
+            "transcribe_sec": 2.1,
+            "rejected": True,
+            "rejected_reason": "short_segment_hallucination",
+        }
+    )
+
+    assert bus.snapshot.transcribed_segment_count == 1
+    assert bus.snapshot.rejected_segment_count == 1
+    assert bus.snapshot.accumulated_text == "測試第一句，"
+
+    bus.set_pending_preview({"job_id": "job1", "text": "測試第一句，請確認。"})
+    assert bus.snapshot.phase == "preview"
+    assert bus.snapshot.pending_preview["job_id"] == "job1"
+
+    bus.finish_result({"job_id": "job1", "text": "測試第一句，已複製。"}, phase="copied")
+    assert bus.snapshot.pending_preview is None
+    assert bus.snapshot.last_result["text"] == "測試第一句，已複製。"
+    assert bus.snapshot.to_dict()["seq"] == bus.snapshot.seq
+    assert len(bus.recent_events()) >= 4
+
+
+def test_ui_actions_dispatch_handles_missing_and_present_handlers():
+    actions = UIActions(copy_text=lambda text: {"ok": True, "len": len(text)})
+
+    assert actions.dispatch("copy_text", "你好") == {"ok": True, "len": 2}
+    missing = actions.dispatch("cancel_recording")
+    assert missing["ok"] is False
+    assert missing["reason"] == "unavailable"

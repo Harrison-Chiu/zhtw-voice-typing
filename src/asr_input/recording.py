@@ -83,12 +83,14 @@ class RecordingSession:
         blocksize: int = 1024,
         level_updates_hz: float = 4.0,
         on_level: Callable[[float], None] | None = None,
+        on_vad_state: Callable[[bool, float], None] | None = None,
         on_status: Callable[[CaptureStatusEvent], None] | None = None,
         on_segment: Callable[[CapturedSegment, int], None] | None = None,
     ) -> None:
         self._sample_rate = sample_rate
         self._blocksize = blocksize
         self._on_level = on_level
+        self._on_vad_state = on_vad_state
         self._on_status = on_status
         self._on_segment_emitted = on_segment
         self._level_interval_samples = max(1, int(sample_rate / level_updates_hz))
@@ -212,13 +214,48 @@ class RecordingSession:
 
         self._segmenter.feed(flat)
 
-        if self._on_level and self._samples_since_level >= self._level_interval_samples:
+        if (self._on_level or self._on_vad_state) and (
+            self._samples_since_level >= self._level_interval_samples
+        ):
             self._samples_since_level %= self._level_interval_samples
-            rms = float(np.sqrt(np.mean(flat**2))) if len(flat) else 0.0
-            try:
-                self._on_level(rms)
-            except Exception as exc:
-                self._record_observer_error("level", exc)
+            if self._on_level is not None:
+                rms = float(np.sqrt(np.mean(flat**2))) if len(flat) else 0.0
+                try:
+                    self._on_level(rms)
+                except Exception as exc:
+                    self._record_observer_error("level", exc)
+            if self._on_vad_state is not None:
+                try:
+                    speaking = bool(getattr(self._segmenter, "in_speech", False))
+                    speech_sec = float(getattr(self._segmenter, "current_speech_sec", 0.0))
+                    self._on_vad_state(speaking, speech_sec)
+                except Exception as exc:
+                    self._record_observer_error("vad_state", exc)
+
+    def abort(self) -> None:
+        """Abort capture immediately without flushing VAD or retaining audio."""
+        if not self._recording:
+            return
+        stream, self._stream = self._stream, None
+        try:
+            if stream is not None:
+                try:
+                    stream.stop()
+                finally:
+                    stream.close()
+        finally:
+            self._recording = False
+            with self._lock:
+                self._chunks.clear()
+                self._segments.clear()
+                self._status_events.clear()
+                self._gap_events.clear()
+                self._vad_events.clear()
+                self._received_frames = 0
+                self._callback_count = 0
+                self._samples_since_level = 0
+                self._last_adc_end = None
+            self._segmenter.reset()
 
     def stop(self) -> CaptureResult:
         """Stop capture, flush VAD, and return immutable audio/job data."""

@@ -215,3 +215,41 @@ def test_unload_failure_becomes_retryable_error():
 
     assert machine.snapshot.model is ModelState.ERROR
     assert machine.retry_model_load()[0].kind is EffectKind.LOAD_MODEL
+
+
+def test_cancel_capture_when_idle_is_noop():
+    machine = LifecycleMachine()
+
+    assert machine.cancel_capture() == ()
+
+
+def test_cancel_capture_preserves_loading_model_and_reschedules_idle_when_ready():
+    loading_machine = LifecycleMachine()
+    loading_machine.begin_capture()
+
+    effects = loading_machine.cancel_capture()
+    assert kinds(effects) == [EffectKind.CANCEL_CAPTURE]
+    assert loading_machine.snapshot.capture is CaptureState.IDLE
+    assert loading_machine.snapshot.model is ModelState.LOADING
+
+    ready_machine = LifecycleMachine()
+    load = ready_machine.request_model_load()[0]
+    ready_machine.model_ready(load.generation)
+    ready_machine.begin_capture()
+
+    effects = ready_machine.cancel_capture()
+    assert kinds(effects) == [EffectKind.CANCEL_CAPTURE, EffectKind.SCHEDULE_IDLE_UNLOAD]
+    assert ready_machine.snapshot.capture is CaptureState.IDLE
+    assert ready_machine.snapshot.model is ModelState.READY
+
+
+def test_cancel_capture_keeps_queued_jobs_without_scheduling_idle():
+    machine = LifecycleMachine()
+    load = machine.request_model_load()[0]
+    machine.model_ready(load.generation)
+    machine.queue_job()
+    machine.begin_capture()
+
+    effects = machine.cancel_capture()
+    assert kinds(effects) == [EffectKind.CANCEL_CAPTURE]
+    assert machine.snapshot.transcribing is True

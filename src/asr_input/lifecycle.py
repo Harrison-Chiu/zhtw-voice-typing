@@ -29,6 +29,7 @@ class CaptureState(enum.Enum):
 class EffectKind(enum.Enum):
     START_CAPTURE = "start_capture"
     STOP_CAPTURE = "stop_capture"
+    CANCEL_CAPTURE = "cancel_capture"
     LOAD_MODEL = "load_model"
     UNLOAD_MODEL = "unload_model"
     TRANSCRIBE_NEXT = "transcribe_next"
@@ -132,6 +133,12 @@ class LifecycleMachine:
             return ()
         self._snapshot = replace(self._snapshot, capture=CaptureState.IDLE)
         return (Effect(EffectKind.STOP_CAPTURE),)
+
+    def cancel_capture(self) -> tuple[Effect, ...]:
+        if self._snapshot.capture is not CaptureState.RECORDING:
+            return ()
+        self._snapshot = replace(self._snapshot, capture=CaptureState.IDLE, error=None)
+        return (Effect(EffectKind.CANCEL_CAPTURE),) + self._schedule_idle_if_possible()
 
     def capture_failed(self, message: str) -> None:
         self._snapshot = replace(

@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
+from typing import Any
 
 import numpy as np
 
@@ -70,6 +71,7 @@ class StreamingSession:
         on_partial: Callable[[str, str], None] | None = None,
         on_transcribing: Callable[[float], None] | None = None,
         on_segment_done: Callable[[], None] | None = None,
+        on_segment_event: Callable[[dict[str, Any]], None] | None = None,
         verbose: bool = False,
         session_logger: SessionLogger | None = None,
     ) -> None:
@@ -88,6 +90,7 @@ class StreamingSession:
         self._on_partial = on_partial
         self._on_transcribing = on_transcribing
         self._on_segment_done = on_segment_done
+        self._on_segment_event = on_segment_event
         self._verbose = verbose
         self._logger = session_logger
         self._session_start: float = 0
@@ -554,6 +557,22 @@ class StreamingSession:
                         )
 
                         self._notify_observer(self._on_partial, combined, self._joined())
+                        self._notify_observer(
+                            self._on_segment_event,
+                            {
+                                "kind": "fallback",
+                                "index": seg_num,
+                                "text": combined,
+                                "raw": raw_text,
+                                "accumulated": self._joined(),
+                                "audio_sec": round(audio_sec, 2),
+                                "transcribe_sec": round(dt, 2),
+                                "fallback": True,
+                                "fallback_succeeded": fallback_succeeded,
+                                "rejected": False,
+                                "rejected_sub_segments": len(rejected_subs),
+                            },
+                        )
                         self._notify_observer(self._on_segment_done)
                         continue
                     fallback_exhausted = True
@@ -614,6 +633,21 @@ class StreamingSession:
                             **({"usage": usage} if usage else {}),
                         },
                     )
+                self._notify_observer(
+                    self._on_segment_event,
+                    {
+                        "kind": "rejected",
+                        "index": len(self._segments),
+                        "text": "",
+                        "raw": raw_text,
+                        "accumulated": self._joined(),
+                        "audio_sec": round(audio_sec, 2),
+                        "transcribe_sec": round(dt, 2),
+                        "fallback": fallback_exhausted,
+                        "rejected": True,
+                        "rejected_reason": reason,
+                    },
+                )
                 self._notify_observer(self._on_segment_done)
                 continue
 
@@ -642,6 +676,20 @@ class StreamingSession:
                         rms=rms,
                         extra={"empty": True, **({"usage": usage} if usage else {})},
                     )
+                self._notify_observer(
+                    self._on_segment_event,
+                    {
+                        "kind": "empty",
+                        "index": len(self._segments),
+                        "text": "",
+                        "raw": "",
+                        "accumulated": self._joined(),
+                        "audio_sec": round(audio_sec, 2),
+                        "transcribe_sec": round(dt, 2),
+                        "fallback": fallback_exhausted,
+                        "rejected": False,
+                    },
+                )
                 self._notify_observer(self._on_segment_done)
                 continue
 
@@ -681,6 +729,20 @@ class StreamingSession:
             )
 
             self._notify_observer(self._on_partial, processed, self._joined())
+            self._notify_observer(
+                self._on_segment_event,
+                {
+                    "kind": "segment",
+                    "index": seg_num,
+                    "text": processed,
+                    "raw": raw_text,
+                    "accumulated": self._joined(),
+                    "audio_sec": round(audio_sec, 2),
+                    "transcribe_sec": round(dt, 2),
+                    "fallback": False,
+                    "rejected": False,
+                },
+            )
             self._notify_observer(self._on_segment_done)
 
     @staticmethod
