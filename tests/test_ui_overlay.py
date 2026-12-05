@@ -15,7 +15,11 @@ from asr_input.ui.overlay import (
     WaveformSmoother,
     format_subtitle_lines,
 )
-from asr_input.ui.win32_overlay import clamp_to_work_area, compute_companion_position
+from asr_input.ui.win32_overlay import (
+    clamp_to_work_area,
+    compute_companion_position,
+    snap_horizontal_center,
+)
 
 
 def test_clamp_to_work_area_keeps_window_on_screen():
@@ -30,6 +34,13 @@ def test_compute_companion_position_places_above_or_flips_below():
     assert compute_companion_position(700, 20, 300, 36, 400, 50, 1920, 1080) == (650, 62)
     # Near left edge: clamped inside margin
     assert compute_companion_position(0, 900, 200, 36, 400, 50, 1920, 1080) == (12, 844)
+
+
+def test_snap_horizontal_center_snaps_within_threshold():
+    # Centered x for 280px bar on 1920px screen is 820
+    assert snap_horizontal_center(832, 280, 1920, threshold=24) == (820, True)
+    assert snap_horizontal_center(796, 280, 1920, threshold=24) == (820, True)
+    assert snap_horizontal_center(780, 280, 1920, threshold=24) == (780, False)
 
 
 def test_visibility_controller_handles_active_hold_hover_and_hide():
@@ -101,7 +112,7 @@ def test_headless_floating_overlay_and_demo_run_cleanly():
 
 
 def test_overlay_drag_persists_position_and_subtitle_stays_hidden_without_text():
-    saved_positions: list[tuple[int, int]] = []
+    saved_positions: list[tuple[int | None, int | None]] = []
     bus = UIEventBus()
     actions = UIActions(
         save_overlay_position=lambda x, y: saved_positions.append((x, y)) or {"ok": True}
@@ -109,7 +120,7 @@ def test_overlay_drag_persists_position_and_subtitle_stays_hidden_without_text()
     overlay = FloatingOverlay(
         bus,
         actions=actions,
-        config=OverlayConfig(enabled=True, theme="frost", style="bar", headless=True),
+        config=OverlayConfig(enabled=True, theme="smoke", style="pill", headless=True),
     )
     overlay.start()
     try:
@@ -121,28 +132,70 @@ def test_overlay_drag_persists_position_and_subtitle_stays_hidden_without_text()
         # Empty recording does not open subtitle window
         assert overlay.subtitle_shown is False
 
-        # Simulate dragging from (400, 800) by (+120, -250) on Tk thread via direct helper
+        # Simulate dragging to an off-center position (220, 550) on Tk thread
         done = threading.Event()
         drag_result: dict = {}
 
         def _simulate_drag():
-            overlay._pos_x = 400
+            overlay._pos_x = 200
             overlay._pos_y = 800
-            overlay._on_drag_start(SimpleNamespace(x_root=410, y_root=810))
-            overlay._on_drag_motion(SimpleNamespace(x_root=530, y_root=560))
+            overlay._centered_x = False
+            overlay._on_drag_start(SimpleNamespace(x_root=210, y_root=810))
+            overlay._on_drag_motion(SimpleNamespace(x_root=230, y_root=560))
             overlay._on_drag_end(None)
             overlay._render_snapshot(overlay.last_snapshot)
             drag_result["pos"] = (overlay._pos_x, overlay._pos_y)
             drag_result["cfg_pos"] = (overlay._config.pos_x, overlay._config.pos_y)
+            drag_result["centered_x"] = overlay._centered_x
+
+            # Hovering must not change packed buttons or bar width
+            before_children = tuple(overlay._action_frame.pack_slaves())
+            before_w = overlay._last_bar_geom[2]
+            overlay._set_hovering(True)
+            overlay._render_snapshot(overlay.last_snapshot)
+            drag_result["hover_children_same"] = (
+                tuple(overlay._action_frame.pack_slaves()) == before_children
+            )
+            drag_result["hover_width_same"] = overlay._last_bar_geom[2] == before_w
+            overlay._set_hovering(False)
+
+            # Dragging near screen horizontal center snaps and sets _centered_x = True
+            sw = overlay._root.winfo_screenwidth()
+            bar_w = overlay._last_bar_geom[2]
+            centered_x = (sw - bar_w) // 2
+            overlay._pos_x = centered_x + 12
+            overlay._pos_y = 550
+            overlay._on_drag_start(SimpleNamespace(x_root=centered_x + 20, y_root=560))
+            overlay._on_drag_motion(SimpleNamespace(x_root=centered_x + 18, y_root=560))
+            overlay._on_drag_end(None)
+            drag_result["snapped_centered"] = overlay._centered_x
+            drag_result["snapped_cfg"] = (overlay._config.pos_x, overlay._config.pos_y)
+
+            # Re-drag off-center then call center_horizontally() to verify vertical pos kept
+            overlay._pos_x = 220
+            overlay._pos_y = 540
+            overlay._centered_x = False
+            overlay.center_horizontally()
+            drag_result["manual_center"] = (
+                overlay._centered_x,
+                overlay._pos_x,
+                overlay._pos_y,
+            )
             done.set()
 
         overlay._root.after(0, _simulate_drag)
         assert done.wait(timeout=2.0)
-        assert drag_result["pos"] == (520, 550)
-        assert drag_result["cfg_pos"] == (520, 550)
-        assert saved_positions == [(520, 550)]
+        assert drag_result["pos"] == (220, 550)
+        assert drag_result["cfg_pos"] == (220, 550)
+        assert drag_result["centered_x"] is False
+        assert drag_result["hover_children_same"] is True
+        assert drag_result["hover_width_same"] is True
+        assert drag_result["snapped_centered"] is True
+        assert drag_result["snapped_cfg"] == (None, 550)
+        assert drag_result["manual_center"] == (True, None, 540)
+        assert saved_positions == [(220, 550), (None, 550)]
 
-        # Subtitle window appears once actual recognized text arrives
+        # Subtitle window appears once actual recognized text arrives and stays left-aligned
         bus.record_segment_event(
             {
                 "kind": "segment",
@@ -155,11 +208,12 @@ def test_overlay_drag_persists_position_and_subtitle_stays_hidden_without_text()
         while time.monotonic() < deadline and not overlay.subtitle_shown:
             time.sleep(0.02)
         assert overlay.subtitle_shown is True
+        assert "center" not in overlay._subtitle_box.tag_names()
 
-        # Live config update preserves dragged position when new config has pos_x=None
+        # Live config update preserves vertical pos and horizontal centering
         overlay.update_config(OverlayConfig(theme="glass", style="pill", headless=True))
-        assert overlay._pos_x == 520
-        assert overlay._pos_y == 550
+        assert overlay._pos_y == 540
+        assert overlay._centered_x is True
 
         overlay.reset_position()
         assert overlay._pos_x is None

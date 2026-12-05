@@ -44,6 +44,20 @@ def clamp_to_work_area(
     return max(min_x, min(int(x), max_x)), max(min_y, min(int(y), max_y))
 
 
+def snap_horizontal_center(
+    x: int,
+    width: int,
+    screen_w: int,
+    *,
+    threshold: int = 24,
+) -> tuple[int, bool]:
+    """Snap `x` to horizontal center when within `threshold` pixels."""
+    centered_x = (int(screen_w) - max(1, int(width))) // 2
+    if abs(int(x) - centered_x) <= max(0, int(threshold)):
+        return centered_x, True
+    return int(x), False
+
+
 def compute_companion_position(
     bar_x: int,
     bar_y: int,

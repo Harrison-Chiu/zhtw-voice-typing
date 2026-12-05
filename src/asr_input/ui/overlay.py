@@ -16,6 +16,7 @@ from asr_input.ui.win32_overlay import (
     compute_companion_position,
     get_root_hwnd,
     set_window_noactivate,
+    snap_horizontal_center,
 )
 
 WAVEFORM_BAR_COUNT = 14
@@ -136,14 +137,14 @@ PHASE_TITLES: dict[str, str] = {
 
 
 def resolve_theme(name: str) -> dict[str, Any]:
-    """Return theme palette dict, falling back to `frost`."""
-    return OVERLAY_THEMES.get(str(name).strip().lower(), OVERLAY_THEMES["frost"])
+    """Return theme palette dict, falling back to `smoke`."""
+    return OVERLAY_THEMES.get(str(name).strip().lower(), OVERLAY_THEMES["smoke"])
 
 
 def resolve_style(name: str) -> str:
     """Return validated overlay style (`bar` or `pill`)."""
     cleaned = str(name).strip().lower()
-    return cleaned if cleaned in OVERLAY_STYLES else "bar"
+    return cleaned if cleaned in OVERLAY_STYLES else "pill"
 
 
 @dataclass(frozen=True)
@@ -157,8 +158,8 @@ class OverlayConfig:
     pos_x: int | None = None
     pos_y: int | None = None
     show_when_loading: bool = True
-    theme: str = "frost"
-    style: str = "bar"
+    theme: str = "smoke"
+    style: str = "pill"
     click_through_subtitle: bool = True
     headless: bool = False
 
@@ -360,11 +361,14 @@ class FloatingOverlay:
         self._subtitle_shown = False
         self._pos_x: int | None = self._config.pos_x
         self._pos_y: int | None = self._config.pos_y
-        self._last_bar_geom: tuple[int, int, int, int] = (0, 0, 260, 36)
+        self._centered_x: bool = self._config.pos_x is None
+        self._last_bar_geom: tuple[int, int, int, int] = (0, 0, 272, 36)
         self._drag_origin: tuple[int, int, int, int] | None = None
         self._last_edit_job_id: str | None = None
         self._config_dirty = False
         self._position_dirty = False
+        self._current_bar_alpha: float = self._compute_target_bar_alpha()
+        self._last_sub_alpha: float = -1.0
 
         # Tk widget refs (populated and destroyed inside Tk thread only)
         self._container: Any = None
@@ -381,8 +385,7 @@ class FloatingOverlay:
         self._btn_cancel: Any = None
         self._btn_copy: Any = None
         self._btn_edit: Any = None
-        self._btn_preview_toggle: Any = None
-        self._btn_workbench: Any = None
+        self._context_menu: Any = None
         self._edit_frame: Any = None
         self._edit_text: Any = None
         self._edit_hint: Any = None
@@ -410,17 +413,30 @@ class FloatingOverlay:
 
     def update_config(self, config: OverlayConfig) -> None:
         self._config = config
-        if config.pos_x is not None and config.pos_y is not None:
+        if config.pos_x is not None:
             self._pos_x = config.pos_x
+            self._centered_x = False
+        if config.pos_y is not None:
             self._pos_y = config.pos_y
+            if config.pos_x is None:
+                self._pos_x = None
+                self._centered_x = True
         self._visibility.result_hold_sec = max(0.5, float(config.result_hold_sec))
         self._visibility.show_when_loading = config.show_when_loading
         self._config_dirty = True
+
+    def center_horizontally(self) -> None:
+        """Align floating bar horizontally to screen center, keeping current vertical pos."""
+        self._centered_x = True
+        self._pos_x = None
+        self._config = replace(self._config, pos_x=None, pos_y=self._pos_y)
+        self._position_dirty = True
 
     def reset_position(self) -> None:
         """Reset floating bar back to default bottom-center position."""
         self._pos_x = None
         self._pos_y = None
+        self._centered_x = True
         self._config = replace(self._config, pos_x=None, pos_y=None)
         self._position_dirty = True
 
@@ -514,8 +530,7 @@ class FloatingOverlay:
         self._btn_cancel = None
         self._btn_copy = None
         self._btn_edit = None
-        self._btn_preview_toggle = None
-        self._btn_workbench = None
+        self._context_menu = None
         self._edit_frame = None
         self._edit_text = None
         self._edit_hint = None
@@ -529,6 +544,7 @@ class FloatingOverlay:
         widget.bind("<ButtonPress-1>", self._on_drag_start)
         widget.bind("<B1-Motion>", self._on_drag_motion)
         widget.bind("<ButtonRelease-1>", self._on_drag_end)
+        widget.bind("<Button-3>", self._on_context_menu)
 
     def _build_widgets(self, root, subtitle_win, tk) -> None:
         palette = resolve_theme(self._config.theme)
@@ -554,6 +570,7 @@ class FloatingOverlay:
         )
         self._grip_lbl.pack(side="left", padx=(0, 4))
         self._bind_drag(self._grip_lbl)
+        self._grip_lbl.bind("<Double-Button-1>", lambda _e: self._on_menu_center_h())
 
         self._dot_canvas = tk.Canvas(
             self._header,
@@ -577,6 +594,7 @@ class FloatingOverlay:
         )
         self._status_lbl.pack(side="left")
         self._bind_drag(self._status_lbl)
+        self._status_lbl.bind("<Double-Button-1>", lambda _e: self._on_menu_center_h())
 
         self._wave_canvas = tk.Canvas(
             self._header,
@@ -638,15 +656,20 @@ class FloatingOverlay:
         self._btn_edit = tk.Button(
             self._action_frame, text="微調", command=self._on_click_edit, **btn_style
         )
-        self._btn_preview_toggle = tk.Button(
-            self._action_frame,
-            text="預覽:關",
-            command=self._on_click_preview_toggle,
-            **btn_style,
+
+        self._context_menu = tk.Menu(root, tearoff=0)
+        self._context_menu.add_command(label="開啟操作工作台", command=self._on_click_workbench)
+        self._context_menu.add_command(
+            label="切換送出前預覽編輯", command=self._on_click_preview_toggle
         )
-        self._btn_workbench = tk.Button(
-            self._action_frame, text="工作台", command=self._on_click_workbench, **btn_style
+        self._context_menu.add_separator()
+        self._context_menu.add_command(
+            label="水平置中（維持目前高度）", command=self._on_menu_center_h
         )
+        self._context_menu.add_command(
+            label="重設位置（回底部中央）", command=self._on_menu_reset_pos
+        )
+        self._context_menu.add_command(label="隱藏浮動條", command=self._on_menu_hide)
 
         # --- Alert banner (hidden unless warning/error) ---
         self._alert_lbl = tk.Label(
@@ -777,27 +800,43 @@ class FloatingOverlay:
                 round_small=False,
             )
 
-    def _update_window_alphas(self) -> None:
-        if self._root is None:
-            return
+    def _compute_target_bar_alpha(self) -> float:
         palette = resolve_theme(self._config.theme)
         bar_alpha = (
             float(self._config.hover_opacity)
             if (self._hovering or self._editing)
             else float(self._config.opacity) * float(palette["bar_alpha_scale"])
         )
-        bar_alpha = max(0.30, min(1.0, bar_alpha))
+        return max(0.30, min(1.0, bar_alpha))
+
+    def _update_window_alphas(self, *, immediate: bool = False) -> None:
+        if self._root is None:
+            return
+        palette = resolve_theme(self._config.theme)
+        target_bar = self._compute_target_bar_alpha()
+        if immediate:
+            self._current_bar_alpha = target_bar
+        else:
+            diff = target_bar - self._current_bar_alpha
+            if abs(diff) < 0.008:
+                self._current_bar_alpha = target_bar
+            else:
+                self._current_bar_alpha += diff * 0.32
+        try:
+            self._root.attributes("-alpha", round(self._current_bar_alpha, 3))
+        except Exception:
+            pass
+
         sub_alpha = max(
             0.25,
             min(1.0, float(self._config.subtitle_opacity) * float(palette["sub_alpha_scale"])),
         )
-        try:
-            self._root.attributes("-alpha", bar_alpha)
-        except Exception:
-            pass
-        if self._subtitle_win is not None:
+        if self._subtitle_win is not None and (
+            immediate or abs(sub_alpha - self._last_sub_alpha) >= 0.005
+        ):
+            self._last_sub_alpha = sub_alpha
             try:
-                self._subtitle_win.attributes("-alpha", sub_alpha)
+                self._subtitle_win.attributes("-alpha", round(sub_alpha, 3))
             except Exception:
                 pass
 
@@ -837,17 +876,6 @@ class FloatingOverlay:
         )
         self._btn_copy.configure(**common_btn)
         self._btn_edit.configure(**common_btn)
-        self._btn_workbench.configure(**common_btn)
-        self._btn_preview_toggle.configure(
-            bg=palette["preview_on_bg"]
-            if self._latest_snapshot.preview_before_copy
-            else palette["surface"],
-            fg=palette["preview_on_fg"]
-            if self._latest_snapshot.preview_before_copy
-            else palette["text"],
-            activebackground=palette["btn_hover"],
-            activeforeground=palette["text"],
-        )
 
         self._edit_frame.configure(bg=palette["surface"])
         self._edit_hint.configure(bg=palette["surface"], fg=palette["dim"])
@@ -873,7 +901,7 @@ class FloatingOverlay:
             self._subtitle_box.tag_configure("latest", foreground=palette["latest"])
             self._subtitle_box.tag_configure("status", foreground=palette["status"])
 
-        self._update_window_alphas()
+        self._update_window_alphas(immediate=True)
         if apply_win32 and not self._config.headless:
             self._apply_win32_styles()
 
@@ -882,24 +910,34 @@ class FloatingOverlay:
             return
         self._root.update_idletasks()
         style = resolve_style(self._config.style)
-        min_w = 180 if style == "pill" else 220
+        min_w = 272 if style == "pill" else 280
         w = max(min_w, min(self._config.max_width, self._root.winfo_reqwidth()))
         h = max(34, self._root.winfo_reqheight())
         sw = self._root.winfo_screenwidth()
         sh = self._root.winfo_screenheight()
 
-        if self._pos_x is not None and self._pos_y is not None:
-            old_x, old_y, _old_w, old_h = self._last_bar_geom
-            # Keep bottom edge anchored when height grows/shrinks in lower half of screen.
+        old_x, old_y, old_w, old_h = self._last_bar_geom
+        if self._pos_y is not None:
             anchor_y = self._pos_y
             if old_h > 0 and old_h != h and (old_y + old_h / 2.0) >= (sh / 2.0):
                 anchor_y = old_y + old_h - h
-            x, y = clamp_to_work_area(self._pos_x, anchor_y, w, h, sw, sh)
-            self._pos_x, self._pos_y = x, y
         else:
-            x = (sw - w) // 2
-            y = sh - h - 72
-            x, y = clamp_to_work_area(x, y, w, h, sw, sh)
+            anchor_y = sh - h - 72
+
+        if self._centered_x or self._pos_x is None:
+            anchor_x = (sw - w) // 2
+        else:
+            anchor_x = self._pos_x
+            if old_w > 0 and old_w != w:
+                anchor_x = old_x + (old_w - w) // 2
+
+        x, y = clamp_to_work_area(anchor_x, anchor_y, w, h, sw, sh)
+        if self._centered_x:
+            self._pos_x = None
+        else:
+            self._pos_x = x
+        if self._pos_y is not None:
+            self._pos_y = y
 
         self._last_bar_geom = (x, y, w, h)
         self._root.geometry(f"{w}x{h}+{x}+{y}")
@@ -958,6 +996,7 @@ class FloatingOverlay:
             self._render_snapshot(snap)
 
         self._animate_wave(snap)
+        self._update_window_alphas()
         self._apply_visibility(snap)
         if self._root is not None:
             self._root.after(33, self._poll_tick)
@@ -967,20 +1006,21 @@ class FloatingOverlay:
             return
         palette = resolve_theme(self._config.theme)
         color = PHASE_COLORS.get(snap.phase, "#607D8B")
+        if snap.recording and snap.transcribing:
+            color = "#FB8C00"
         if self._dot_canvas is not None and self._dot_id is not None:
             self._dot_canvas.itemconfigure(self._dot_id, fill=color)
 
-        parts = [PHASE_TITLES.get(snap.phase, snap.phase)]
         if snap.recording:
-            parts.append(_format_elapsed(snap.capture_elapsed_sec))
+            parts = ["錄音", _format_elapsed(snap.capture_elapsed_sec)]
             if snap.vad_segment_count:
                 parts.append(f"{snap.vad_segment_count}段")
-        elif snap.phase in {"loading", "starting"} and snap.model_load_elapsed_sec > 0:
-            parts.append(f"{snap.model_load_elapsed_sec:.0f}s")
-        elif snap.phase == "copied" and snap.accumulated_text.strip():
-            parts.append(f"{len(snap.accumulated_text.strip())}字")
-        if snap.transcribing and snap.recording:
-            parts.append("辨識中")
+        else:
+            parts = [PHASE_TITLES.get(snap.phase, snap.phase)]
+            if snap.phase in {"loading", "starting"} and snap.model_load_elapsed_sec > 0:
+                parts.append(f"{snap.model_load_elapsed_sec:.0f}s")
+            elif snap.phase == "copied" and snap.accumulated_text.strip():
+                parts.append(f"{len(snap.accumulated_text.strip())}字")
         self._status_lbl.configure(text=" · ".join(parts))
 
         badges: list[str] = []
@@ -992,29 +1032,15 @@ class FloatingOverlay:
             badges.append(f"待試{snap.failed_jobs}")
         self._badge_lbl.configure(text=" ".join(badges))
 
-        # Action buttons visibility: minimal by default, full utilities on hover
-        for btn in (
-            self._btn_cancel,
-            self._btn_copy,
-            self._btn_edit,
-            self._btn_preview_toggle,
-            self._btn_workbench,
-        ):
+        # Action buttons stay constant across hover so bar width never jumps
+        for btn in (self._btn_cancel, self._btn_copy, self._btn_edit):
             btn.pack_forget()
 
-        self._btn_preview_toggle.configure(
-            text="預覽:開" if snap.preview_before_copy else "預覽:關",
-            bg=palette["preview_on_bg"] if snap.preview_before_copy else palette["surface"],
-            fg=palette["preview_on_fg"] if snap.preview_before_copy else palette["text"],
-        )
         if snap.recording:
-            self._btn_cancel.pack(side="left", padx=(0, 3))
+            self._btn_cancel.pack(side="left", padx=(0, 2))
         elif snap.accumulated_text.strip() and not self._editing:
             self._btn_copy.pack(side="left", padx=(0, 3))
-            self._btn_edit.pack(side="left", padx=(0, 3))
-        if self._hovering and not self._editing:
-            self._btn_preview_toggle.pack(side="left", padx=(0, 3))
-            self._btn_workbench.pack(side="left")
+            self._btn_edit.pack(side="left")
 
         # Warning / error banner
         if snap.error:
@@ -1094,7 +1120,9 @@ class FloatingOverlay:
             tick=self._tick,
         )
         color = PHASE_COLORS.get(snap.phase, "#607D8B")
-        if snap.recording and snap.vad_speaking and not snap.transcribing:
+        if snap.recording and snap.transcribing:
+            color = "#FB8C00"
+        elif snap.recording and snap.vad_speaking:
             color = "#FF6B6B"
         for idx, value in enumerate(bars):
             bar_id = self._wave_bars[idx]
@@ -1168,14 +1196,16 @@ class FloatingOverlay:
             return
         self._hovering = value
         self._update_window_alphas()
-        if self._root is not None and self._status_lbl is not None:
-            self._render_snapshot(self._latest_snapshot)
 
     def _on_drag_start(self, event) -> None:
         if self._root is None:
             return
-        wx = self._pos_x if self._pos_x is not None else self._root.winfo_x()
-        wy = self._pos_y if self._pos_y is not None else self._root.winfo_y()
+        wx = self._pos_x if self._pos_x is not None else self._last_bar_geom[0]
+        if wx == 0 and self._root.winfo_x():
+            wx = self._root.winfo_x()
+        wy = self._pos_y if self._pos_y is not None else self._last_bar_geom[1]
+        if wy == 0 and self._root.winfo_y():
+            wy = self._root.winfo_y()
         self._drag_origin = (event.x_root, event.y_root, wx, wy)
 
     def _on_drag_motion(self, event) -> None:
@@ -1189,10 +1219,12 @@ class FloatingOverlay:
         bar_w = max(self._last_bar_geom[2], self._root.winfo_width())
         bar_h = max(self._last_bar_geom[3], self._root.winfo_height())
         cx, cy = clamp_to_work_area(nx, ny, bar_w, bar_h, sw, sh)
-        self._pos_x = cx
+        snapped_x, snapped = snap_horizontal_center(cx, bar_w, sw, threshold=24)
+        self._centered_x = snapped
+        self._pos_x = snapped_x
         self._pos_y = cy
-        self._last_bar_geom = (cx, cy, bar_w, bar_h)
-        self._root.geometry(f"+{cx}+{cy}")
+        self._last_bar_geom = (snapped_x, cy, bar_w, bar_h)
+        self._root.geometry(f"+{snapped_x}+{cy}")
         self._position_subtitle_window()
 
     def _on_drag_end(self, _event) -> None:
@@ -1204,8 +1236,38 @@ class FloatingOverlay:
         else:
             x, y = self._root.winfo_x(), self._root.winfo_y()
             self._pos_x, self._pos_y = x, y
-        self._config = replace(self._config, pos_x=x, pos_y=y)
-        self._actions.dispatch("save_overlay_position", x, y)
+        if self._centered_x:
+            self._pos_x = None
+            self._config = replace(self._config, pos_x=None, pos_y=y)
+            self._actions.dispatch("save_overlay_position", None, y)
+        else:
+            self._config = replace(self._config, pos_x=x, pos_y=y)
+            self._actions.dispatch("save_overlay_position", x, y)
+
+    def _on_context_menu(self, event) -> None:
+        if self._context_menu is None or self._config.headless:
+            return
+        preview_label = (
+            "✓ 送出前預覽編輯"
+            if self._latest_snapshot.preview_before_copy
+            else "切換送出前預覽編輯"
+        )
+        try:
+            self._context_menu.entryconfigure(1, label=preview_label)
+            self._context_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self._context_menu.grab_release()
+
+    def _on_menu_center_h(self) -> None:
+        self.center_horizontally()
+        self._actions.dispatch("save_overlay_position", None, self._pos_y)
+
+    def _on_menu_reset_pos(self) -> None:
+        self.reset_position()
+        self._actions.dispatch("save_overlay_position", None, None)
+
+    def _on_menu_hide(self) -> None:
+        self._actions.dispatch("toggle_overlay", False)
 
     def _on_click_cancel(self) -> None:
         self._actions.dispatch("cancel_recording")

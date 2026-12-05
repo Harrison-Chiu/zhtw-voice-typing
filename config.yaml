@@ -116,8 +116,8 @@ lifecycle:
 ui:
   overlay:
     enabled: true             # 顯示無焦點置頂浮動字幕條 HUD
-    theme: "frost"            # 外觀主題：frost（淺霧）/ smoke（深霧）/ glass（極簡透）
-    style: "bar"              # 視窗造型：bar（細長條）/ pill（極簡膠囊）
+    theme: "smoke"            # 外觀主題：smoke（深霧）/ frost（淺霧）/ glass（極簡透）
+    style: "pill"             # 視窗造型：pill（極簡膠囊）/ bar（細長條）
     opacity: 0.72             # 平常控制條不透明度（0.30 - 1.00）
     hover_opacity: 0.94       # 滑鼠移入或編輯時不透明度
     subtitle_opacity: 0.64    # 浮動字幕窗不透明度（0.25 - 1.00）

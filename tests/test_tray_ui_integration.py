@@ -288,6 +288,10 @@ def test_tray_overlay_appearance_and_position_persistence(tmp_path):
     assert app._overlay_style == "pill"
     assert app._build_overlay_config().theme == "smoke"
 
+    app._center_overlay_horizontally()
+    centered_cfg = app._build_overlay_config()
+    assert (centered_cfg.pos_x, centered_cfg.pos_y) == (None, 640)
+
     app._reset_overlay_position()
     reset_cfg = app._build_overlay_config()
     assert (reset_cfg.pos_x, reset_cfg.pos_y) == (None, None)

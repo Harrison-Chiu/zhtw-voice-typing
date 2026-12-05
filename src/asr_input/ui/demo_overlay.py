@@ -18,8 +18,8 @@ def run_demo(
     *,
     headless: bool = False,
     speed: float = 1.0,
-    theme: str = "frost",
-    style: str = "bar",
+    theme: str = "smoke",
+    style: str = "pill",
     opacity: float | None = None,
     subtitle_opacity: float | None = None,
 ) -> list[str]:
@@ -142,14 +142,14 @@ def main() -> None:
     parser.add_argument(
         "--theme",
         choices=("frost", "smoke", "glass"),
-        default="frost",
-        help="外觀主題（預設 frost）",
+        default="smoke",
+        help="外觀主題（預設 smoke）",
     )
     parser.add_argument(
         "--style",
         choices=("bar", "pill"),
-        default="bar",
-        help="視窗造型（預設 bar）",
+        default="pill",
+        help="視窗造型（預設 pill）",
     )
     parser.add_argument("--opacity", type=float, default=None, help="控制條平常不透明度")
     parser.add_argument("--subtitle-opacity", type=float, default=None, help="字幕窗不透明度")

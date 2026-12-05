@@ -288,8 +288,8 @@ class TrayApp:
         self._last_bus_level_push_at = 0.0
         self._preview_before_copy = False
         self._overlay_enabled = True
-        self._overlay_theme = "frost"
-        self._overlay_style = "bar"
+        self._overlay_theme = "smoke"
+        self._overlay_style = "pill"
         self._menu_update_pending = False
         self._overlay: Any = None
         self._workbench_server: Any = None
@@ -1749,9 +1749,12 @@ class TrayApp:
         if self._history_store is not None:
             saved_x = self._history_store.get_setting("overlay_pos_x")
             saved_y = self._history_store.get_setting("overlay_pos_y")
-            if saved_x and saved_y:
+            if saved_x:
                 with contextlib.suppress(ValueError):
-                    pos_x, pos_y = int(saved_x), int(saved_y)
+                    pos_x = int(saved_x)
+            if saved_y:
+                with contextlib.suppress(ValueError):
+                    pos_y = int(saved_y)
 
         self._overlay_theme = str(cfg.get("theme", self._overlay_theme))
         self._overlay_style = str(cfg.get("style", self._overlay_style))
@@ -1772,13 +1775,13 @@ class TrayApp:
 
     def _overlay_appearance_menu_items(self) -> tuple[pystray.MenuItem, ...]:
         themes = (
-            ("frost", "主題：淺霧 (frost)"),
             ("smoke", "主題：深霧 (smoke)"),
+            ("frost", "主題：淺霧 (frost)"),
             ("glass", "主題：極簡透 (glass)"),
         )
         styles = (
-            ("bar", "造型：細長條 (bar)"),
             ("pill", "造型：極簡膠囊 (pill)"),
+            ("bar", "造型：細長條 (bar)"),
         )
 
         def make_theme_action(value: str):
@@ -1805,6 +1808,9 @@ class TrayApp:
             for key, label in styles
         )
         items.append(pystray.Menu.SEPARATOR)
+        items.append(
+            pystray.MenuItem("水平置中（維持目前高度）", self._on_center_overlay_horizontally)
+        )
         items.append(pystray.MenuItem("重設位置（回底部中央）", self._on_reset_overlay_position))
         return tuple(items)
 
@@ -1830,6 +1836,16 @@ class TrayApp:
             if self._tray is not None:
                 self._set_tray_visual(update_menu=True)
         return {"ok": True, "theme": self._overlay_theme, "style": self._overlay_style}
+
+    def _on_center_overlay_horizontally(self, icon, item) -> None:
+        self._center_overlay_horizontally()
+
+    def _center_overlay_horizontally(self) -> dict[str, Any]:
+        if self._history_store is not None:
+            self._history_store.set_setting("overlay_pos_x", "")
+        if self._overlay is not None:
+            self._overlay.center_horizontally()
+        return {"ok": True}
 
     def _on_reset_overlay_position(self, icon, item) -> None:
         self._reset_overlay_position()
@@ -1975,11 +1991,11 @@ class TrayApp:
             self._set_tray_visual(update_menu=True)
         return {"ok": True, "overlay_visible": self._overlay_enabled}
 
-    def _action_save_overlay_position(self, x: int, y: int) -> dict[str, Any]:
+    def _action_save_overlay_position(self, x: int | None, y: int | None) -> dict[str, Any]:
         if self._history_store is not None:
-            self._history_store.set_setting("overlay_pos_x", str(int(x)))
-            self._history_store.set_setting("overlay_pos_y", str(int(y)))
-        return {"ok": True, "x": int(x), "y": int(y)}
+            self._history_store.set_setting("overlay_pos_x", "" if x is None else str(int(x)))
+            self._history_store.set_setting("overlay_pos_y", "" if y is None else str(int(y)))
+        return {"ok": True, "x": x, "y": y}
 
     def _action_open_workbench(self, _tab: str | None = None) -> dict[str, Any]:
         from asr_input.config import DEFAULT_CONFIG_PATH, PROJECT_ROOT

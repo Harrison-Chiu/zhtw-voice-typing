@@ -82,6 +82,10 @@ def test_config_editor_updates_overlay_appearance_fields(tmp_path):
     cfg_path = tmp_path / "config.yaml"
     cfg_path.write_text("ui:\n  overlay:\n    enabled: true\n", encoding="utf-8")
 
+    default_items = {item["key"]: item for item in read_settings_view(cfg_path)["items"]}
+    assert default_items["ui.overlay.theme"]["value"] == "smoke"
+    assert default_items["ui.overlay.style"]["value"] == "pill"
+
     res = update_config_yaml(
         cfg_path,
         {
