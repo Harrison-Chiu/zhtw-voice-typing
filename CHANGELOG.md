@@ -5,6 +5,13 @@
 
 ## 2026-12-05
 
+- docs(nightly): 2026-12-05 浮動字幕與操作介面收工報告與主檔同步（補跑完整 .venv pytest 466 passed 並分段 commit） (pending)
+- feat(tray): 整合浮動字幕條、操作工作台、錄音取消（ctrl+shift+backspace）與送出前預覽模式至 tray.py，並安全補齊 config.yaml 預設鍵 (7345963)
+- feat(ui): 新增本機安全 HTTP+SSE 操作工作台伺服器（workbench_server.py、workbench.py）與四合一離線 SPA（src/asr_input/ui/static/*） (75d53fb)
+- feat(ui): 新增純 Python 歷史檢索與單段裁切播音、修正提煉與 tw_dict 影響預覽、後期處理實驗室與安全設定編輯器，抽離 build_text_pipeline() 並修正 history_store.py:analysis_entries() 被捨棄段誤顯 (a34b88d)
+- feat(ui): 實作無焦點置頂浮動字幕條 HUD（overlay.py、win32_overlay.py）與離線示範（demo_overlay.py） (4e30503)
+- feat(ui): 新增錄音取消生命週期（LifecycleMachine.cancel_capture、RecordingSession.abort）、VAD/串流事件勾子與純 Python UIEventBus／UIActions (58bb420)
+- docs(ui): 建立三層操作介面架構規格 docs/ui-architecture-plan.md 與 2026-12-05 執行計畫 (20d4045)
 - docs(nightly): 2026-12-05 非 GPU 自動任務收尾：彙整 `report.md` 與待決策清單，更新 `TODO.md`（階段 2、第 15/20/21 項、H 線第 1 項）、`docs/roadmap.md`（E 線）與 `CHANGELOG.md` (c30e8a7)
 - docs(ui): 盤點 D/E/F/第 16 項久遠介面待辦與唯讀日常使用數據（2,979 jobs、avg 38.7/天），找出 `scripts/build_log_viewer.py` 與 `analysis_entries()` 5 處退化落差並產出 `docs/nightly/2026-12-05_非GPU分析收尾與介面盤點/ui_tray_proposals.md` (95a40d3)
 - docs: 核對 2026-10-14 紀錄品質報告 9 題去處、刪除殘留 `grep.exe.stackdump`，並補記 `docs/index.html` L510 vs L381 矛盾至 `docs/index-html-gaps.md` (5aae882)

@@ -22,7 +22,9 @@
 ```bash
 uv sync                              # 安裝依賴
 uv run python -m asr_input.main      # 啟動 CLI（麥克風錄音→辨識）
-uv run python -m asr_input.tray      # 啟動 System Tray 版（全域快捷鍵）
+uv run python -m asr_input.tray      # 啟動 System Tray 版（全域快捷鍵＋浮動字幕條）
+uv run python -m asr_input.ui.workbench      # 獨立啟動操作工作台（歷史／修正／實驗室／設定）
+uv run python -m asr_input.ui.demo_overlay   # 離線示範浮動字幕條 HUD（不需 GPU 或麥克風）
 uv run python scripts/test_audio_file.py  # 用音檔測試（不需要麥克風）
 uv run ruff check src/               # lint 檢查
 uv run ruff format src/              # 格式化
@@ -196,6 +198,7 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
   呼叫端是 `scripts/migrate_audio_to_flac.py`；新錄音由 history 直接寫 FLAC，不經這裡（D26）
 - `src/asr_input/eval/manifest.py` — benchmark manifest 只放匿名 ID、標籤、時長、音訊 hash、split；音訊路徑與 gold 逐字稿只在 `data/logs/` 底下的私密對應檔，`validate_manifest()` 會拒絕帶路徑或逐字稿的項目
 - `src/asr_input/eval/environment.py` — benchmark 環境指紋走 `nvidia-smi` CLI，不 import torch；不收集主機名與家目錄路徑
+- `src/asr_input/ui/` — 三層介面層（`UIEventBus`、浮動字幕條 HUD、本機 HTTP+SSE 操作工作台）。**頂層維持純 Python 匯入**，不得在模組頂層匯入 `numpy`、`torch`、`soundfile` 或 `ctranslate2`，以維持 ~0.4s 冷啟動延遲；所有設定與歷史編修只寫進 `config.yaml`（保留註解＋`.bak`）或 `jobs.metadata_json`（不動 `SCHEMA_VERSION`）
 - `scripts/scan_error_candidates.py`、`build_review_queue.py`、`run_benchmark.py` — 輸出寫到 `data/logs/review/`、`data/logs/benchmark/`（gitignore，內含逐字稿）
 - `data/logs/history.sqlite3` — 2026-08-12 起 tray 的轉錄紀錄都在這裡（`jobs` → `segments` → `asr_attempts`），2026-10-13 起 CLI 版也寫這裡（`metadata_json` 的 `entry_point` 是 `cli`，一次錄音一段）。更早的 `data/logs/sessions/` 與 `transcripts.jsonl`
   已於 2026-10-13 用 `scripts/import_legacy_logs.py` 匯入：一次錄音一個 job，session 分段成為它的 segments，來源記在 `legacy_imports`
