@@ -14,7 +14,15 @@ from asr_input.ui.events import UIActions, UIEventBus
 from asr_input.ui.overlay import FloatingOverlay, OverlayConfig
 
 
-def run_demo(*, headless: bool = False, speed: float = 1.0) -> list[str]:
+def run_demo(
+    *,
+    headless: bool = False,
+    speed: float = 1.0,
+    theme: str = "frost",
+    style: str = "bar",
+    opacity: float | None = None,
+    subtitle_opacity: float | None = None,
+) -> list[str]:
     """Play a multi-stage scripted demonstration and return visited phases."""
     bus = UIEventBus()
     visited: list[str] = []
@@ -31,10 +39,22 @@ def run_demo(*, headless: bool = False, speed: float = 1.0) -> list[str]:
         return {"ok": True}
 
     actions = UIActions(copy_text=on_copy, cancel_recording=on_cancel)
+    cfg_kwargs: dict = {
+        "enabled": True,
+        "result_hold_sec": 2.0,
+        "theme": theme,
+        "style": style,
+        "headless": headless,
+    }
+    if opacity is not None:
+        cfg_kwargs["opacity"] = float(opacity)
+    if subtitle_opacity is not None:
+        cfg_kwargs["subtitle_opacity"] = float(subtitle_opacity)
+
     overlay = FloatingOverlay(
         bus,
         actions=actions,
-        config=OverlayConfig(enabled=True, result_hold_sec=2.0, headless=headless),
+        config=OverlayConfig(**cfg_kwargs),
     )
     overlay.start()
     try:
@@ -119,8 +139,29 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="ASR Input 浮動字幕條離線互動示範")
     parser.add_argument("--headless", action="store_true", help="以隱藏視窗模式驗證（不顯示視窗）")
     parser.add_argument("--speed", type=float, default=1.0, help="播放倍速（預設 1.0）")
+    parser.add_argument(
+        "--theme",
+        choices=("frost", "smoke", "glass"),
+        default="frost",
+        help="外觀主題（預設 frost）",
+    )
+    parser.add_argument(
+        "--style",
+        choices=("bar", "pill"),
+        default="bar",
+        help="視窗造型（預設 bar）",
+    )
+    parser.add_argument("--opacity", type=float, default=None, help="控制條平常不透明度")
+    parser.add_argument("--subtitle-opacity", type=float, default=None, help="字幕窗不透明度")
     args = parser.parse_args()
-    visited = run_demo(headless=args.headless, speed=args.speed)
+    visited = run_demo(
+        headless=args.headless,
+        speed=args.speed,
+        theme=args.theme,
+        style=args.style,
+        opacity=args.opacity,
+        subtitle_opacity=args.subtitle_opacity,
+    )
     print(f"Overlay demo completed phases: {' -> '.join(visited)}", flush=True)
 
 

@@ -252,3 +252,42 @@ def test_tray_reload_runtime_settings_updates_pipeline_and_hotkeys(tmp_path):
     assert app._idle_unload_sec == 15 * 60
     assert app._preview_before_copy is True
     assert app._pipeline.run("呃，測試") == "測試"
+
+
+def test_tray_overlay_appearance_and_position_persistence(tmp_path):
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(
+        "processing:\n"
+        "  opencc_config: s2t\n"
+        "ui:\n"
+        "  overlay:\n"
+        "    enabled: true\n"
+        '    theme: "frost"\n'
+        '    style: "bar"\n',
+        encoding="utf-8",
+    )
+
+    class FakeStore:
+        def __init__(self):
+            self.data: dict[str, str] = {"overlay_pos_x": "320", "overlay_pos_y": "640"}
+
+        def get_setting(self, key: str):
+            return self.data.get(key)
+
+        def set_setting(self, key: str, value: str):
+            self.data[key] = value
+
+    app = TrayApp()
+    app._history_store = FakeStore()
+    ov_cfg = app._build_overlay_config()
+    assert (ov_cfg.pos_x, ov_cfg.pos_y) == (320, 640)
+
+    res = app._set_overlay_appearance(theme="smoke", style="pill", config_path=cfg_path)
+    assert res == {"ok": True, "theme": "smoke", "style": "pill"}
+    assert app._overlay_theme == "smoke"
+    assert app._overlay_style == "pill"
+    assert app._build_overlay_config().theme == "smoke"
+
+    app._reset_overlay_position()
+    reset_cfg = app._build_overlay_config()
+    assert (reset_cfg.pos_x, reset_cfg.pos_y) == (None, None)

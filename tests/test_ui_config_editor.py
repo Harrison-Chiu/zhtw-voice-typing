@@ -70,3 +70,36 @@ def test_config_editor_rejects_unknown_keys_and_out_of_range_values(tmp_path):
         raise AssertionError("Expected ValueError")
     except ValueError:
         pass
+
+    try:
+        update_config_yaml(cfg_path, {"ui.overlay.theme": "neon"})
+        raise AssertionError("Expected ValueError")
+    except ValueError:
+        pass
+
+
+def test_config_editor_updates_overlay_appearance_fields(tmp_path):
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text("ui:\n  overlay:\n    enabled: true\n", encoding="utf-8")
+
+    res = update_config_yaml(
+        cfg_path,
+        {
+            "ui.overlay.theme": "glass",
+            "ui.overlay.style": "pill",
+            "ui.overlay.subtitle_opacity": 0.55,
+            "ui.overlay.click_through_subtitle": False,
+        },
+    )
+    assert set(res["updated_keys"]) == {
+        "ui.overlay.theme",
+        "ui.overlay.style",
+        "ui.overlay.subtitle_opacity",
+        "ui.overlay.click_through_subtitle",
+    }
+    view = read_settings_view(cfg_path)
+    items = {item["key"]: item for item in view["items"]}
+    assert items["ui.overlay.theme"]["value"] == "glass"
+    assert items["ui.overlay.style"]["value"] == "pill"
+    assert items["ui.overlay.subtitle_opacity"]["value"] == 0.55
+    assert items["ui.overlay.click_through_subtitle"]["value"] is False

@@ -7,7 +7,9 @@ import sys
 
 GWL_EXSTYLE = -20
 WS_EX_TOPMOST = 0x00000008
+WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_LAYERED = 0x00080000
 WS_EX_NOACTIVATE = 0x08000000
 
 SWP_NOSIZE = 0x0001
@@ -22,6 +24,7 @@ GA_ROOT = 2
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_ROUND = 2
+DWMWCP_ROUNDSMALL = 3
 
 
 def clamp_to_work_area(
@@ -41,6 +44,29 @@ def clamp_to_work_area(
     return max(min_x, min(int(x), max_x)), max(min_y, min(int(y), max_y))
 
 
+def compute_companion_position(
+    bar_x: int,
+    bar_y: int,
+    bar_w: int,
+    bar_h: int,
+    comp_w: int,
+    comp_h: int,
+    screen_w: int,
+    screen_h: int,
+    *,
+    gap: int = 6,
+    margin: int = 12,
+) -> tuple[int, int]:
+    """Place a companion window centered above the bar, flipping below if near screen top."""
+    x = int(bar_x) + (max(1, int(bar_w)) - max(1, int(comp_w))) // 2
+    y_above = int(bar_y) - max(1, int(comp_h)) - gap
+    if y_above >= margin:
+        y = y_above
+    else:
+        y = int(bar_y) + max(1, int(bar_h)) + gap
+    return clamp_to_work_area(x, y, comp_w, comp_h, screen_w, screen_h, margin=margin)
+
+
 def get_root_hwnd(widget) -> int | None:
     """Resolve the top-level Win32 HWND for a Tk widget."""
     if sys.platform != "win32" or widget is None:
@@ -53,8 +79,15 @@ def get_root_hwnd(widget) -> int | None:
         return None
 
 
-def apply_overlay_window_styles(hwnd: int | None, *, focusable: bool = False) -> bool:
-    """Apply topmost, toolwindow, optional WS_EX_NOACTIVATE, and Win11 rounded corners."""
+def apply_overlay_window_styles(
+    hwnd: int | None,
+    *,
+    focusable: bool = False,
+    click_through: bool = False,
+    dark_mode: bool = False,
+    round_small: bool = False,
+) -> bool:
+    """Apply topmost, toolwindow, optional click-through/noactivate, and Win11 DWM styles."""
     if sys.platform != "win32" or not hwnd:
         return False
     try:
@@ -65,6 +98,10 @@ def apply_overlay_window_styles(hwnd: int | None, *, focusable: bool = False) ->
             ex_style &= ~WS_EX_NOACTIVATE
         else:
             ex_style |= WS_EX_NOACTIVATE
+        if click_through:
+            ex_style |= WS_EX_LAYERED | WS_EX_TRANSPARENT
+        else:
+            ex_style &= ~WS_EX_TRANSPARENT
         user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style)
         user32.SetWindowPos(
             hwnd,
@@ -75,24 +112,35 @@ def apply_overlay_window_styles(hwnd: int | None, *, focusable: bool = False) ->
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
         )
-        _apply_dwm_attributes(hwnd)
+        _apply_dwm_attributes(hwnd, dark_mode=dark_mode, round_small=round_small)
         return True
     except Exception:
         return False
 
 
-def set_window_noactivate(hwnd: int | None, noactivate: bool) -> bool:
+def set_window_noactivate(
+    hwnd: int | None,
+    noactivate: bool,
+    *,
+    dark_mode: bool = False,
+    round_small: bool = False,
+) -> bool:
     """Toggle WS_EX_NOACTIVATE when switching between passive HUD and inline editing."""
-    return apply_overlay_window_styles(hwnd, focusable=not noactivate)
+    return apply_overlay_window_styles(
+        hwnd,
+        focusable=not noactivate,
+        dark_mode=dark_mode,
+        round_small=round_small,
+    )
 
 
-def _apply_dwm_attributes(hwnd: int) -> None:
+def _apply_dwm_attributes(hwnd: int, *, dark_mode: bool = False, round_small: bool = False) -> None:
     try:
         dwmapi = ctypes.windll.dwmapi
     except Exception:
         return
-    dark = ctypes.c_int(1)
-    rounded = ctypes.c_int(DWMWCP_ROUND)
+    dark = ctypes.c_int(1 if dark_mode else 0)
+    rounded = ctypes.c_int(DWMWCP_ROUNDSMALL if round_small else DWMWCP_ROUND)
     dwmapi.DwmSetWindowAttribute(
         hwnd,
         DWMWA_USE_IMMERSIVE_DARK_MODE,

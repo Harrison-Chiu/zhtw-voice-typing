@@ -288,6 +288,8 @@ class TrayApp:
         self._last_bus_level_push_at = 0.0
         self._preview_before_copy = False
         self._overlay_enabled = True
+        self._overlay_theme = "frost"
+        self._overlay_style = "bar"
         self._menu_update_pending = False
         self._overlay: Any = None
         self._workbench_server: Any = None
@@ -359,6 +361,7 @@ class TrayApp:
                 self._on_toggle_overlay,
                 checked=lambda item: self._overlay_enabled,
             ),
+            pystray.MenuItem("浮動條外觀", pystray.Menu(self._overlay_appearance_menu_items)),
             pystray.MenuItem(
                 "送出前預覽編輯",
                 self._on_toggle_preview_mode,
@@ -1732,34 +1735,126 @@ class TrayApp:
         )
         self._shutdown_thread.start()
 
+    def _build_overlay_config(
+        self,
+        ov_cfg: dict[str, Any] | None = None,
+        *,
+        enabled: bool | None = None,
+    ):
+        from asr_input.ui.overlay import OverlayConfig
+
+        cfg = ov_cfg if ov_cfg is not None else self._config.get("ui", {}).get("overlay", {})
+        pos_x = None
+        pos_y = None
+        if self._history_store is not None:
+            saved_x = self._history_store.get_setting("overlay_pos_x")
+            saved_y = self._history_store.get_setting("overlay_pos_y")
+            if saved_x and saved_y:
+                with contextlib.suppress(ValueError):
+                    pos_x, pos_y = int(saved_x), int(saved_y)
+
+        self._overlay_theme = str(cfg.get("theme", self._overlay_theme))
+        self._overlay_style = str(cfg.get("style", self._overlay_style))
+        return OverlayConfig(
+            enabled=self._overlay_enabled if enabled is None else bool(enabled),
+            opacity=float(cfg.get("opacity", 0.72)),
+            hover_opacity=float(cfg.get("hover_opacity", 0.94)),
+            subtitle_opacity=float(cfg.get("subtitle_opacity", 0.64)),
+            result_hold_sec=float(cfg.get("result_hold_sec", 3.5)),
+            max_width=int(cfg.get("max_width", 480)),
+            pos_x=pos_x,
+            pos_y=pos_y,
+            show_when_loading=bool(cfg.get("show_when_loading", True)),
+            theme=self._overlay_theme,
+            style=self._overlay_style,
+            click_through_subtitle=bool(cfg.get("click_through_subtitle", True)),
+        )
+
+    def _overlay_appearance_menu_items(self) -> tuple[pystray.MenuItem, ...]:
+        themes = (
+            ("frost", "主題：淺霧 (frost)"),
+            ("smoke", "主題：深霧 (smoke)"),
+            ("glass", "主題：極簡透 (glass)"),
+        )
+        styles = (
+            ("bar", "造型：細長條 (bar)"),
+            ("pill", "造型：極簡膠囊 (pill)"),
+        )
+
+        def make_theme_action(value: str):
+            return lambda _icon, _item: self._set_overlay_appearance(theme=value)
+
+        def make_style_action(value: str):
+            return lambda _icon, _item: self._set_overlay_appearance(style=value)
+
+        items: list[pystray.MenuItem] = [
+            pystray.MenuItem(
+                label,
+                make_theme_action(key),
+                checked=lambda _item, k=key: self._overlay_theme == k,
+            )
+            for key, label in themes
+        ]
+        items.append(pystray.Menu.SEPARATOR)
+        items.extend(
+            pystray.MenuItem(
+                label,
+                make_style_action(key),
+                checked=lambda _item, k=key: self._overlay_style == k,
+            )
+            for key, label in styles
+        )
+        items.append(pystray.Menu.SEPARATOR)
+        items.append(pystray.MenuItem("重設位置（回底部中央）", self._on_reset_overlay_position))
+        return tuple(items)
+
+    def _set_overlay_appearance(
+        self,
+        *,
+        theme: str | None = None,
+        style: str | None = None,
+        config_path: Path | None = None,
+    ) -> dict[str, Any]:
+        from asr_input.config import DEFAULT_CONFIG_PATH
+        from asr_input.ui.config_editor import update_config_yaml
+
+        updates: dict[str, Any] = {}
+        if theme is not None:
+            updates["ui.overlay.theme"] = theme
+        if style is not None:
+            updates["ui.overlay.style"] = style
+        target_path = config_path or DEFAULT_CONFIG_PATH
+        if updates:
+            update_config_yaml(target_path, updates)
+            self.reload_runtime_settings(target_path)
+            if self._tray is not None:
+                self._set_tray_visual(update_menu=True)
+        return {"ok": True, "theme": self._overlay_theme, "style": self._overlay_style}
+
+    def _on_reset_overlay_position(self, icon, item) -> None:
+        self._reset_overlay_position()
+
+    def _reset_overlay_position(self) -> dict[str, Any]:
+        if self._history_store is not None:
+            self._history_store.set_setting("overlay_pos_x", "")
+            self._history_store.set_setting("overlay_pos_y", "")
+        if self._overlay is not None:
+            self._overlay.reset_position()
+        return {"ok": True}
+
     def _init_ui_from_config(self) -> None:
-        from asr_input.ui.overlay import FloatingOverlay, OverlayConfig
+        from asr_input.ui.overlay import FloatingOverlay
 
         ui_cfg = self._config.get("ui", {})
         ov_cfg = ui_cfg.get("overlay", {})
         self._overlay_enabled = bool(ov_cfg.get("enabled", True))
         self._preview_before_copy = bool(ov_cfg.get("preview_before_copy", False))
-        pos_x = None
-        pos_y = None
         if self._history_store is not None:
             saved_preview = self._history_store.get_setting("preview_before_copy")
             if saved_preview is not None:
                 self._preview_before_copy = saved_preview == "1"
-            saved_x = self._history_store.get_setting("overlay_pos_x")
-            saved_y = self._history_store.get_setting("overlay_pos_y")
-            if saved_x is not None and saved_y is not None:
-                with contextlib.suppress(ValueError):
-                    pos_x, pos_y = int(saved_x), int(saved_y)
 
-        overlay_config = OverlayConfig(
-            enabled=self._overlay_enabled,
-            opacity=float(ov_cfg.get("opacity", 0.94)),
-            result_hold_sec=float(ov_cfg.get("result_hold_sec", 3.5)),
-            max_width=int(ov_cfg.get("max_width", 560)),
-            pos_x=pos_x,
-            pos_y=pos_y,
-            show_when_loading=bool(ov_cfg.get("show_when_loading", True)),
-        )
+        overlay_config = self._build_overlay_config(ov_cfg, enabled=self._overlay_enabled)
         self._sync_bus_state()
         if self._overlay_enabled and self._overlay is None and self._tray is not None:
             self._overlay = FloatingOverlay(
@@ -1864,18 +1959,12 @@ class TrayApp:
         target = (not self._overlay_enabled) if enabled is None else bool(enabled)
         self._overlay_enabled = target
         if target and self._overlay is None and self._tray is not None:
-            from asr_input.ui.overlay import FloatingOverlay, OverlayConfig
+            from asr_input.ui.overlay import FloatingOverlay
 
-            ov_cfg = self._config.get("ui", {}).get("overlay", {})
             self._overlay = FloatingOverlay(
                 self._bus,
                 actions=self._ui_actions,
-                config=OverlayConfig(
-                    enabled=True,
-                    opacity=float(ov_cfg.get("opacity", 0.94)),
-                    result_hold_sec=float(ov_cfg.get("result_hold_sec", 3.5)),
-                    max_width=int(ov_cfg.get("max_width", 560)),
-                ),
+                config=self._build_overlay_config(enabled=True),
             )
             self._overlay.start()
         elif not target and self._overlay is not None:
@@ -1933,7 +2022,6 @@ class TrayApp:
         """Reload lightweight runtime settings (pipeline, alerts, UI, hotkeys) without restart."""
         from asr_input.config import DEFAULT_CONFIG_PATH, load_config
         from asr_input.processing.pipeline import build_text_pipeline
-        from asr_input.ui.overlay import OverlayConfig
 
         cfg = load_config(config_path or DEFAULT_CONFIG_PATH)
         self._config = cfg
@@ -1957,16 +2045,11 @@ class TrayApp:
         self._preview_before_copy = bool(
             ov_cfg.get("preview_before_copy", self._preview_before_copy)
         )
+        new_ov_config = self._build_overlay_config(
+            ov_cfg, enabled=bool(ov_cfg.get("enabled", True))
+        )
         if self._overlay is not None:
-            self._overlay.update_config(
-                OverlayConfig(
-                    enabled=bool(ov_cfg.get("enabled", True)),
-                    opacity=float(ov_cfg.get("opacity", 0.94)),
-                    result_hold_sec=float(ov_cfg.get("result_hold_sec", 3.5)),
-                    max_width=int(ov_cfg.get("max_width", 560)),
-                    show_when_loading=bool(ov_cfg.get("show_when_loading", True)),
-                )
-            )
+            self._overlay.update_config(new_ov_config)
         self._sync_bus_state()
 
     def _finish_shutdown(self, icon) -> None:
