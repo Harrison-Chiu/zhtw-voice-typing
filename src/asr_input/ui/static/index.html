@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ASR Input 操作工作台</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-dot" id="brand-dot"></div>
+        <div>
+          <div class="brand-title">ASR Input</div>
+          <div class="brand-sub" id="brand-status">連線中…</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-btn active" data-tab="live">即時與總覽</button>
+        <button class="nav-btn" data-tab="history">歷史紀錄</button>
+        <button class="nav-btn" data-tab="corrections">修正與後期處理</button>
+        <button class="nav-btn" data-tab="settings">設定與系統架構</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="shortcut-hint">快捷鍵：<code id="side-hotkey">—</code></div>
+        <div class="shortcut-hint">取消鍵：<code id="side-cancel-hotkey">—</code></div>
+        <div class="sse-pill" id="sse-pill">SSE 連線中</div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <!-- Tab 1: Live & Overview -->
+      <section class="tab-panel active" id="tab-live">
+        <header class="panel-header">
+          <div>
+            <h1>即時狀態與使用總覽</h1>
+            <p class="muted">與系統匣、浮動字幕條共用同一份即時事件流</p>
+          </div>
+          <div class="toolbar">
+            <button class="btn primary" id="btn-toggle-rec">開始／停止錄音</button>
+            <button class="btn danger hidden" id="btn-cancel-rec">緊急取消</button>
+            <button class="btn" id="btn-toggle-model">載入／卸載模型</button>
+            <button class="btn" id="btn-toggle-overlay">浮動字幕條：開</button>
+            <button class="btn" id="btn-toggle-preview">送出前預覽：關</button>
+          </div>
+        </header>
+
+        <div class="card live-hud-card">
+          <div class="live-hud-top">
+            <div class="live-phase-wrap">
+              <span class="phase-badge" id="live-phase-badge">待機中</span>
+              <span class="muted" id="live-meta">0:00 · 0 段</span>
+            </div>
+            <div class="wave-bars" id="live-wave"></div>
+          </div>
+          <div class="alert-strip hidden" id="live-alert"></div>
+          <div class="live-transcript" id="live-transcript">尚無進行中的即時字幕，按下快捷鍵或點擊「開始／停止錄音」即可觀察段落級即時浮出。</div>
+          <div class="preview-editor hidden" id="live-preview-box">
+            <div class="preview-title">送出前預覽確認（尚未覆寫剪貼簿）</div>
+            <textarea id="live-preview-input" rows="3"></textarea>
+            <div class="toolbar right">
+              <button class="btn" id="btn-preview-dismiss">捨棄不貼</button>
+              <button class="btn primary" id="btn-preview-confirm">套用並寫入剪貼簿</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="kpi-grid"></div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>近 14 活躍日錄音次數</h2>
+              <span class="muted" id="trend-summary"></span>
+            </div>
+            <div class="trend-chart" id="trend-chart"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>近期結果（快速複製／檢視）</h2>
+              <button class="btn small" id="btn-refresh-overview">重新整理</button>
+            </div>
+            <div class="recent-list" id="overview-recent"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: History -->
+      <section class="tab-panel" id="tab-history">
+        <header class="panel-header">
+          <div>
+            <h1>歷史紀錄檢視器</h1>
+            <p class="muted">新到舊倒序、單段音訊裁切播放、Raw／Processed／Final 三路對照與線上微調</p>
+          </div>
+          <div class="toolbar">
+            <input type="search" id="hist-search" placeholder="搜尋關鍵字或 Job ID（按 / 聚焦）" />
+            <input type="date" id="hist-from" title="起始日期" />
+            <input type="date" id="hist-to" title="結束日期" />
+            <button class="btn" id="hist-search-btn">查詢</button>
+          </div>
+        </header>
+
+        <div class="chip-bar" id="hist-tags">
+          <button class="chip active" data-tag="all">全部</button>
+          <button class="chip" data-tag="edited">已修正</button>
+          <button class="chip" data-tag="fallback">Fallback</button>
+          <button class="chip" data-tag="rejected">幻覺捨棄</button>
+          <button class="chip" data-tag="slow">慢段 (&gt;1.5s)</button>
+          <button class="chip" data-tag="capture_warning">擷取警告</button>
+          <button class="chip" data-tag="has_audio">有音訊</button>
+        </div>
+
+        <div class="history-layout">
+          <div class="card history-list-card">
+            <div class="list-meta">
+              <span id="hist-count-lbl">0 筆</span>
+              <div class="pager">
+                <button class="btn small" id="hist-prev">上一頁</button>
+                <span id="hist-page-lbl">1 / 1</span>
+                <button class="btn small" id="hist-next">下一頁</button>
+              </div>
+            </div>
+            <div class="job-list" id="hist-list"></div>
+          </div>
+
+          <div class="card history-detail-card" id="hist-detail">
+            <div class="empty-state">點選左側任一筆錄音即可檢視分段、播音、差異與修正。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Corrections & Post-processing Lab -->
+      <section class="tab-panel" id="tab-corrections">
+        <header class="panel-header">
+          <div>
+            <h1>人工修正與後期處理實驗室</h1>
+            <p class="muted">累積修正紀錄 → 風險與全庫影響預覽 → 核准寫入詞表（絕不自動改寫 hotwords）</p>
+          </div>
+        </header>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>高頻修正候選</h2>
+              <button class="btn small" id="btn-refresh-corr">重新掃描</button>
+            </div>
+            <div id="corr-groups" class="corr-list"></div>
+
+            <div class="rule-preview-box hidden" id="rule-preview-box">
+              <div class="card-head">
+                <h3 id="rule-preview-title">詞表影響預覽</h3>
+                <button class="btn small" id="btn-close-preview">關閉</button>
+              </div>
+              <div id="rule-preview-risk" class="muted"></div>
+              <div id="rule-preview-samples" class="preview-samples"></div>
+              <div class="toolbar right">
+                <button class="btn primary" id="btn-confirm-promote">確認寫入 tw_dict.yaml</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>tw_dict.yaml 修正詞表</h2>
+              <span class="muted">D6：只收同音誤寫與過度轉換修正</span>
+            </div>
+            <div class="dict-add-row">
+              <input type="text" id="dict-src" placeholder="來源詞（錯字）" />
+              <span>→</span>
+              <input type="text" id="dict-tgt" placeholder="替換詞（正字）" />
+              <button class="btn" id="btn-dict-preview">影響預覽</button>
+              <button class="btn primary" id="btn-dict-add">新增</button>
+            </div>
+            <div id="tw-dict-list" class="dict-list"></div>
+          </div>
+        </div>
+
+        <div class="card lab-card">
+          <div class="card-head">
+            <h2>文字後期處理實驗室（真實 Pipeline 逐階追蹤）</h2>
+            <span class="muted">多行輸入視作多個 VAD 段落以測試段尾接縫（D32）</span>
+          </div>
+          <textarea id="lab-input" rows="3" placeholder="輸入想測試的原始辨識文字，例如：今天要检查代碼裏的標點……&#10;呃,這是第二段"></textarea>
+          <div class="lab-controls">
+            <label><input type="checkbox" id="lab-punct" checked /> 標點正規化 (D5/D28)</label>
+            <label>OpenCC：
+              <select id="lab-opencc">
+                <option value="s2t" selected>s2t（僅字形 D6）</option>
+                <option value="s2tw">s2tw</option>
+                <option value="s2twp">s2twp（含慣用詞）</option>
+                <option value="off">關閉</option>
+              </select>
+            </label>
+            <label><input type="checkbox" id="lab-glyphs" checked /> 台灣標準字形 (D27)</label>
+            <label><input type="checkbox" id="lab-hesit" /> 移除呃／嗯</label>
+            <label><input type="checkbox" id="lab-terms" /> 套用 tw_dict</label>
+            <label><input type="checkbox" id="lab-join" checked /> 接縫「……」→「，」(D32)</label>
+            <button class="btn primary" id="btn-run-lab">立即執行追蹤</button>
+          </div>
+          <div id="lab-steps" class="lab-steps"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Settings & Architecture -->
+      <section class="tab-panel" id="tab-settings">
+        <header class="panel-header">
+          <div>
+            <h1>系統設定與運作架構</h1>
+            <p class="muted">安全編輯 config.yaml（保留註解、寫前驗證與 .bak 備份）並對照現行機制</p>
+          </div>
+          <div class="toolbar">
+            <button class="btn" id="btn-reload-settings">重新讀取</button>
+            <button class="btn primary" id="btn-save-settings">儲存並套用變更</button>
+          </div>
+        </header>
+
+        <div id="settings-form" class="settings-grid"></div>
+
+        <div class="card arch-card">
+          <div class="card-head">
+            <h2>現行系統管線與已落地決策總覽</h2>
+            <span class="muted">對應 config.yaml 即時生效值</span>
+          </div>
+          <div id="arch-diagram" class="arch-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script>window.__ASR_TOKEN__ = __ASR_TOKEN__;</script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
