@@ -10,7 +10,8 @@ import sys
 import threading
 import time
 from collections import deque
-from datetime import datetime
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pystray
@@ -28,6 +29,7 @@ from asr_input.lifecycle import (
 )
 from asr_input.platform import select_alert_sound
 from asr_input.single_instance import SingleInstance, notify_already_running
+from asr_input.ui.events import UIActions, UIEventBus
 
 
 class State(enum.Enum):
@@ -70,6 +72,7 @@ LABELS = {
 }
 
 DEFAULT_HOTKEY = "ctrl+shift+space"
+DEFAULT_CANCEL_HOTKEY = "ctrl+shift+backspace"
 
 _KEY_MAP = {
     "ctrl": keyboard.Key.ctrl_l,
@@ -79,6 +82,7 @@ _KEY_MAP = {
     "space": keyboard.Key.space,
     "esc": keyboard.Key.esc,
     "tab": keyboard.Key.tab,
+    "backspace": keyboard.Key.backspace,
     **{f"f{i}": getattr(keyboard.Key, f"f{i}") for i in range(1, 13)},
 }
 
@@ -211,6 +215,9 @@ class TrayApp:
         self._sample_rate = 16000
         self._hotkey = _parse_hotkey(DEFAULT_HOTKEY)
         self._hotkey_label = DEFAULT_HOTKEY.upper()
+        self._cancel_hotkey = _parse_hotkey(DEFAULT_CANCEL_HOTKEY)
+        self._cancel_hotkey_label = DEFAULT_CANCEL_HOTKEY.upper()
+        self._cancel_latch = HotkeyLatch()
         self._silence_trigger_ms = 1000
         self._verbose = False
         self._idle_unload_sec = 30 * 60
@@ -275,11 +282,51 @@ class TrayApp:
         self._capture_ready = False
         self._startup_started_at: float | None = None
         self._startup_notice_at = 0.0
+        self._capture_started_at: float | None = None
+        self._vad_speaking = False
+        self._last_icon_level_update_at = 0.0
+        self._last_bus_level_push_at = 0.0
+        self._preview_before_copy = False
+        self._overlay_enabled = True
+        self._menu_update_pending = False
+        self._overlay: Any = None
+        self._workbench_server: Any = None
+        self._bus = UIEventBus()
+        self._ui_actions = UIActions(
+            toggle_recording=self._action_toggle_recording,
+            cancel_recording=self._action_cancel_recording,
+            toggle_model=self._action_toggle_model,
+            set_idle_unload=self._action_set_idle_unload,
+            copy_text=self._action_copy_text,
+            set_preview_mode=self._action_set_preview_mode,
+            confirm_preview=self._action_confirm_preview,
+            dismiss_preview=self._action_dismiss_preview,
+            open_workbench=self._action_open_workbench,
+            toggle_overlay=self._action_toggle_overlay,
+            save_overlay_position=self._action_save_overlay_position,
+            edit_job_text=self._action_edit_job_text,
+            reload_runtime_settings=self._action_reload_runtime_settings,
+        )
+
+    def _status_menu_label(self) -> str:
+        base = LABELS[self._state]
+        if self._state is State.ERROR:
+            detail = self._setup_error or self._lifecycle.snapshot.error
+            if detail:
+                short = detail[:48] + ("…" if len(detail) > 48 else "")
+                return f"異常：{short}"
+        return f"{base} ({self._hotkey_label})"
 
     def run(self) -> None:
         menu = pystray.Menu(
-            pystray.MenuItem(lambda item: LABELS[self._state], None, enabled=False),
+            pystray.MenuItem(lambda item: self._status_menu_label(), None, enabled=False),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem("開啟操作工作台", self._on_open_workbench),
+            pystray.MenuItem(
+                lambda item: f"取消目前錄音 ({self._cancel_hotkey_label})",
+                self._on_cancel_capture,
+                visible=lambda item: self._lifecycle.snapshot.capture is CaptureState.RECORDING,
+            ),
             pystray.MenuItem(
                 lambda item: (
                     "重試初始化"
@@ -306,6 +353,18 @@ class TrayApp:
                 visible=lambda item: bool(self._failed_jobs),
             ),
             pystray.MenuItem("自動卸載", pystray.Menu(self._idle_menu_items)),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                "浮動字幕條",
+                self._on_toggle_overlay,
+                checked=lambda item: self._overlay_enabled,
+            ),
+            pystray.MenuItem(
+                "送出前預覽編輯",
+                self._on_toggle_preview_mode,
+                checked=lambda item: self._preview_before_copy,
+            ),
+            pystray.MenuItem("開啟設定檔 (config.yaml)", self._on_open_config),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("結束", self._on_quit),
         )
@@ -355,9 +414,13 @@ class TrayApp:
         asr_cfg = self._config["asr"]
         self._device = asr_cfg.get("device", "cuda")
         self._sample_rate = self._config["audio"]["sample_rate"]
-        hotkey_str = self._config.get("hotkey", {}).get("combination", DEFAULT_HOTKEY)
+        hotkey_cfg = self._config.get("hotkey", {})
+        hotkey_str = hotkey_cfg.get("combination", DEFAULT_HOTKEY)
         self._hotkey = _parse_hotkey(hotkey_str)
         self._hotkey_label = hotkey_str.upper()
+        cancel_str = hotkey_cfg.get("cancel_combination", DEFAULT_CANCEL_HOTKEY)
+        self._cancel_hotkey = _parse_hotkey(cancel_str)
+        self._cancel_hotkey_label = cancel_str.upper()
 
         streaming_cfg = self._config.get("streaming", {})
         self._silence_trigger_ms = streaming_cfg.get("silence_trigger_ms", 1000)
@@ -426,6 +489,7 @@ class TrayApp:
         saved_idle_minutes = self._history_store.get_setting("idle_unload_minutes")
         if saved_idle_minutes is not None:
             self._idle_unload_sec = int(saved_idle_minutes) * 60
+        self._init_ui_from_config()
 
         print(f"載入 VAD 模型（{self._vad_backend}）...", flush=True)
         t0 = time.perf_counter()
@@ -499,7 +563,9 @@ class TrayApp:
         return RecordingSession(
             make_segmenter,
             sample_rate=self._sample_rate,
+            level_updates_hz=12.0,
             on_level=self._on_input_level,
+            on_vad_state=self._on_vad_state,
             on_status=self._on_capture_status,
             on_segment=self._on_captured_segment,
         )
@@ -519,6 +585,9 @@ class TrayApp:
             self._pressed_keys.add(self._normalize_key(key))
             if self._hotkey_latch.update(self._hotkey.issubset(self._pressed_keys)):
                 self._toggle()
+            if self._cancel_latch.update(self._cancel_hotkey.issubset(self._pressed_keys)):
+                if self._lifecycle.snapshot.capture is CaptureState.RECORDING:
+                    self._on_cancel_capture(self._tray, None)
         except Exception as exc:
             # pynput terminates its listener when a callback lets an exception
             # escape.  A presentation-only failure (for example, printing an
@@ -533,6 +602,7 @@ class TrayApp:
     def _on_key_release(self, key: keyboard.Key | keyboard.KeyCode | None) -> None:
         self._pressed_keys.discard(self._normalize_key(key))
         self._hotkey_latch.update(self._hotkey.issubset(self._pressed_keys))
+        self._cancel_latch.update(self._cancel_hotkey.issubset(self._pressed_keys))
 
     @staticmethod
     def _normalize_key(key: keyboard.Key | keyboard.KeyCode | None):
@@ -608,6 +678,8 @@ class TrayApp:
                 # ASR runs elsewhere.  Keeping it synchronous prevents a fast
                 # next press from overlapping the previous stream teardown.
                 self._stop_capture()
+            elif effect.kind is EffectKind.CANCEL_CAPTURE:
+                self._cancel_capture()
             elif effect.kind is EffectKind.LOAD_MODEL:
                 threading.Thread(
                     target=self._load_model,
@@ -631,6 +703,8 @@ class TrayApp:
         self._near_zero_since = None
         self._heard_any_audio = False
         self._no_speech_alerted = False
+        self._vad_speaking = False
+        self._capture_started_at = time.monotonic()
         with self._live_lock:
             self._capture_generation += 1
             self._stop_feedback = False
@@ -648,10 +722,56 @@ class TrayApp:
             self._refresh_state()
             _silent_notify(self._tray, message, "ASR Input 麥克風啟動失敗")
             return
+        self._bus.begin_session(phase="recording", capture_elapsed_sec=0.0)
         self._refresh_state()
         self._maybe_start_live_transcription()
         self._start_capture_watchdog()
         print("錄音中；再按一次快捷鍵結束", flush=True)
+
+    def _on_cancel_capture(self, icon, item) -> None:
+        if self._closing:
+            return
+        with self._lock:
+            effects = self._lifecycle.cancel_capture()
+        if not effects:
+            return
+        self._refresh_state()
+        self._execute_effects(effects)
+
+    def _cancel_capture(self) -> None:
+        self._stop_capture_watchdog()
+        self._input_warning = None
+        self._near_zero_since = None
+        self._vad_speaking = False
+        self._capture_started_at = None
+        with self._live_lock:
+            self._capture_generation += 1
+            self._stop_feedback = False
+            self._stop_feedback_generation = None
+            self._stop_feedback_segment_count = 0
+            live_transcriber, self._live_transcriber = self._live_transcriber, None
+            self._live_segment_cursor = 0
+            self._segment_transcribing = False
+        if self._recording is not None and self._recording.recording:
+            self._recording.abort()
+        if live_transcriber is not None:
+            with contextlib.suppress(Exception):
+                live_transcriber.finish_segment_stream()
+        self._bus.update(
+            event_type="capture_cancelled",
+            phase="idle" if self._lifecycle.snapshot.model is ModelState.READY else "unloaded",
+            recording=False,
+            transcribing=False,
+            vad_speaking=False,
+            capture_elapsed_sec=0.0,
+            vad_segment_count=0,
+            live_segments=(),
+            accumulated_text="",
+            warning=None,
+        )
+        self._refresh_state()
+        print("已取消本次錄音。", flush=True)
+        _silent_notify(self._tray, "已取消本次錄音，未覆寫剪貼簿", "ASR Input")
 
     def _stop_capture(self) -> None:
         with self._live_lock:
@@ -726,7 +846,7 @@ class TrayApp:
                     self._lifecycle.capture_failed(message)
                 self._clear_stop_feedback(generation)
                 self._refresh_state()
-                _silent_notify(self._tray, message, "ASR Input recording save failed")
+                _silent_notify(self._tray, message, "ASR Input 錄音保存失敗")
                 continue
             with self._lock:
                 accepted, warning = self._queue_budget.try_add(result.duration_sec)
@@ -762,6 +882,7 @@ class TrayApp:
         def copy_result(text: str):
             def action(icon, item):
                 self._clipboard.process(text)
+                _silent_notify(self._tray, f"已複製（{len(text)} 字）", "ASR Input")
 
             return action
 
@@ -770,10 +891,23 @@ class TrayApp:
         def prefix(index: int) -> str:
             return prefixes[index] if index < len(prefixes) else f"{index + 1}."
 
+        def format_label(index: int, job) -> str:
+            text = job.text or ""
+            hhmm = ""
+            if getattr(job, "created_at", None):
+                try:
+                    dt = datetime.fromisoformat(job.created_at)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=UTC)
+                    hhmm = " " + dt.astimezone().strftime("%H:%M")
+                except ValueError:
+                    hhmm = ""
+            snippet = text[:24] + ("…" if len(text) > 24 else "")
+            return f"{prefix(index)}{hhmm} ({len(text)}字)｜{snippet}"
+
         return tuple(
             pystray.MenuItem(
-                f"{prefix(index)}｜{(job.text or '')[:28]}"
-                + ("…" if len(job.text or "") > 28 else ""),
+                format_label(index, job),
                 copy_result(job.text or ""),
             )
             for index, job in enumerate(recent)
@@ -1023,6 +1157,7 @@ class TrayApp:
             on_partial=self._on_partial_result,
             on_transcribing=self._on_transcribing,
             on_segment_done=self._on_segment_done,
+            on_segment_event=self._on_segment_event,
             verbose=self._verbose,
             session_logger=logger,
         )
@@ -1051,6 +1186,7 @@ class TrayApp:
 
     def _on_captured_segment(self, segment, index: int) -> None:
         """Feed each primary VAD segment live, skipping catch-up duplicates."""
+        self._bus.update(event_type=None, vad_segment_count=index + 1)
         with self._live_lock:
             if self._live_transcriber is None or index < self._live_segment_cursor:
                 return
@@ -1075,13 +1211,6 @@ class TrayApp:
             for stat, captured in zip(segment_stats, result.segments, strict=False):
                 stat["start_sample"] = captured.start_sample
                 stat["end_sample"] = captured.end_sample
-            if full_text.strip():
-                self._clipboard.process(full_text)
-                print(f"完成: {segment_count} 段, 結果: {full_text}", flush=True)
-                notify_text = full_text[:250] + "…" if len(full_text) > 250 else full_text
-                _silent_notify(self._tray, notify_text, "ASR Input")
-            else:
-                print("（沒有辨識到文字）", flush=True)
             if job_id is not None:
                 self._history_store.record_segments(job_id, segment_stats)
                 self._label_diagnostic_candidates(job_id, segment_stats, result)
@@ -1091,6 +1220,35 @@ class TrayApp:
                     retain_audio=self._logging_mode == "full",
                 )
                 self._history_store.enforce_audio_budget(self._audio_budget_bytes)
+            if full_text.strip():
+                if self._preview_before_copy:
+                    print(f"待確認: {segment_count} 段, 結果: {full_text}", flush=True)
+                    self._bus.set_pending_preview(
+                        {"job_id": job_id, "text": full_text, "chars": len(full_text)}
+                    )
+                    _silent_notify(
+                        self._tray,
+                        f"辨識完成（{len(full_text)} 字），請於浮動條確認後複製",
+                        "ASR Input 待確認",
+                    )
+                else:
+                    self._clipboard.process(full_text)
+                    print(f"完成: {segment_count} 段, 結果: {full_text}", flush=True)
+                    self._bus.finish_result(
+                        {"job_id": job_id, "text": full_text, "chars": len(full_text)},
+                        phase="copied",
+                    )
+                    notify_text = full_text[:250] + "…" if len(full_text) > 250 else full_text
+                    _silent_notify(self._tray, notify_text, "ASR Input")
+            else:
+                print("（沒有辨識到文字）", flush=True)
+                self._bus.finish_result(None, phase="empty")
+                if getattr(result, "segments", ()):
+                    _silent_notify(
+                        self._tray,
+                        "未偵測到可用內容，已保留原剪貼簿",
+                        "ASR Input",
+                    )
         except Exception as exc:
             message = f"{type(exc).__name__}: {exc}"
             if job_id is not None:
@@ -1163,6 +1321,7 @@ class TrayApp:
     def _on_transcribing(self, audio_sec: float) -> None:
         self._segment_transcribing = True
         """Called when a segment starts being transcribed — flash amber."""
+        self._bus.update(event_type=None, transcribing=True)
         self._update_runtime_icon()
         if self._tray and self._lifecycle.snapshot.capture is not CaptureState.RECORDING:
             self._set_tray_visual(title=f"ASR Input — 辨識 {audio_sec:.0f}s 音訊中")
@@ -1177,9 +1336,16 @@ class TrayApp:
                 title=f"ASR Input — {seg_count}段 {char_count}字 | {latest_segment[:50]}"
             )
 
+    def _on_segment_event(self, event: dict[str, Any]) -> None:
+        self._bus.record_segment_event(event)
+
     def _on_segment_done(self) -> None:
         self._segment_transcribing = False
+        self._bus.update(event_type=None, transcribing=self._lifecycle.snapshot.transcribing)
         self._update_runtime_icon()
+
+    def _on_vad_state(self, speaking: bool, _speech_sec: float) -> None:
+        self._vad_speaking = bool(speaking)
 
     def _on_input_level(self, rms: float) -> None:
         """Expose live input without treating ordinary silence as a hard error."""
@@ -1206,7 +1372,21 @@ class TrayApp:
             self._near_zero_since = None
             if self._input_warning == near_zero_message:
                 self._input_warning = None
-        self._update_runtime_icon()
+        if now - self._last_bus_level_push_at >= 0.08:
+            self._last_bus_level_push_at = now
+            elapsed = (
+                max(0.0, now - self._capture_started_at)
+                if self._capture_started_at is not None
+                else 0.0
+            )
+            self._bus.push_level(
+                rms,
+                vad_speaking=self._vad_speaking,
+                capture_elapsed_sec=elapsed,
+            )
+        if now - self._last_icon_level_update_at >= 0.25:
+            self._last_icon_level_update_at = now
+            self._update_runtime_icon()
 
     def _on_capture_status(self, event) -> None:
         message = event.message
@@ -1339,12 +1519,56 @@ class TrayApp:
             state = State.IDLE
         else:
             state = State.UNLOADED
-        self._set_state(state)
+        self._state = state
+        self._menu_update_pending = True
+        self._sync_bus_state(state)
         self._update_runtime_icon()
+
+    def _sync_bus_state(self, state: State | None = None) -> None:
+        snapshot = self._lifecycle.snapshot
+        if state is None:
+            state = self._state
+        recording = snapshot.capture is CaptureState.RECORDING
+        active_asr = self._segment_transcribing or snapshot.transcribing
+        if self._setup_error or state is State.ERROR:
+            phase = "error"
+        elif recording:
+            phase = "recording"
+        elif self._stop_feedback or active_asr:
+            phase = "stopping" if self._stop_feedback and not active_asr else "transcribing"
+        elif snapshot.model is ModelState.LOADING:
+            phase = "loading"
+        elif snapshot.model is ModelState.READY:
+            cur_phase = self._bus.snapshot.phase
+            if cur_phase in {"copied", "preview", "empty"}:
+                phase = cur_phase
+            else:
+                phase = "idle"
+        else:
+            phase = "unloaded"
+
+        self._bus.update(
+            event_type=None,
+            phase=phase,
+            model_state=snapshot.model.value,
+            model_load_elapsed_sec=self._model_load_elapsed(),
+            recording=recording,
+            transcribing=active_asr,
+            queued_jobs=snapshot.queued_jobs,
+            failed_jobs=len(self._failed_jobs),
+            warning=self._input_warning,
+            error=self._setup_error or snapshot.error,
+            hotkey_label=self._hotkey_label,
+            cancel_hotkey_label=self._cancel_hotkey_label,
+            preview_before_copy=self._preview_before_copy,
+            overlay_visible=self._overlay_enabled,
+        )
 
     def _update_runtime_icon(self) -> None:
         if not self._tray:
             return
+        update_menu = self._menu_update_pending
+        self._menu_update_pending = False
         snapshot = self._lifecycle.snapshot
         center_state = {
             ModelState.UNLOADED: State.UNLOADED,
@@ -1402,7 +1626,14 @@ class TrayApp:
             statuses.append(f"工作 {queued}")
         if self._input_warning:
             statuses.append(f"麥克風警告：{self._input_warning}")
-        self._set_tray_visual(icon=icon, title="ASR Input — " + "｜".join(statuses))
+        err_detail = self._setup_error or snapshot.error
+        if err_detail and not recording:
+            statuses.append(err_detail[:48])
+        self._set_tray_visual(
+            icon=icon,
+            title="ASR Input — " + "｜".join(statuses),
+            update_menu=update_menu,
+        )
 
     def _set_tray_visual(
         self,
@@ -1501,7 +1732,252 @@ class TrayApp:
         )
         self._shutdown_thread.start()
 
+    def _init_ui_from_config(self) -> None:
+        from asr_input.ui.overlay import FloatingOverlay, OverlayConfig
+
+        ui_cfg = self._config.get("ui", {})
+        ov_cfg = ui_cfg.get("overlay", {})
+        self._overlay_enabled = bool(ov_cfg.get("enabled", True))
+        self._preview_before_copy = bool(ov_cfg.get("preview_before_copy", False))
+        pos_x = None
+        pos_y = None
+        if self._history_store is not None:
+            saved_preview = self._history_store.get_setting("preview_before_copy")
+            if saved_preview is not None:
+                self._preview_before_copy = saved_preview == "1"
+            saved_x = self._history_store.get_setting("overlay_pos_x")
+            saved_y = self._history_store.get_setting("overlay_pos_y")
+            if saved_x is not None and saved_y is not None:
+                with contextlib.suppress(ValueError):
+                    pos_x, pos_y = int(saved_x), int(saved_y)
+
+        overlay_config = OverlayConfig(
+            enabled=self._overlay_enabled,
+            opacity=float(ov_cfg.get("opacity", 0.94)),
+            result_hold_sec=float(ov_cfg.get("result_hold_sec", 3.5)),
+            max_width=int(ov_cfg.get("max_width", 560)),
+            pos_x=pos_x,
+            pos_y=pos_y,
+            show_when_loading=bool(ov_cfg.get("show_when_loading", True)),
+        )
+        self._sync_bus_state()
+        if self._overlay_enabled and self._overlay is None and self._tray is not None:
+            self._overlay = FloatingOverlay(
+                self._bus, actions=self._ui_actions, config=overlay_config
+            )
+            self._overlay.start()
+
+    def _on_open_workbench(self, icon, item) -> None:
+        self._action_open_workbench(None)
+
+    def _on_toggle_overlay(self, icon, item) -> None:
+        self._action_toggle_overlay(not self._overlay_enabled)
+
+    def _on_toggle_preview_mode(self, icon, item) -> None:
+        self._action_set_preview_mode(not self._preview_before_copy)
+
+    def _on_open_config(self, icon, item) -> None:
+        from asr_input.config import DEFAULT_CONFIG_PATH
+
+        if sys.platform == "win32":
+            import os
+
+            with contextlib.suppress(OSError):
+                os.startfile(str(DEFAULT_CONFIG_PATH))  # type: ignore[attr-defined]
+
+    def _action_toggle_recording(self) -> dict[str, Any]:
+        self._toggle()
+        return {"ok": True}
+
+    def _action_cancel_recording(self) -> dict[str, Any]:
+        self._on_cancel_capture(self._tray, None)
+        return {"ok": True}
+
+    def _action_toggle_model(self) -> dict[str, Any]:
+        self._on_toggle_model(self._tray, None)
+        return {"ok": True}
+
+    def _action_set_idle_unload(self, minutes: int) -> dict[str, Any]:
+        self._idle_unload_sec = max(0, int(minutes)) * 60
+        if self._history_store is not None:
+            self._history_store.set_setting("idle_unload_minutes", str(int(minutes)))
+        with self._lock:
+            effects = self._lifecycle.reschedule_idle_unload()
+        self._execute_effects(effects)
+        return {"ok": True, "minutes": int(minutes)}
+
+    def _action_copy_text(self, text: str) -> dict[str, Any]:
+        if self._clipboard is not None and text:
+            self._clipboard.process(text)
+            _silent_notify(self._tray, f"已複製（{len(text)} 字）", "ASR Input")
+        return {"ok": True, "chars": len(text)}
+
+    def _action_set_preview_mode(self, enabled: bool) -> dict[str, Any]:
+        self._preview_before_copy = bool(enabled)
+        if self._history_store is not None:
+            self._history_store.set_setting("preview_before_copy", "1" if enabled else "0")
+        self._sync_bus_state()
+        if self._tray is not None:
+            self._set_tray_visual(update_menu=True)
+        return {"ok": True, "preview_before_copy": self._preview_before_copy}
+
+    def _action_confirm_preview(self, text: str, job_id: str | None = None) -> dict[str, Any]:
+        final_text = text.strip()
+        if job_id and self._history_store is not None:
+            from asr_input.ui.history_repo import UIHistoryRepository
+
+            repo = UIHistoryRepository(self._history_store.path)
+            repo.save_job_edit(job_id, final_text)
+        if final_text and self._clipboard is not None:
+            self._clipboard.process(final_text)
+        self._bus.finish_result(
+            {"job_id": job_id, "text": final_text, "chars": len(final_text)},
+            phase="copied",
+        )
+        if final_text:
+            _silent_notify(self._tray, f"已確認並複製（{len(final_text)} 字）", "ASR Input")
+        return {"ok": True, "job_id": job_id, "chars": len(final_text)}
+
+    def _action_dismiss_preview(self, job_id: str | None = None) -> dict[str, Any]:
+        self._bus.set_pending_preview(None, phase="idle")
+        self._sync_bus_state()
+        return {"ok": True, "job_id": job_id}
+
+    def _action_edit_job_text(
+        self, job_id: str, new_text: str, copy_after: bool = True
+    ) -> dict[str, Any]:
+        if self._history_store is not None:
+            from asr_input.ui.history_repo import UIHistoryRepository
+
+            repo = UIHistoryRepository(self._history_store.path)
+            repo.save_job_edit(job_id, new_text)
+        if copy_after and new_text and self._clipboard is not None:
+            self._clipboard.process(new_text)
+            self._bus.finish_result(
+                {"job_id": job_id, "text": new_text, "chars": len(new_text)},
+                phase="copied",
+            )
+            _silent_notify(self._tray, f"已微調並複製（{len(new_text)} 字）", "ASR Input")
+        return {"ok": True, "job_id": job_id}
+
+    def _action_toggle_overlay(self, enabled: bool | None = None) -> dict[str, Any]:
+        target = (not self._overlay_enabled) if enabled is None else bool(enabled)
+        self._overlay_enabled = target
+        if target and self._overlay is None and self._tray is not None:
+            from asr_input.ui.overlay import FloatingOverlay, OverlayConfig
+
+            ov_cfg = self._config.get("ui", {}).get("overlay", {})
+            self._overlay = FloatingOverlay(
+                self._bus,
+                actions=self._ui_actions,
+                config=OverlayConfig(
+                    enabled=True,
+                    opacity=float(ov_cfg.get("opacity", 0.94)),
+                    result_hold_sec=float(ov_cfg.get("result_hold_sec", 3.5)),
+                    max_width=int(ov_cfg.get("max_width", 560)),
+                ),
+            )
+            self._overlay.start()
+        elif not target and self._overlay is not None:
+            self._overlay.stop()
+            self._overlay = None
+        self._sync_bus_state()
+        if self._tray is not None:
+            self._set_tray_visual(update_menu=True)
+        return {"ok": True, "overlay_visible": self._overlay_enabled}
+
+    def _action_save_overlay_position(self, x: int, y: int) -> dict[str, Any]:
+        if self._history_store is not None:
+            self._history_store.set_setting("overlay_pos_x", str(int(x)))
+            self._history_store.set_setting("overlay_pos_y", str(int(y)))
+        return {"ok": True, "x": int(x), "y": int(y)}
+
+    def _action_open_workbench(self, _tab: str | None = None) -> dict[str, Any]:
+        from asr_input.config import DEFAULT_CONFIG_PATH, PROJECT_ROOT
+        from asr_input.paths import logs_dir
+        from asr_input.ui.history_repo import UIHistoryRepository
+        from asr_input.ui.workbench import open_workbench_window
+        from asr_input.ui.workbench_server import WorkbenchServer
+
+        if self._workbench_server is None or not self._workbench_server.is_running:
+            db_path = (
+                self._history_store.path
+                if self._history_store is not None
+                else (logs_dir() / "history.sqlite3")
+            )
+            wb_cfg = self._config.get("ui", {}).get("workbench", {})
+            port = int(wb_cfg.get("port", 0))
+            self._workbench_server = WorkbenchServer(
+                bus=self._bus,
+                actions=self._ui_actions,
+                repo=UIHistoryRepository(db_path),
+                config_path=DEFAULT_CONFIG_PATH,
+                tw_dict_path=PROJECT_ROOT / "data" / "tw_dict.yaml",
+                port=port,
+            )
+            url = self._workbench_server.start()
+        else:
+            url = self._workbench_server.auth_url
+
+        prefer_app = bool(
+            self._config.get("ui", {}).get("workbench", {}).get("launch_app_window", True)
+        )
+        launch_mode = open_workbench_window(url, prefer_app_window=prefer_app)
+        return {"ok": True, "url": url, "mode": launch_mode}
+
+    def _action_reload_runtime_settings(self) -> dict[str, Any]:
+        self.reload_runtime_settings()
+        return {"ok": True}
+
+    def reload_runtime_settings(self, config_path: Path | None = None) -> None:
+        """Reload lightweight runtime settings (pipeline, alerts, UI, hotkeys) without restart."""
+        from asr_input.config import DEFAULT_CONFIG_PATH, load_config
+        from asr_input.processing.pipeline import build_text_pipeline
+        from asr_input.ui.overlay import OverlayConfig
+
+        cfg = load_config(config_path or DEFAULT_CONFIG_PATH)
+        self._config = cfg
+        self._pipeline = build_text_pipeline(cfg)
+
+        hotkey_cfg = cfg.get("hotkey", {})
+        hotkey_str = hotkey_cfg.get("combination", DEFAULT_HOTKEY)
+        self._hotkey = _parse_hotkey(hotkey_str)
+        self._hotkey_label = hotkey_str.upper()
+        cancel_str = hotkey_cfg.get("cancel_combination", DEFAULT_CANCEL_HOTKEY)
+        self._cancel_hotkey = _parse_hotkey(cancel_str)
+        self._cancel_hotkey_label = cancel_str.upper()
+
+        mic_cfg = cfg.get("microphone", {})
+        self._alert_sound_enabled = bool(mic_cfg.get("alert_sound", True))
+        self._alert_on_no_speech = bool(mic_cfg.get("alert_on_no_speech", True))
+        self._logging_mode = cfg.get("logging", {}).get("mode", self._logging_mode)
+        self._idle_unload_sec = cfg.get("lifecycle", {}).get("idle_unload_minutes", 30) * 60
+
+        ov_cfg = cfg.get("ui", {}).get("overlay", {})
+        self._preview_before_copy = bool(
+            ov_cfg.get("preview_before_copy", self._preview_before_copy)
+        )
+        if self._overlay is not None:
+            self._overlay.update_config(
+                OverlayConfig(
+                    enabled=bool(ov_cfg.get("enabled", True)),
+                    opacity=float(ov_cfg.get("opacity", 0.94)),
+                    result_hold_sec=float(ov_cfg.get("result_hold_sec", 3.5)),
+                    max_width=int(ov_cfg.get("max_width", 560)),
+                    show_when_loading=bool(ov_cfg.get("show_when_loading", True)),
+                )
+            )
+        self._sync_bus_state()
+
     def _finish_shutdown(self, icon) -> None:
+        if self._overlay is not None:
+            with contextlib.suppress(Exception):
+                self._overlay.stop()
+            self._overlay = None
+        if self._workbench_server is not None:
+            with contextlib.suppress(Exception):
+                self._workbench_server.stop()
+            self._workbench_server = None
         if self._recording and self._recording.recording:
             self._stop_capture()
         finalizer = self._finalizer_thread

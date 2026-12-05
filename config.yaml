@@ -108,6 +108,19 @@ history:
 
 hotkey:
   combination: "ctrl+shift+space"   # 全域錄音切換快捷鍵
+  cancel_combination: "ctrl+shift+backspace"  # 僅在錄音中有效；緊急取消並丟棄本次音訊
 
 lifecycle:
   idle_unload_minutes: 30   # 無錄音、排隊工作或辨識時，多久後自動釋放 ASR 模型
+
+ui:
+  overlay:
+    enabled: true             # 顯示無焦點置頂浮動字幕條 HUD
+    opacity: 0.94             # 浮動條不透明度（0.40 - 1.00）
+    result_hold_sec: 3.5      # 複製完成後停留秒數
+    max_width: 560            # 浮動條最大寬度（px）
+    show_when_loading: true   # 載入模型期間顯示進度
+    preview_before_copy: false # true 時錄完停在浮動條確認微調後才覆寫剪貼簿
+  workbench:
+    port: 0                   # 0 表示由系統自動分配本機可用埠
+    launch_app_window: true   # 優先以 Edge 無邊框 App 視窗開啟操作工作台
