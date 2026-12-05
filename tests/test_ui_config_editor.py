@@ -85,6 +85,8 @@ def test_config_editor_updates_overlay_appearance_fields(tmp_path):
     default_items = {item["key"]: item for item in read_settings_view(cfg_path)["items"]}
     assert default_items["ui.overlay.theme"]["value"] == "smoke"
     assert default_items["ui.overlay.style"]["value"] == "pill"
+    assert default_items["ui.overlay.show_subtitle"]["value"] is True
+    assert default_items["ui.overlay.hover_ghost_subtitle"]["value"] is True
 
     res = update_config_yaml(
         cfg_path,
@@ -92,6 +94,8 @@ def test_config_editor_updates_overlay_appearance_fields(tmp_path):
             "ui.overlay.theme": "glass",
             "ui.overlay.style": "pill",
             "ui.overlay.subtitle_opacity": 0.55,
+            "ui.overlay.show_subtitle": False,
+            "ui.overlay.hover_ghost_subtitle": False,
             "ui.overlay.click_through_subtitle": False,
         },
     )
@@ -99,6 +103,8 @@ def test_config_editor_updates_overlay_appearance_fields(tmp_path):
         "ui.overlay.theme",
         "ui.overlay.style",
         "ui.overlay.subtitle_opacity",
+        "ui.overlay.show_subtitle",
+        "ui.overlay.hover_ghost_subtitle",
         "ui.overlay.click_through_subtitle",
     }
     view = read_settings_view(cfg_path)
@@ -106,4 +112,6 @@ def test_config_editor_updates_overlay_appearance_fields(tmp_path):
     assert items["ui.overlay.theme"]["value"] == "glass"
     assert items["ui.overlay.style"]["value"] == "pill"
     assert items["ui.overlay.subtitle_opacity"]["value"] == 0.55
+    assert items["ui.overlay.show_subtitle"]["value"] is False
+    assert items["ui.overlay.hover_ghost_subtitle"]["value"] is False
     assert items["ui.overlay.click_through_subtitle"]["value"] is False

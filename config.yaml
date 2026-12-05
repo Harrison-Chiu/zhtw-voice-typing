@@ -118,9 +118,11 @@ ui:
     enabled: true             # 顯示無焦點置頂浮動字幕條 HUD
     theme: "smoke"            # 外觀主題：smoke（深霧）/ frost（淺霧）/ glass（極簡透）
     style: "pill"             # 視窗造型：pill（極簡膠囊）/ bar（細長條）
-    opacity: 0.72             # 平常控制條不透明度（0.30 - 1.00）
-    hover_opacity: 0.94       # 滑鼠移入或編輯時不透明度
-    subtitle_opacity: 0.64    # 浮動字幕窗不透明度（0.25 - 1.00）
+    opacity: 0.90             # 平常控制條不透明度（0.30 - 1.00）
+    hover_opacity: 0.98       # 滑鼠移入或編輯時不透明度
+    subtitle_opacity: 0.92    # 浮動字幕窗平常不透明度（0.25 - 1.00）
+    show_subtitle: true       # 是否顯示浮動即時字幕視窗
+    hover_ghost_subtitle: true # 滑鼠移近字幕窗時自動淡避透明（穿透不擋操作）
     click_through_subtitle: true  # 字幕區滑鼠穿透（不擋住底下點擊）
     result_hold_sec: 3.5      # 複製完成後停留秒數
     max_width: 480            # 浮動條最大寬度（px）

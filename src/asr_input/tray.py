@@ -290,6 +290,7 @@ class TrayApp:
         self._overlay_enabled = True
         self._overlay_theme = "smoke"
         self._overlay_style = "pill"
+        self._overlay_show_subtitle = True
         self._menu_update_pending = False
         self._overlay: Any = None
         self._workbench_server: Any = None
@@ -306,6 +307,8 @@ class TrayApp:
             open_workbench=self._action_open_workbench,
             toggle_overlay=self._action_toggle_overlay,
             save_overlay_position=self._action_save_overlay_position,
+            set_overlay_show_subtitle=self._action_set_overlay_show_subtitle,
+            set_overlay_theme=self._action_set_overlay_theme,
             edit_job_text=self._action_edit_job_text,
             reload_runtime_settings=self._action_reload_runtime_settings,
         )
@@ -1758,16 +1761,20 @@ class TrayApp:
 
         self._overlay_theme = str(cfg.get("theme", self._overlay_theme))
         self._overlay_style = str(cfg.get("style", self._overlay_style))
+        self._overlay_show_subtitle = bool(cfg.get("show_subtitle", self._overlay_show_subtitle))
         return OverlayConfig(
             enabled=self._overlay_enabled if enabled is None else bool(enabled),
-            opacity=float(cfg.get("opacity", 0.72)),
-            hover_opacity=float(cfg.get("hover_opacity", 0.94)),
-            subtitle_opacity=float(cfg.get("subtitle_opacity", 0.64)),
+            opacity=float(cfg.get("opacity", 0.90)),
+            hover_opacity=float(cfg.get("hover_opacity", 0.98)),
+            subtitle_opacity=float(cfg.get("subtitle_opacity", 0.92)),
+            subtitle_ghost_opacity=float(cfg.get("subtitle_ghost_opacity", 0.12)),
             result_hold_sec=float(cfg.get("result_hold_sec", 3.5)),
             max_width=int(cfg.get("max_width", 480)),
             pos_x=pos_x,
             pos_y=pos_y,
             show_when_loading=bool(cfg.get("show_when_loading", True)),
+            show_subtitle=self._overlay_show_subtitle,
+            hover_ghost_subtitle=bool(cfg.get("hover_ghost_subtitle", True)),
             theme=self._overlay_theme,
             style=self._overlay_style,
             click_through_subtitle=bool(cfg.get("click_through_subtitle", True)),
@@ -1809,6 +1816,15 @@ class TrayApp:
         )
         items.append(pystray.Menu.SEPARATOR)
         items.append(
+            pystray.MenuItem(
+                "顯示即時字幕",
+                self._on_toggle_overlay_subtitle,
+                checked=lambda _item: self._overlay_show_subtitle,
+            )
+        )
+        items.append(pystray.Menu.SEPARATOR)
+        items.append(pystray.MenuItem("移至頂部中央", self._on_dock_overlay_top_center))
+        items.append(
             pystray.MenuItem("水平置中（維持目前高度）", self._on_center_overlay_horizontally)
         )
         items.append(pystray.MenuItem("重設位置（回底部中央）", self._on_reset_overlay_position))
@@ -1819,6 +1835,7 @@ class TrayApp:
         *,
         theme: str | None = None,
         style: str | None = None,
+        show_subtitle: bool | None = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
         from asr_input.config import DEFAULT_CONFIG_PATH
@@ -1829,13 +1846,45 @@ class TrayApp:
             updates["ui.overlay.theme"] = theme
         if style is not None:
             updates["ui.overlay.style"] = style
+        if show_subtitle is not None:
+            updates["ui.overlay.show_subtitle"] = bool(show_subtitle)
         target_path = config_path or DEFAULT_CONFIG_PATH
         if updates:
             update_config_yaml(target_path, updates)
             self.reload_runtime_settings(target_path)
             if self._tray is not None:
                 self._set_tray_visual(update_menu=True)
-        return {"ok": True, "theme": self._overlay_theme, "style": self._overlay_style}
+        res: dict[str, Any] = {
+            "ok": True,
+            "theme": self._overlay_theme,
+            "style": self._overlay_style,
+        }
+        if show_subtitle is not None:
+            res["show_subtitle"] = self._overlay_show_subtitle
+        return res
+
+    def _on_toggle_overlay_subtitle(self, icon, item) -> None:
+        self._set_overlay_appearance(show_subtitle=not self._overlay_show_subtitle)
+
+    def _on_dock_overlay_top_center(self, icon, item) -> None:
+        self._dock_overlay_top_center()
+
+    def _dock_overlay_top_center(self) -> dict[str, Any]:
+        pos_y = 12
+        if self._overlay is not None:
+            self._overlay.dock_top_center()
+            if self._overlay._pos_y is not None:
+                pos_y = int(self._overlay._pos_y)
+        if self._history_store is not None:
+            self._history_store.set_setting("overlay_pos_x", "")
+            self._history_store.set_setting("overlay_pos_y", str(pos_y))
+        return {"ok": True, "pos_y": pos_y}
+
+    def _action_set_overlay_show_subtitle(self, enabled: bool) -> dict[str, Any]:
+        return self._set_overlay_appearance(show_subtitle=bool(enabled))
+
+    def _action_set_overlay_theme(self, theme: str) -> dict[str, Any]:
+        return self._set_overlay_appearance(theme=str(theme))
 
     def _on_center_overlay_horizontally(self, icon, item) -> None:
         self._center_overlay_horizontally()

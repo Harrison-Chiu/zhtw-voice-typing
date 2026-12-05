@@ -288,9 +288,18 @@ def test_tray_overlay_appearance_and_position_persistence(tmp_path):
     assert app._overlay_style == "pill"
     assert app._build_overlay_config().theme == "smoke"
 
+    res2 = app._set_overlay_appearance(show_subtitle=False, config_path=cfg_path)
+    assert res2 == {"ok": True, "theme": "smoke", "style": "pill", "show_subtitle": False}
+    assert app._overlay_show_subtitle is False
+    assert app._build_overlay_config().show_subtitle is False
+
+    app._dock_overlay_top_center()
+    top_cfg = app._build_overlay_config()
+    assert (top_cfg.pos_x, top_cfg.pos_y) == (None, 12)
+
     app._center_overlay_horizontally()
     centered_cfg = app._build_overlay_config()
-    assert (centered_cfg.pos_x, centered_cfg.pos_y) == (None, 640)
+    assert (centered_cfg.pos_x, centered_cfg.pos_y) == (None, 12)
 
     app._reset_overlay_position()
     reset_cfg = app._build_overlay_config()

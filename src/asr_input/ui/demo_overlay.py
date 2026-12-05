@@ -20,6 +20,7 @@ def run_demo(
     speed: float = 1.0,
     theme: str = "smoke",
     style: str = "pill",
+    show_subtitle: bool = True,
     opacity: float | None = None,
     subtitle_opacity: float | None = None,
 ) -> list[str]:
@@ -44,6 +45,7 @@ def run_demo(
         "result_hold_sec": 2.0,
         "theme": theme,
         "style": style,
+        "show_subtitle": show_subtitle,
         "headless": headless,
     }
     if opacity is not None:
@@ -153,12 +155,16 @@ def main() -> None:
     )
     parser.add_argument("--opacity", type=float, default=None, help="控制條平常不透明度")
     parser.add_argument("--subtitle-opacity", type=float, default=None, help="字幕窗不透明度")
+    parser.add_argument(
+        "--no-subtitle", action="store_true", help="關閉獨立浮動字幕窗（僅顯示極簡膠囊）"
+    )
     args = parser.parse_args()
     visited = run_demo(
         headless=args.headless,
         speed=args.speed,
         theme=args.theme,
         style=args.style,
+        show_subtitle=not args.no_subtitle,
         opacity=args.opacity,
         subtitle_opacity=args.subtitle_opacity,
     )

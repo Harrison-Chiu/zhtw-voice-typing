@@ -13,11 +13,13 @@ from asr_input.ui.overlay import (
     OverlayConfig,
     OverlayVisibilityController,
     WaveformSmoother,
+    clamp_subtitle_parts,
     format_subtitle_lines,
 )
 from asr_input.ui.win32_overlay import (
     clamp_to_work_area,
     compute_companion_position,
+    is_pointer_in_rect,
     snap_horizontal_center,
 )
 
@@ -41,6 +43,26 @@ def test_snap_horizontal_center_snaps_within_threshold():
     assert snap_horizontal_center(832, 280, 1920, threshold=24) == (820, True)
     assert snap_horizontal_center(796, 280, 1920, threshold=24) == (820, True)
     assert snap_horizontal_center(780, 280, 1920, threshold=24) == (780, False)
+
+
+def test_is_pointer_in_rect_and_clamp_subtitle_parts():
+    assert is_pointer_in_rect(100, 100, (100, 100, 200, 40), margin=0) is True
+    assert is_pointer_in_rect(90, 90, (100, 100, 200, 40), margin=14) is True
+    assert is_pointer_in_rect(80, 100, (100, 100, 200, 40), margin=14) is False
+    assert is_pointer_in_rect(100, 100, (100, 100, 0, 40), margin=14) is False
+
+    earlier, latest = clamp_subtitle_parts(
+        "A" * 80, "B" * 150, max_earlier_chars=20, max_latest_chars=30
+    )
+    assert earlier.startswith("…") and len(earlier) == 21
+    assert latest.startswith("…") and len(latest) == 31
+
+    copied_earlier, copied_latest, copied_status = format_subtitle_lines(
+        [{"text": "前段，"}, {"text": "後段。"}],
+        "前段，後段。",
+        phase="copied",
+    )
+    assert (copied_earlier, copied_latest, copied_status) == ("", "前段，後段。", "")
 
 
 def test_visibility_controller_handles_active_hold_hover_and_hide():
@@ -208,7 +230,8 @@ def test_overlay_drag_persists_position_and_subtitle_stays_hidden_without_text()
         while time.monotonic() < deadline and not overlay.subtitle_shown:
             time.sleep(0.02)
         assert overlay.subtitle_shown is True
-        assert "center" not in overlay._subtitle_box.tag_names()
+        assert overlay._sub_latest_lbl.cget("anchor") == "w"
+        assert overlay._sub_latest_lbl.cget("justify") == "left"
 
         # Live config update preserves vertical pos and horizontal centering
         overlay.update_config(OverlayConfig(theme="glass", style="pill", headless=True))
@@ -218,5 +241,119 @@ def test_overlay_drag_persists_position_and_subtitle_stays_hidden_without_text()
         overlay.reset_position()
         assert overlay._pos_x is None
         assert overlay._pos_y is None
+    finally:
+        overlay.stop()
+
+
+def test_multiline_cjk_subtitle_hover_to_ghost_menu_and_top_dock():
+    bus = UIEventBus()
+    overlay = FloatingOverlay(
+        bus,
+        config=OverlayConfig(
+            enabled=True,
+            theme="smoke",
+            style="pill",
+            subtitle_opacity=0.92,
+            subtitle_ghost_opacity=0.12,
+            headless=True,
+        ),
+    )
+    overlay.start()
+    try:
+        bus.begin_session()
+        long_cjk = (
+            "好的，所以我來確認一下它的顯示的效果好了，"
+            "這是一段較長的繁體中文多行字幕測試，不能只顯示最後幾個字。"
+        )
+        bus.record_segment_event(
+            {
+                "kind": "segment",
+                "index": 1,
+                "text": "前面這句，",
+                "accumulated": "前面這句，",
+            }
+        )
+        bus.record_segment_event(
+            {
+                "kind": "segment",
+                "index": 2,
+                "text": long_cjk,
+                "accumulated": "前面這句，" + long_cjk,
+            }
+        )
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline and not overlay.subtitle_shown:
+            time.sleep(0.02)
+        assert overlay.subtitle_shown is True
+
+        done = threading.Event()
+        res: dict = {}
+
+        def _inspect() -> None:
+            overlay._subtitle_win.update_idletasks()
+            res["earlier_text"] = overlay._sub_earlier_lbl.cget("text")
+            res["latest_text"] = overlay._sub_latest_lbl.cget("text")
+            res["latest_h"] = overlay._sub_latest_lbl.winfo_reqheight()
+
+            # Hover-to-Ghost drops target alpha to 0.12 and eases down, then restores
+            overlay.set_subtitle_ghosting(True)
+            res["ghost_target"] = overlay._compute_target_sub_alpha()
+            for _ in range(16):
+                overlay._update_window_alphas()
+            res["ghost_eased"] = overlay._current_sub_alpha
+            overlay.set_subtitle_ghosting(False)
+            res["restore_target"] = overlay._compute_target_sub_alpha()
+            for _ in range(20):
+                overlay._update_window_alphas()
+            res["restore_eased"] = overlay._current_sub_alpha
+
+            # Copied phase merges full text uniformly into latest label
+            snap_copied = bus.finish_result(
+                {"job_id": "j1", "text": "前面這句，" + long_cjk}, phase="copied"
+            )
+            overlay._latest_snapshot = snap_copied
+            overlay._render_snapshot(snap_copied)
+            res["copied_earlier_packed"] = overlay._sub_earlier_lbl.winfo_manager()
+            res["copied_latest"] = overlay._sub_latest_lbl.cget("text")
+
+            # Custom popup menu creation and cleanup
+            overlay._open_context_menu(200, 200)
+            res["popup_created"] = overlay._context_popup is not None
+            overlay._close_context_menu()
+            res["popup_closed"] = overlay._context_popup is None
+
+            # Dock top-center flips subtitle below bar
+            overlay.dock_top_center()
+            overlay._position_window()
+            res["top_centered_x"] = overlay._centered_x
+            res["top_pos_x"] = overlay._pos_x
+            res["top_pos_y"] = overlay._pos_y
+            res["bar_y"] = overlay._last_bar_geom[1]
+            res["sub_y"] = overlay._last_sub_geom[1]
+
+            # show_subtitle=False hides subtitle window immediately
+            overlay.update_config(OverlayConfig(enabled=True, show_subtitle=False, headless=True))
+            overlay._render_snapshot(overlay._latest_snapshot)
+            res["hidden_sub"] = overlay.subtitle_shown
+            done.set()
+
+        overlay._root.after(0, _inspect)
+        assert done.wait(timeout=2.5)
+        assert res["earlier_text"] == "前面這句，"
+        assert res["latest_text"] == long_cjk
+        assert res["latest_h"] >= 34
+        assert abs(res["ghost_target"] - 0.12) < 1e-6
+        assert res["ghost_eased"] < 0.25
+        assert abs(res["restore_target"] - 0.92) < 1e-6
+        assert res["restore_eased"] > 0.80
+        assert res["copied_earlier_packed"] == ""
+        assert res["copied_latest"] == "前面這句，" + long_cjk
+        assert res["popup_created"] is True
+        assert res["popup_closed"] is True
+        assert res["top_centered_x"] is True
+        assert res["top_pos_x"] is None
+        assert res["top_pos_y"] <= 20
+        assert res["sub_y"] > res["bar_y"]
+        assert res["hidden_sub"] is False
     finally:
         overlay.stop()

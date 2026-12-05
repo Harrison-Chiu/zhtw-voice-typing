@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.wintypes as wt
 import sys
 
 GWL_EXSTYLE = -20
@@ -20,11 +21,42 @@ SWP_FRAMECHANGED = 0x0020
 HWND_TOPMOST = -1
 
 GA_ROOT = 2
+SPI_GETWORKAREA = 0x0030
 
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_ROUND = 2
 DWMWCP_ROUNDSMALL = 3
+
+
+def get_work_area(screen_w: int, screen_h: int) -> tuple[int, int, int, int]:
+    """Return `(left, top, right, bottom)` of the primary monitor work area."""
+    if sys.platform == "win32":
+        try:
+            rect = wt.RECT()
+            ok = ctypes.windll.user32.SystemParametersInfoW(
+                SPI_GETWORKAREA, 0, ctypes.byref(rect), 0
+            )
+            if ok and rect.right > rect.left and rect.bottom > rect.top:
+                return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+        except Exception:
+            pass
+    return 0, 0, int(screen_w), int(screen_h)
+
+
+def is_pointer_in_rect(
+    px: int,
+    py: int,
+    rect: tuple[int, int, int, int],
+    *,
+    margin: int = 14,
+) -> bool:
+    """Return True if pointer `(px, py)` falls within `(x, y, w, h)` expanded by `margin`."""
+    rx, ry, rw, rh = rect
+    if rw <= 0 or rh <= 0:
+        return False
+    m = max(0, int(margin))
+    return (rx - m) <= int(px) <= (rx + rw + m) and (ry - m) <= int(py) <= (ry + rh + m)
 
 
 def clamp_to_work_area(
