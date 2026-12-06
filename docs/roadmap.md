@@ -263,6 +263,16 @@ RMS 外環在 Windows 深／淺背景的最終視覺驗收。queue 容量與 cod
 
 2026-12-05 三層操作介面整合〔Harrison 2026-12-05〕〔實測 2026-12-05〕：依 Harrison 確認的方向將 `TrayApp` 串接純 Python `UIEventBus`、無焦點置頂浮動字幕條 HUD（`src/asr_input/ui/overlay.py`）、錄音緊急取消（`LifecycleMachine.cancel_capture()`＋`RecordingSession.abort()`＋`hotkey.cancel_combination`）、可切換「送出前預覽編輯」、消除 `_refresh_state` 雙重 Win32 重繪、補齊被捨棄段靜音通知，並從 Tray 開啟本機操作工作台（規格見 `docs/ui-architecture-plan.md`，進度與實測見 `docs/nightly/2026-12-05_浮動字幕與操作介面/report.md`）。待實機與熱鍵／Tk 視窗手感驗收。
 
+2026-12-07 浮動字幕條實機試用後的修正（規格見 `docs/ui-architecture-plan.md`）：宣告 DPI 感知修正字糊、長條與字幕窗固定寬度、
+淡入淡出、預設上方中央、波形以亮度表示 VAD、音量改相對噪音底換算、拿掉 `+N`／`濾N`／`待試N` 標記〔Harrison 2026-12-07〕。
+還沒做、Harrison 沒拒絕也還沒定的〔建議〕：
+- 被捨棄的段在字幕窗「最新一段」位置暫時顯示灰字說明（取代原本的 `濾N`）
+- 停頓時波形逐漸變暗、暗到底即切段；需 `StreamingVAD` 提供目前靜音秒數與當下門檻（門檻 1.0→0.3 秒隨段長遞減）
+- 主題／造型只留一組（Harrison 在用 `smoke`＋`pill`）；Harrison〔Harrison 2026-12-07〕「選項太多是確實」，但刪不刪還沒定
+- 長條要不要常駐（變淡、滑鼠靠近才亮）：待 Harrison 說明想常駐的用途；放上方中央常駐會擋分頁列與標題列
+- 工作台測試 `test_workbench_server_auth_origin_and_full_api_lifecycle` 偶發失敗（2026-12-07 約十次兩次）：
+  伺服器回 403 時沒讀完請求本文就關連線，Windows 有時中斷連線（WinError 10053），客戶端讀不到 403〔實測 2026-12-07〕
+
 ### E — Log／回饋／歷史介面
 
 狀態：規格 `exploration`／執行 `in-progress`（AI 主裁審核，見 `TODO.md` 階段 3）。
