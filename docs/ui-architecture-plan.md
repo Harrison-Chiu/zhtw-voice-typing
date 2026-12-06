@@ -7,7 +7,7 @@
 依使用者確認的方向〔Harrison 2026-12-05〕，介面分為三個職責清楚的層級，共用同一套狀態機與視覺語言：
 
 1. **浮動字幕條 HUD（日常互動主角）**
-   - 採**雙視窗分離架構**：互動控制條（固定寬度不因懸停跳動、高對比預設不透明度 `0.90`、滑鼠移入平滑提升至 `0.98`，全條非按鈕區可拖曳並支援水平中心磁吸／雙擊置中／無邊框深色主題右鍵選單與頂部或底部中央快速停靠）＋ 獨立浮動字幕窗（套用 `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE` **滑鼠穿透**與像素精確換行 `tk.Label`，高對比閱讀預設 `0.92`，支援 **Hover-to-Ghost 滑鼠靠近自動淡避至 `0.12`** 方便檢視或點擊下方畫面、沒文字時完全隱藏、並支援右鍵選單或 Tray 即時開關字幕顯示）。
+   - 採**雙視窗分離架構**：互動控制條（固定寬度 368 邏輯像素，狀態文字、按鈕、段數與懸停都不改變寬度；結果狀態收起波形、高對比預設不透明度 `0.90`、滑鼠移入平滑提升至 `0.98`，全條非按鈕區可拖曳並支援水平中心磁吸／雙擊置中／無邊框深色主題右鍵選單與頂部或底部中央快速停靠）＋ 獨立浮動字幕窗（套用 `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE` **滑鼠穿透**與像素精確換行 `tk.Label`，固定寬度 462 邏輯像素、字幕長短只改變高度，高對比閱讀預設 `0.92`，支援 **Hover-to-Ghost 滑鼠靠近自動淡避至 `0.12`** 方便檢視或點擊下方畫面、沒文字時完全隱藏、並支援右鍵選單或 Tray 即時開關字幕顯示）。
    - 提供可熱切換的外觀主題（預設 `smoke` 深霧／`frost` 淺霧／`glass` 極簡透）與造型（預設 `pill` 極簡膠囊／`bar` 細長方條），並維持工作區感知（`SPI_GETWORKAREA`）的預設底部中央或頂部中央且不搶打字焦點。
    - 提供完整版視覺導引（即時音量波形、VAD 語音脈動、辨識中琥珀色閃爍、麥克風靜音／無資料警告、排隊徽章）與**段落級即時字幕**。
    - 支援錄音中緊急取消、結束後短暫停留複製／快速微調，以及可切換的「送出前預覽編輯」模式。
@@ -29,7 +29,14 @@
    - `TrayApp` 僅輕量初始化純 Python `UIEventBus`；`FloatingOverlay` 執行於獨立 daemon `tkinter` 執行緒；`WorkbenchServer` 採按需啟動（lazy start）。
 4. **預設不打斷心流〔建議〕**
    - 預設維持「停止錄音後自動寫入剪貼簿」，浮動條短暫停留（`3.5s`）供快速檢視或點擊微調；提供可切換的 `preview_before_copy` 模式給需要送出前人工把關的長文情境。
-5. **資料庫相容性與公開 repo 隱私〔實測〕**
+5. **宣告 DPI 感知，版面尺寸以邏輯像素計〔實測 2026-12-07〕**
+   - 沒宣告時 `python.exe` 是 DPI unaware，在 125% 縮放的螢幕上 Windows 會把整個視窗點陣放大，浮動字幕條的字因此模糊。
+     重現：`.venv\Scripts\python.exe -c "import ctypes; v=ctypes.c_int(); ctypes.windll.shcore.GetProcessDpiAwareness(0, ctypes.byref(v)); print(v.value)"` 印出 `0`（unaware）。
+   - `tray.main()` 與離線示範在建立任何視窗前呼叫 `win32_overlay.enable_dpi_awareness()`（system aware）。不用 per-monitor：
+     Tk 只有一個全域縮放、不處理 `WM_DPICHANGED`，per-monitor 會讓字幕條在縮放比例不同的第二螢幕上尺寸不對〔推測〕依據：Tk 8.6 Windows 版行為。
+   - 版面數字寫的是 96 dpi 的邏輯像素，由 `FloatingOverlay._px()` 換算；字型用 point，Tk 自己會縮放。
+     存在 `history.sqlite3` 的 `overlay_pos_x/y` 也是邏輯像素，所以開不開 DPI 感知，位置都一致。
+6. **資料庫相容性與公開 repo 隱私〔實測〕**
    - 維持 `HistoryStore` `SCHEMA_VERSION = 2` 不變；工作台編修後的 `final_text` 與 `edit_history` 存進 `jobs.metadata_json`，保留原始 `jobs.text` 與 `segments.*` 作為 ASR 稽核來源。
 
 ## 3. 統一視覺狀態語言
@@ -61,7 +68,7 @@ RecordingSession (on_level / on_vad_state / on_segment / on_status)
 ```
 
 - `src/asr_input/ui/events.py`：`UIStateSnapshot`、`UIEventBus`、`UIActions`。
-- `src/asr_input/ui/win32_overlay.py`：Windows `ctypes` 視窗樣式（置頂、工具視窗、`WS_EX_NOACTIVATE` 切換、`WS_EX_LAYERED | WS_EX_TRANSPARENT` 滑鼠穿透、Win11 DWM 圓角與深淺邊框切換、系統工作區 `get_work_area` 與游標矩形偵測 `is_pointer_in_rect`、工作區夾持、水平中心磁吸 `snap_horizontal_center` 與字幕隨動定位）。
+- `src/asr_input/ui/win32_overlay.py`：Windows `ctypes` 視窗樣式（DPI 感知宣告 `enable_dpi_awareness`、置頂、工具視窗、`WS_EX_NOACTIVATE` 切換、`WS_EX_LAYERED | WS_EX_TRANSPARENT` 滑鼠穿透、Win11 DWM 圓角與深淺邊框切換、系統工作區 `get_work_area` 與游標矩形偵測 `is_pointer_in_rect`、工作區夾持、水平中心磁吸 `snap_horizontal_center` 與字幕隨動定位）。
 - `src/asr_input/ui/overlay.py`：`OVERLAY_THEMES`、`OverlayConfig`、`OverlayVisibilityController`、`WaveformSmoother`、`format_subtitle_lines`、`clamp_subtitle_parts`、`FloatingOverlay`（高對比雙視窗管理、多行 CJK 字幕精確換行、Hover-to-Ghost 靠近自動淡避、自訂主題化右鍵選單、頂部／底部中央停靠與外觀熱重載）。
 - `src/asr_input/ui/demo_overlay.py`：純離線無 GPU 腳本化示範程式（支援 `--headless`、`--theme`、`--style`、`--opacity`）。
 - `src/asr_input/ui/corrections.py`：`difflib` 修正片段提取、風險提示、`data/tw_dict.yaml` 原子讀寫。
