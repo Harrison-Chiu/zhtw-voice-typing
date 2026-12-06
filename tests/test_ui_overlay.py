@@ -408,3 +408,36 @@ def test_saved_position_is_logical_pixels_under_dpi_scaling():
     assert overlay.logical_position() == (200, 800)
     overlay._centered_x = True
     assert overlay.logical_position() == (None, 800)
+
+
+def test_show_and_hide_fade_with_eased_presence():
+    overlay = FloatingOverlay(UIEventBus(), config=OverlayConfig(headless=True))
+    overlay._animate = True
+    overlay._start_fade("bar", 1.0)
+    assert overlay._bar_fade is not None
+    t0, start, end, duration = overlay._bar_fade
+    assert (start, end) == (0.0, 1.0)
+    assert abs(duration - 0.15) < 1e-6
+    # Halfway through, ease-out has already covered most of the distance.
+    overlay._bar_fade = (time.monotonic() - duration / 2, start, end, duration)
+    assert overlay._step_fades() is True
+    assert 0.8 < overlay._bar_presence < 0.95
+    overlay._bar_fade = (time.monotonic() - duration * 1.01, start, end, duration)
+    assert overlay._step_fades() is False
+    assert overlay._bar_presence == 1.0
+
+    # Fading out is shorter and eases in (slow start).
+    overlay._start_fade("bar", 0.0)
+    t0, start, end, duration = overlay._bar_fade
+    assert abs(duration - 0.12) < 1e-6
+    overlay._bar_fade = (time.monotonic() - duration / 2, start, end, duration)
+    overlay._step_fades()
+    assert 0.7 < overlay._bar_presence < 0.8
+    overlay._bar_fade = (time.monotonic() - duration * 1.01, start, end, duration)
+    overlay._step_fades()
+    assert overlay._bar_presence == 0.0 and overlay._bar_fade is None
+
+    # With animations off (Windows setting or headless) changes are immediate.
+    overlay._animate = False
+    overlay._start_fade("sub", 1.0)
+    assert overlay._sub_presence == 1.0 and overlay._sub_fade is None

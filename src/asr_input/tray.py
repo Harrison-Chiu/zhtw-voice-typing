@@ -1823,11 +1823,11 @@ class TrayApp:
             )
         )
         items.append(pystray.Menu.SEPARATOR)
-        items.append(pystray.MenuItem("移至頂部中央", self._on_dock_overlay_top_center))
+        items.append(pystray.MenuItem("移至底部中央", self._on_dock_overlay_bottom_center))
         items.append(
             pystray.MenuItem("水平置中（維持目前高度）", self._on_center_overlay_horizontally)
         )
-        items.append(pystray.MenuItem("重設位置（回底部中央）", self._on_reset_overlay_position))
+        items.append(pystray.MenuItem("重設位置（回上方中央）", self._on_reset_overlay_position))
         return tuple(items)
 
     def _set_overlay_appearance(
@@ -1866,8 +1866,18 @@ class TrayApp:
     def _on_toggle_overlay_subtitle(self, icon, item) -> None:
         self._set_overlay_appearance(show_subtitle=not self._overlay_show_subtitle)
 
-    def _on_dock_overlay_top_center(self, icon, item) -> None:
-        self._dock_overlay_top_center()
+    def _on_dock_overlay_bottom_center(self, icon, item) -> None:
+        self._dock_overlay_bottom_center()
+
+    def _dock_overlay_bottom_center(self) -> dict[str, Any]:
+        pos_y = None
+        if self._overlay is not None:
+            self._overlay.dock_bottom_center()
+            pos_y = self._overlay.logical_position()[1]
+        if self._history_store is not None and pos_y is not None:
+            self._history_store.set_setting("overlay_pos_x", "")
+            self._history_store.set_setting("overlay_pos_y", str(int(pos_y)))
+        return {"ok": True, "pos_y": pos_y}
 
     def _dock_overlay_top_center(self) -> dict[str, Any]:
         pos_y = 12

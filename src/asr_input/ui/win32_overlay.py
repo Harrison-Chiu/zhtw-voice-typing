@@ -56,6 +56,23 @@ def enable_dpi_awareness() -> bool:
         return False
 
 
+SPI_GETCLIENTAREAANIMATION = 0x1042
+
+
+def animations_enabled() -> bool:
+    """Honour Windows Settings > Accessibility > Visual effects > Animation effects."""
+    if sys.platform != "win32":
+        return True
+    try:
+        value = wt.BOOL()
+        ok = ctypes.windll.user32.SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(value), 0
+        )
+        return bool(value.value) if ok else True
+    except Exception:
+        return True
+
+
 def get_work_area(screen_w: int, screen_h: int) -> tuple[int, int, int, int]:
     """Return `(left, top, right, bottom)` of the primary monitor work area."""
     if sys.platform == "win32":

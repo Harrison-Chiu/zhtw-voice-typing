@@ -11,6 +11,7 @@ from typing import Any
 
 from asr_input.ui.events import UIActions, UIEventBus, UIStateSnapshot
 from asr_input.ui.win32_overlay import (
+    animations_enabled,
     apply_overlay_window_styles,
     clamp_to_work_area,
     compute_companion_position,
@@ -33,6 +34,10 @@ BAR_WIDTH = 368
 SUBTITLE_WIDTH = 462
 SUBTITLE_PADX = 12
 STATUS_WIDTH_CHARS = 15
+# Show/hide fades. Exit shorter than entry, eased in (accelerating) vs eased out
+# (decelerating): the common UI motion convention; values tuned by feel, not measured.
+FADE_IN_SEC = 0.15
+FADE_OUT_SEC = 0.12
 WAVE_LIVE_PHASES = frozenset({"recording", "transcribing", "stopping", "starting", "loading"})
 
 OVERLAY_STYLES: tuple[str, ...] = ("bar", "pill")
@@ -44,6 +49,8 @@ OVERLAY_THEMES: dict[str, dict[str, Any]] = {
         "border": "#CBD5E1",
         "text": "#0F172A",
         "dim": "#64748B",
+        "wave_voice": "#0F172A",
+        "wave_quiet": "#A3B0C2",
         "sub_bg": "#FFFFFF",
         "sub_border": "#CBD5E1",
         "earlier": "#64748B",
@@ -72,6 +79,8 @@ OVERLAY_THEMES: dict[str, dict[str, Any]] = {
         "border": "#364154",
         "text": "#F8FAFC",
         "dim": "#94A3B8",
+        "wave_voice": "#F1F5F9",
+        "wave_quiet": "#4B5567",
         "sub_bg": "#151A23",
         "sub_border": "#2E3849",
         "earlier": "#94A3B8",
@@ -100,6 +109,8 @@ OVERLAY_THEMES: dict[str, dict[str, Any]] = {
         "border": "#E2E8F0",
         "text": "#0F172A",
         "dim": "#64748B",
+        "wave_voice": "#0F172A",
+        "wave_quiet": "#A3B0C2",
         "sub_bg": "#FFFFFF",
         "sub_border": "#CBD5E1",
         "earlier": "#64748B",
@@ -418,6 +429,15 @@ class FloatingOverlay:
         self._current_bar_alpha: float = self._compute_target_bar_alpha()
         self._current_sub_alpha: float = self._compute_target_sub_alpha()
         self._last_sub_alpha: float = -1.0
+        # Presence multiplies each window's alpha; fades animate it 0 <-> 1.
+        # (start_time, from, to, duration) while a fade runs, else None.
+        self._bar_presence = 0.0
+        self._sub_presence = 0.0
+        self._bar_fade: tuple[float, float, float, float] | None = None
+        self._sub_fade: tuple[float, float, float, float] | None = None
+        self._bar_mapped = False
+        self._sub_mapped = False
+        self._animate = True
 
         # Tk widget refs (populated and destroyed inside Tk thread only)
         self._container: Any = None
@@ -513,8 +533,26 @@ class FloatingOverlay:
         self._config = replace(self._config, pos_x=None, pos_y=self._to_logical(y))
         self._position_dirty = True
 
+    def dock_bottom_center(self) -> None:
+        """Dock floating bar at bottom-center of the work area (subtitle flips above)."""
+        h = max(self._px(34), self._last_bar_geom[3])
+        y = self._px(800)
+        if self._root is not None and not self._config.headless:
+            try:
+                sw = self._root.winfo_screenwidth()
+                sh = self._root.winfo_screenheight()
+                _, _, _, work_b = get_work_area(sw, sh)
+                y = work_b - h - self._px(10)
+            except Exception:
+                pass
+        self._centered_x = True
+        self._pos_x = None
+        self._pos_y = y
+        self._config = replace(self._config, pos_x=None, pos_y=self._to_logical(y))
+        self._position_dirty = True
+
     def reset_position(self) -> None:
-        """Reset floating bar back to default bottom-center position."""
+        """Reset floating bar back to the default top-center position."""
         self._pos_x = None
         self._pos_y = None
         self._centered_x = True
@@ -574,6 +612,7 @@ class FloatingOverlay:
             root.withdraw()
             # 1.0 in a DPI-unaware process (Windows virtualizes to 96 dpi).
             self._scale = max(1.0, float(root.winfo_fpixels("1i")) / 96.0)
+            self._animate = (not self._config.headless) and animations_enabled()
             self._pos_x = self._from_logical(self._config.pos_x)
             self._pos_y = self._from_logical(self._config.pos_y)
             root.overrideredirect(True)
@@ -914,6 +953,57 @@ class FloatingOverlay:
             min(1.0, float(self._config.subtitle_opacity) * float(palette["sub_alpha_scale"])),
         )
 
+    def _start_fade(self, window: str, to: float) -> None:
+        """Animate `bar`/`sub` presence toward `to` (1 shown, 0 hidden)."""
+        current = self._bar_presence if window == "bar" else self._sub_presence
+        if not self._animate or abs(to - current) < 1e-3:
+            fade = None
+            current = to
+        else:
+            base = FADE_IN_SEC if to > current else FADE_OUT_SEC
+            fade = (time.monotonic(), current, to, base * abs(to - current))
+        if window == "bar":
+            self._bar_presence, self._bar_fade = current, fade
+        else:
+            self._sub_presence, self._sub_fade = current, fade
+        if fade is None and to == 0.0:
+            self._unmap(window)
+
+    def _step_fades(self) -> bool:
+        """Advance running fades; return True while any is still running."""
+        now = time.monotonic()
+        running = False
+        for window in ("bar", "sub"):
+            fade = self._bar_fade if window == "bar" else self._sub_fade
+            if fade is None:
+                continue
+            t0, start, end, duration = fade
+            t = 1.0 if duration <= 0 else min(1.0, (now - t0) / duration)
+            # Entering decelerates (ease-out cubic); leaving accelerates (ease-in quad).
+            eased = 1.0 - (1.0 - t) ** 3 if end > start else t * t
+            value = start + (end - start) * eased
+            if t >= 1.0:
+                value, fade = end, None
+            else:
+                running = True
+            if window == "bar":
+                self._bar_presence, self._bar_fade = value, fade
+            else:
+                self._sub_presence, self._sub_fade = value, fade
+            if fade is None and end == 0.0:
+                self._unmap(window)
+        return running
+
+    def _unmap(self, window: str) -> None:
+        if self._config.headless:
+            return
+        if window == "bar" and self._root is not None and self._bar_mapped:
+            self._bar_mapped = False
+            self._root.withdraw()
+        elif window == "sub" and self._subtitle_win is not None and self._sub_mapped:
+            self._sub_mapped = False
+            self._subtitle_win.withdraw()
+
     def _update_window_alphas(self, *, immediate: bool = False) -> None:
         if self._root is None:
             return
@@ -925,9 +1015,9 @@ class FloatingOverlay:
             if abs(diff) < 0.008:
                 self._current_bar_alpha = target_bar
             else:
-                self._current_bar_alpha += diff * 0.32
+                self._current_bar_alpha += diff * 0.45
         try:
-            self._root.attributes("-alpha", round(self._current_bar_alpha, 3))
+            self._root.attributes("-alpha", round(self._current_bar_alpha * self._bar_presence, 3))
         except Exception:
             pass
 
@@ -939,14 +1029,15 @@ class FloatingOverlay:
             if abs(sub_diff) < 0.008:
                 self._current_sub_alpha = target_sub
             else:
-                ease = 0.36 if sub_diff < 0 else 0.24
+                ease = 0.45 if sub_diff < 0 else 0.35
                 self._current_sub_alpha += sub_diff * ease
+        sub_alpha = self._current_sub_alpha * self._sub_presence
         if self._subtitle_win is not None and (
-            immediate or abs(self._current_sub_alpha - self._last_sub_alpha) >= 0.004
+            immediate or abs(sub_alpha - self._last_sub_alpha) >= 0.004
         ):
-            self._last_sub_alpha = self._current_sub_alpha
+            self._last_sub_alpha = sub_alpha
             try:
-                self._subtitle_win.attributes("-alpha", round(self._current_sub_alpha, 3))
+                self._subtitle_win.attributes("-alpha", round(sub_alpha, 3))
             except Exception:
                 pass
 
@@ -1044,7 +1135,9 @@ class FloatingOverlay:
             if old_h > 0 and old_h != h and (old_y + old_h / 2.0) >= (work_t + area_h / 2.0):
                 anchor_y = old_y + old_h - h
         else:
-            anchor_y = (work_b - h - self._px(10)) if work_b < sh else (sh - h - self._px(56))
+            # Default: top-center. At the bottom the bar covered the text boxes of
+            # most apps (Harrison 2026-12-07 moved it to top-center and kept it there).
+            anchor_y = work_t + self._px(12)
 
         if self._centered_x or self._pos_x is None:
             anchor_x = work_l + (area_w - w) // 2
@@ -1152,10 +1245,11 @@ class FloatingOverlay:
             self._subtitle_ghosting = False
 
         self._animate_wave(snap)
-        self._update_window_alphas()
         self._apply_visibility(snap)
+        fading = self._step_fades()
+        self._update_window_alphas()
         if self._root is not None:
-            self._root.after(33, self._poll_tick)
+            self._root.after(15 if fading else 33, self._poll_tick)
 
     def _render_snapshot(self, snap: UIStateSnapshot) -> None:
         if self._root is None or self._status_lbl is None:
@@ -1280,19 +1374,23 @@ class FloatingOverlay:
             self._subtitle_shown = should_show
             if self._subtitle_win is not None and not self._config.headless:
                 if should_show:
-                    self._current_sub_alpha = (
-                        self._compute_target_sub_alpha() if self._subtitle_ghosting else 0.18
-                    )
-                    self._last_sub_alpha = self._current_sub_alpha
-                    try:
-                        self._subtitle_win.attributes("-alpha", round(self._current_sub_alpha, 3))
-                    except Exception:
-                        pass
-                    self._position_subtitle_window()
-                    self._subtitle_win.deiconify()
-                    self._apply_win32_styles()
+                    self._current_sub_alpha = self._compute_target_sub_alpha()
+                    if not self._sub_mapped:
+                        self._sub_presence = 0.0
+                        self._last_sub_alpha = 0.0
+                        try:
+                            self._subtitle_win.attributes("-alpha", 0.0)
+                        except Exception:
+                            pass
+                        self._position_subtitle_window()
+                        self._subtitle_win.deiconify()
+                        self._sub_mapped = True
+                        self._apply_win32_styles()
+                    else:
+                        self._position_subtitle_window()
+                    self._start_fade("sub", 1.0)
                 else:
-                    self._subtitle_win.withdraw()
+                    self._start_fade("sub", 0.0)
                     self._subtitle_ghosting = False
 
     def _animate_wave(self, snap: UIStateSnapshot) -> None:
@@ -1304,11 +1402,11 @@ class FloatingOverlay:
             phase=snap.phase,
             tick=self._tick,
         )
-        color = PHASE_COLORS.get(snap.phase, "#607D8B")
-        if snap.recording and snap.transcribing:
-            color = "#FB8C00"
-        elif snap.recording and snap.vad_speaking:
-            color = "#FF6B6B"
+        # Hue belongs to the status dot; the waveform only says whether the microphone
+        # is hearing speech: bright while VAD reports speech, dim otherwise.
+        palette = resolve_theme(self._config.theme)
+        speaking = snap.phase == "recording" and snap.vad_speaking
+        color = palette["wave_voice"] if speaking else palette["wave_quiet"]
         for idx, value in enumerate(bars):
             bar_id = self._wave_bars[idx]
             s = self._scale
@@ -1333,17 +1431,20 @@ class FloatingOverlay:
             self._is_shown = decision.visible
             if not self._config.headless:
                 if decision.visible:
-                    self._current_bar_alpha = 0.20
-                    try:
-                        self._root.attributes("-alpha", round(self._current_bar_alpha, 3))
-                    except Exception:
-                        pass
-                    self._position_window()
-                    self._root.deiconify()
-                    self._apply_win32_styles()
+                    if not self._bar_mapped:
+                        self._bar_presence = 0.0
+                        try:
+                            self._root.attributes("-alpha", 0.0)
+                        except Exception:
+                            pass
+                        self._position_window()
+                        self._root.deiconify()
+                        self._bar_mapped = True
+                        self._apply_win32_styles()
+                    self._start_fade("bar", 1.0)
                 else:
                     self._close_context_menu()
-                    self._root.withdraw()
+                    self._start_fade("bar", 0.0)
             self._sync_subtitle_visibility()
 
     def _on_bar_enter(self, _event=None) -> None:
@@ -1508,8 +1609,8 @@ class FloatingOverlay:
         _add_item(f"{prev_mark}送出前預覽編輯", self._on_click_preview_toggle)
         _add_sep()
         _add_item("   水平置中（維持高度）", self._on_menu_center_h)
-        _add_item("   移至頂部中央", self._on_menu_dock_top)
-        _add_item("   重設位置（底部中央）", self._on_menu_reset_pos)
+        _add_item("   移至底部中央", self._on_menu_dock_bottom)
+        _add_item("   重設位置（上方中央）", self._on_menu_reset_pos)
         _add_sep()
 
         theme_row = tk.Frame(outer, bg=palette["bg"], padx=self._px(6), pady=self._px(3))
@@ -1608,8 +1709,8 @@ class FloatingOverlay:
         self._actions.dispatch("set_overlay_show_subtitle", next_val)
         self._render_snapshot(self._latest_snapshot)
 
-    def _on_menu_dock_top(self) -> None:
-        self.dock_top_center()
+    def _on_menu_dock_bottom(self) -> None:
+        self.dock_bottom_center()
         self._actions.dispatch("save_overlay_position", None, self._to_logical(self._pos_y))
 
     def _on_menu_select_theme(self, theme_key: str) -> None:

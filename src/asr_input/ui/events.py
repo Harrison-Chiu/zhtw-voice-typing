@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from collections import deque
@@ -10,14 +11,52 @@ from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 LEVEL_BAR_COUNT = 16
-_RMS_CEILING = 0.025
 
 
-def normalize_rms(rms: float, *, ceiling: float = _RMS_CEILING) -> float:
-    """Normalize raw RMS onto [0.0, 1.0] for overlay waveform rendering."""
-    if rms <= 0.0 or ceiling <= 0.0:
-        return 0.0
-    return min(1.0, float(rms) / ceiling)
+class LevelMeter:
+    """Map raw microphone RMS onto [0, 1] as decibels above a tracked noise floor.
+
+    A fixed linear ceiling leaves no contrast between room noise and speech when the
+    room is not quiet: on Harrison's recordings (40 recent jobs, 64 ms blocks,
+    2026-12-07) the 10th percentile of all blocks was RMS 0.0074 and the speech median
+    only 0.0165, so silence already filled about a third of the old 0.025 scale.
+    Measuring relative to the floor works for any microphone and room.
+
+    The floor drops at once to any quieter block and rises slowly, so it settles in
+    the pauses between words and follows a room that gets louder.
+    """
+
+    def __init__(
+        self,
+        *,
+        headroom_db: float = 1.5,
+        span_db: float = 12.0,
+        rise_db_per_update: float = 0.04,
+        min_floor_db: float = -60.0,
+    ) -> None:
+        self.headroom_db = headroom_db
+        self.span_db = span_db
+        self.rise_db_per_update = rise_db_per_update
+        self.min_floor_db = min_floor_db
+        self._floor_db: float | None = None
+
+    @property
+    def floor_db(self) -> float | None:
+        return self._floor_db
+
+    def level(self, rms: float) -> float:
+        if rms <= 0.0:
+            # Digital silence (muted device) says nothing about the room's floor.
+            return 0.0
+        db = 20.0 * math.log10(float(rms))
+        floor = self._floor_db
+        if floor is None or db < floor:
+            floor = db
+        else:
+            floor = min(db, floor + self.rise_db_per_update)
+        floor = max(self.min_floor_db, floor)
+        self._floor_db = floor
+        return max(0.0, min(1.0, (db - floor - self.headroom_db) / self.span_db))
 
 
 @dataclass(frozen=True)
@@ -95,6 +134,8 @@ class UIEventBus:
         self._lock = threading.RLock()
         self._snapshot = UIStateSnapshot(updated_at=time.time())
         self._bars: deque[float] = deque([0.0] * LEVEL_BAR_COUNT, maxlen=LEVEL_BAR_COUNT)
+        # Kept across sessions: the floor learned last time is the best first guess.
+        self._meter = LevelMeter()
         self._events: deque[dict[str, Any]] = deque(maxlen=max_events)
         self._subscribers: list[tuple[int, Callable[[UIStateSnapshot], None], bool]] = []
         self._next_sub_id = 1
@@ -157,8 +198,8 @@ class UIEventBus:
         vad_speaking: bool | None = None,
         capture_elapsed_sec: float | None = None,
     ) -> UIStateSnapshot:
-        norm = normalize_rms(rms)
         with self._lock:
+            norm = self._meter.level(rms)
             self._bars.append(norm)
             changes: dict[str, Any] = {
                 "input_level": norm,

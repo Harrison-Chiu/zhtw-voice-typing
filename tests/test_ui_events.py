@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
-from asr_input.ui.events import LEVEL_BAR_COUNT, UIActions, UIEventBus, normalize_rms
+from asr_input.ui.events import LEVEL_BAR_COUNT, LevelMeter, UIActions, UIEventBus
 
 
-def test_normalize_rms_clamps_range():
-    assert normalize_rms(-0.1) == 0.0
-    assert normalize_rms(0.0) == 0.0
-    assert 0.0 < normalize_rms(0.01) < 1.0
-    assert normalize_rms(0.5) == 1.0
+def test_level_meter_reads_decibels_above_tracked_noise_floor():
+    meter = LevelMeter()
+    assert meter.level(0.0) == 0.0
+    assert meter.level(-0.1) == 0.0
+    # Steady room noise settles as the floor and reads as silence.
+    for _ in range(20):
+        assert meter.level(0.0075) == 0.0
+    # Speech ~7 dB above the floor is partway up; ~20 dB above is full scale.
+    assert 0.2 < meter.level(0.0165) < 0.7
+    assert meter.level(0.08) == 1.0
+    # A quieter block pulls the floor down at once.
+    meter.level(0.002)
+    assert meter.floor_db is not None and meter.floor_db < -50
+    # The floor never sinks below the configured minimum (muted-but-not-zero device).
+    meter.level(1e-6)
+    assert meter.floor_db == -60.0
 
 
 def test_event_bus_level_ring_buffer_and_subscriber_filtering():
@@ -24,8 +35,8 @@ def test_event_bus_level_ring_buffer_and_subscriber_filtering():
     assert state_only_snaps == []
 
     bus.begin_session()
-    bus.push_level(0.015, vad_speaking=True, capture_elapsed_sec=1.2)
-    bus.push_level(0.025, vad_speaking=True, capture_elapsed_sec=1.4)
+    bus.push_level(0.005, vad_speaking=True, capture_elapsed_sec=1.2)
+    bus.push_level(0.05, vad_speaking=True, capture_elapsed_sec=1.4)
 
     assert len(all_snaps) == 4
     assert len(state_only_snaps) == 1
