@@ -446,7 +446,6 @@ class FloatingOverlay:
         self._dot_canvas: Any = None
         self._dot_id: Any = None
         self._status_lbl: Any = None
-        self._badge_lbl: Any = None
         self._wave_canvas: Any = None
         self._wave_bars: list[Any] = []
         self._alert_lbl: Any = None
@@ -653,7 +652,6 @@ class FloatingOverlay:
         self._dot_canvas = None
         self._dot_id = None
         self._status_lbl = None
-        self._badge_lbl = None
         self._wave_canvas = None
         self._wave_bars = []
         self._alert_lbl = None
@@ -749,17 +747,6 @@ class FloatingOverlay:
             )
             self._wave_bars.append(bar)
         self._bind_drag(self._wave_canvas)
-
-        self._badge_lbl = tk.Label(
-            self._header,
-            text="",
-            bg=palette["bg"],
-            fg=palette["dim"],
-            font=("Microsoft JhengHei UI", 8),
-            cursor="fleur",
-        )
-        self._badge_lbl.pack(side="left", padx=(self._px(2), self._px(4)))
-        self._bind_drag(self._badge_lbl)
 
         self._action_frame = tk.Frame(self._header, bg=palette["bg"])
         self._action_frame.pack(side="right", padx=(self._px(6), 0))
@@ -1059,7 +1046,6 @@ class FloatingOverlay:
         self._dot_canvas.configure(bg=palette["bg"])
         self._status_lbl.configure(bg=palette["bg"], fg=palette["text"])
         self._wave_canvas.configure(bg=palette["bg"])
-        self._badge_lbl.configure(bg=palette["bg"], fg=palette["dim"])
         self._action_frame.configure(bg=palette["bg"])
         self._alert_lbl.configure(wraplength=self._px(max(220, self._config.max_width - 36)))
 
@@ -1115,8 +1101,8 @@ class FloatingOverlay:
         if self._root is None or self._drag_origin is not None:
             return
         self._root.update_idletasks()
-        # Fixed width; grows only if the content truly cannot fit (very long
-        # elapsed time / several badges), and never beyond `max_width`.
+        # Fixed width; grows only if the content truly cannot fit (e.g. a very long
+        # warning banner), and never beyond `max_width`.
         fixed_w = self._px(BAR_WIDTH)
         max_w = max(fixed_w, self._px(self._config.max_width))
         w = max(fixed_w, min(max_w, self._root.winfo_reqwidth()))
@@ -1273,18 +1259,9 @@ class FloatingOverlay:
                 parts.append(f"{len(snap.accumulated_text.strip())}字")
         self._status_lbl.configure(text=" · ".join(parts))
 
-        badges: list[str] = []
-        if snap.queued_jobs > 0:
-            badges.append(f"+{snap.queued_jobs}")
-        if snap.rejected_segment_count > 0:
-            badges.append(f"濾{snap.rejected_segment_count}")
-        if snap.failed_jobs > 0:
-            badges.append(f"待試{snap.failed_jobs}")
-        self._badge_lbl.configure(text=" ".join(badges))
-
         # The waveform only carries information while audio or ASR is live. After a
         # result it would be a row of static dots, and dropping it leaves room for
-        # the badges so the fixed bar width still fits.
+        # the copy/edit buttons so the fixed bar width still fits.
         wave_live = snap.phase in WAVE_LIVE_PHASES
         if wave_live and not self._wave_canvas.winfo_manager():
             self._wave_canvas.pack(
