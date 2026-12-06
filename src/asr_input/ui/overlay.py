@@ -23,6 +23,18 @@ from asr_input.ui.win32_overlay import (
 
 WAVEFORM_BAR_COUNT = 14
 
+# Layout sizes below are logical pixels at 96 dpi; `FloatingOverlay._px` scales
+# them to the display DPI once the process is DPI-aware (fonts are in points and
+# Tk scales those itself). Saved positions are also stored in logical pixels.
+#
+# Both windows use a fixed width so the bar and subtitle box do not shift
+# sideways when the status text, buttons or subtitle line lengths change.
+BAR_WIDTH = 368
+SUBTITLE_WIDTH = 462
+SUBTITLE_PADX = 12
+STATUS_WIDTH_CHARS = 15
+WAVE_LIVE_PHASES = frozenset({"recording", "transcribing", "stopping", "starting", "loading"})
+
 OVERLAY_STYLES: tuple[str, ...] = ("bar", "pill")
 
 OVERLAY_THEMES: dict[str, dict[str, Any]] = {
@@ -383,6 +395,7 @@ class FloatingOverlay:
         self._subtitle_win: Any = None
         self._subtitle_hwnd: int | None = None
         self._latest_snapshot = bus.snapshot
+        self._scale = 1.0
         self._hovering = False
         self._leave_after_id: str | None = None
         self._editing = False
@@ -447,13 +460,28 @@ class FloatingOverlay:
     def last_snapshot(self) -> UIStateSnapshot:
         return self._latest_snapshot
 
+    def _px(self, value: float) -> int:
+        """Logical (96 dpi) pixels -> device pixels for the current display."""
+        return int(round(value * self._scale))
+
+    def _from_logical(self, value: int | None) -> int | None:
+        return None if value is None else self._px(value)
+
+    def _to_logical(self, value: int | None) -> int | None:
+        return None if value is None else int(round(value / self._scale))
+
+    def logical_position(self) -> tuple[int | None, int | None]:
+        """Current saved-position pair in logical pixels (what callers persist)."""
+        x = None if self._centered_x else self._to_logical(self._pos_x)
+        return x, self._to_logical(self._pos_y)
+
     def update_config(self, config: OverlayConfig) -> None:
         self._config = config
         if config.pos_x is not None:
-            self._pos_x = config.pos_x
+            self._pos_x = self._from_logical(config.pos_x)
             self._centered_x = False
         if config.pos_y is not None:
-            self._pos_y = config.pos_y
+            self._pos_y = self._from_logical(config.pos_y)
             if config.pos_x is None:
                 self._pos_x = None
                 self._centered_x = True
@@ -465,7 +493,7 @@ class FloatingOverlay:
         """Align floating bar horizontally to screen center, keeping current vertical pos."""
         self._centered_x = True
         self._pos_x = None
-        self._config = replace(self._config, pos_x=None, pos_y=self._pos_y)
+        self._config = replace(self._config, pos_x=None, pos_y=self._to_logical(self._pos_y))
         self._position_dirty = True
 
     def dock_top_center(self) -> None:
@@ -478,11 +506,11 @@ class FloatingOverlay:
                 _, work_t, _, _ = get_work_area(sw, sh)
             except Exception:
                 work_t = 0
-        y = work_t + 12 if self._root is not None else 16
+        y = work_t + self._px(12) if self._root is not None else self._px(16)
         self._centered_x = True
         self._pos_x = None
         self._pos_y = y
-        self._config = replace(self._config, pos_x=None, pos_y=y)
+        self._config = replace(self._config, pos_x=None, pos_y=self._to_logical(y))
         self._position_dirty = True
 
     def reset_position(self) -> None:
@@ -544,6 +572,10 @@ class FloatingOverlay:
             root = tk.Tk()
             self._root = root
             root.withdraw()
+            # 1.0 in a DPI-unaware process (Windows virtualizes to 96 dpi).
+            self._scale = max(1.0, float(root.winfo_fpixels("1i")) / 96.0)
+            self._pos_x = self._from_logical(self._config.pos_x)
+            self._pos_y = self._from_logical(self._config.pos_y)
             root.overrideredirect(True)
             root.attributes("-topmost", True)
 
@@ -609,7 +641,7 @@ class FloatingOverlay:
 
     def _build_widgets(self, root, subtitle_win, tk) -> None:
         palette = resolve_theme(self._config.theme)
-        self._container = tk.Frame(root, bg=palette["bg"], padx=10, pady=6)
+        self._container = tk.Frame(root, bg=palette["bg"], padx=self._px(10), pady=self._px(6))
         self._container.pack(fill="both", expand=True, padx=1, pady=1)
         self._bind_drag(self._container)
 
@@ -629,20 +661,22 @@ class FloatingOverlay:
             font=("Microsoft JhengHei UI", 8),
             cursor="fleur",
         )
-        self._grip_lbl.pack(side="left", padx=(0, 4))
+        self._grip_lbl.pack(side="left", padx=(0, self._px(4)))
         self._bind_drag(self._grip_lbl)
         self._grip_lbl.bind("<Double-Button-1>", lambda _e: self._on_menu_center_h())
 
         self._dot_canvas = tk.Canvas(
             self._header,
-            width=10,
-            height=10,
+            width=self._px(10),
+            height=self._px(10),
             bg=palette["bg"],
             highlightthickness=0,
             cursor="fleur",
         )
-        self._dot_canvas.pack(side="left", padx=(0, 5))
-        self._dot_id = self._dot_canvas.create_oval(1, 1, 9, 9, fill="#607D8B", outline="")
+        self._dot_canvas.pack(side="left", padx=(0, self._px(5)))
+        self._dot_id = self._dot_canvas.create_oval(
+            self._px(1), self._px(1), self._px(9), self._px(9), fill="#607D8B", outline=""
+        )
         self._bind_drag(self._dot_canvas)
 
         self._status_lbl = tk.Label(
@@ -651,6 +685,8 @@ class FloatingOverlay:
             bg=palette["bg"],
             fg=palette["text"],
             font=("Microsoft JhengHei UI", 9, "bold"),
+            width=STATUS_WIDTH_CHARS,
+            anchor="w",
             cursor="fleur",
         )
         self._status_lbl.pack(side="left")
@@ -659,17 +695,19 @@ class FloatingOverlay:
 
         self._wave_canvas = tk.Canvas(
             self._header,
-            width=WAVEFORM_BAR_COUNT * 4 + 4,
-            height=16,
+            width=self._px(WAVEFORM_BAR_COUNT * 4 + 4),
+            height=self._px(16),
             bg=palette["bg"],
             highlightthickness=0,
             cursor="fleur",
         )
-        self._wave_canvas.pack(side="left", padx=(8, 4))
+        self._wave_canvas.pack(side="left", padx=(self._px(8), self._px(4)))
         self._wave_bars = []
         for idx in range(WAVEFORM_BAR_COUNT):
-            x0 = 2 + idx * 4
-            bar = self._wave_canvas.create_rectangle(x0, 7, x0 + 2, 10, fill="#43A047", outline="")
+            x0 = self._px(2 + idx * 4)
+            bar = self._wave_canvas.create_rectangle(
+                x0, self._px(7), x0 + self._px(2), self._px(10), fill="#43A047", outline=""
+            )
             self._wave_bars.append(bar)
         self._bind_drag(self._wave_canvas)
 
@@ -681,11 +719,11 @@ class FloatingOverlay:
             font=("Microsoft JhengHei UI", 8),
             cursor="fleur",
         )
-        self._badge_lbl.pack(side="left", padx=(2, 4))
+        self._badge_lbl.pack(side="left", padx=(self._px(2), self._px(4)))
         self._bind_drag(self._badge_lbl)
 
         self._action_frame = tk.Frame(self._header, bg=palette["bg"])
-        self._action_frame.pack(side="right", padx=(6, 0))
+        self._action_frame.pack(side="right", padx=(self._px(6), 0))
 
         btn_style = {
             "bg": palette["surface"],
@@ -694,8 +732,8 @@ class FloatingOverlay:
             "activeforeground": palette["text"],
             "relief": "flat",
             "bd": 0,
-            "padx": 6,
-            "pady": 1,
+            "padx": self._px(6),
+            "pady": self._px(1),
             "font": ("Microsoft JhengHei UI", 8),
             "cursor": "hand2",
         }
@@ -726,16 +764,18 @@ class FloatingOverlay:
             fg=palette["warn_fg"],
             font=("Microsoft JhengHei UI", 8),
             anchor="w",
-            padx=8,
-            pady=3,
-            wraplength=max(240, self._config.max_width - 36),
+            padx=self._px(8),
+            pady=self._px(3),
+            wraplength=self._px(max(240, self._config.max_width - 36)),
             justify="left",
             cursor="fleur",
         )
         self._bind_drag(self._alert_lbl)
 
         # --- Inline quick-edit / preview box ---
-        self._edit_frame = tk.Frame(self._container, bg=palette["surface"], padx=8, pady=7)
+        self._edit_frame = tk.Frame(
+            self._container, bg=palette["surface"], padx=self._px(8), pady=self._px(7)
+        )
         self._edit_hint = tk.Label(
             self._edit_frame,
             text="編輯後按 Ctrl+Enter 套用並複製，Esc 取消",
@@ -744,7 +784,7 @@ class FloatingOverlay:
             font=("Microsoft JhengHei UI", 8),
             anchor="w",
         )
-        self._edit_hint.pack(fill="x", pady=(0, 4))
+        self._edit_hint.pack(fill="x", pady=(0, self._px(4)))
         self._edit_text = tk.Text(
             self._edit_frame,
             bg=palette["edit_bg"],
@@ -759,15 +799,15 @@ class FloatingOverlay:
             highlightthickness=1,
             highlightbackground=palette["edit_border"],
             highlightcolor="#5C6BC0",
-            padx=6,
-            pady=5,
+            padx=self._px(6),
+            pady=self._px(5),
         )
         self._edit_text.pack(fill="both", expand=True)
         self._edit_text.bind("<Control-Return>", lambda _e: self._commit_inline_edit())
         self._edit_text.bind("<Escape>", lambda _e: self._cancel_inline_edit())
 
         self._edit_btns_frame = tk.Frame(self._edit_frame, bg=palette["surface"])
-        self._edit_btns_frame.pack(fill="x", pady=(6, 0))
+        self._edit_btns_frame.pack(fill="x", pady=(self._px(6), 0))
         self._edit_apply_btn = tk.Button(
             self._edit_btns_frame,
             text="套用並複製",
@@ -778,12 +818,12 @@ class FloatingOverlay:
             activeforeground="#FFFFFF",
             relief="flat",
             bd=0,
-            padx=10,
-            pady=3,
+            padx=self._px(10),
+            pady=self._px(3),
             font=("Microsoft JhengHei UI", 9, "bold"),
             cursor="hand2",
         )
-        self._edit_apply_btn.pack(side="right", padx=(6, 0))
+        self._edit_apply_btn.pack(side="right", padx=(self._px(6), 0))
         self._edit_close_btn = tk.Button(
             self._edit_btns_frame,
             text="關閉",
@@ -794,8 +834,8 @@ class FloatingOverlay:
             activeforeground=palette["text"],
             relief="flat",
             bd=0,
-            padx=9,
-            pady=3,
+            padx=self._px(9),
+            pady=self._px(3),
             font=("Microsoft JhengHei UI", 9),
             cursor="hand2",
         )
@@ -803,7 +843,9 @@ class FloatingOverlay:
 
         # --- Separate click-through subtitle window ---
         wrap_px = self._subtitle_wrap_px()
-        self._sub_container = tk.Frame(subtitle_win, bg=palette["sub_bg"], padx=12, pady=8)
+        self._sub_container = tk.Frame(
+            subtitle_win, bg=palette["sub_bg"], padx=self._px(SUBTITLE_PADX), pady=self._px(8)
+        )
         self._sub_container.pack(fill="both", expand=True, padx=1, pady=1)
         self._sub_earlier_lbl = tk.Label(
             self._sub_container,
@@ -828,7 +870,8 @@ class FloatingOverlay:
         self._sub_latest_lbl.pack(fill="x", anchor="w")
 
     def _subtitle_wrap_px(self) -> int:
-        return max(240, min(self._config.max_width, 460) - 24)
+        # Fixed text column: subtitle width minus horizontal padding and the 1px border.
+        return self._px(SUBTITLE_WIDTH - 2 * SUBTITLE_PADX - 2)
 
     def _apply_win32_styles(self) -> None:
         if self._config.headless:
@@ -917,8 +960,8 @@ class FloatingOverlay:
         self._root.configure(bg=palette["border"])
         self._container.configure(
             bg=palette["bg"],
-            padx=13 if is_pill else 10,
-            pady=6 if is_pill else 5,
+            padx=self._px(13 if is_pill else 10),
+            pady=self._px(6 if is_pill else 5),
         )
         self._header.configure(bg=palette["bg"])
         self._grip_lbl.configure(bg=palette["bg"], fg=palette["dim"])
@@ -927,7 +970,7 @@ class FloatingOverlay:
         self._wave_canvas.configure(bg=palette["bg"])
         self._badge_lbl.configure(bg=palette["bg"], fg=palette["dim"])
         self._action_frame.configure(bg=palette["bg"])
-        self._alert_lbl.configure(wraplength=max(220, self._config.max_width - 36))
+        self._alert_lbl.configure(wraplength=self._px(max(220, self._config.max_width - 36)))
 
         common_btn = {
             "bg": palette["surface"],
@@ -981,10 +1024,12 @@ class FloatingOverlay:
         if self._root is None or self._drag_origin is not None:
             return
         self._root.update_idletasks()
-        style = resolve_style(self._config.style)
-        min_w = 272 if style == "pill" else 280
-        w = max(min_w, min(self._config.max_width, self._root.winfo_reqwidth()))
-        h = max(34, self._root.winfo_reqheight())
+        # Fixed width; grows only if the content truly cannot fit (very long
+        # elapsed time / several badges), and never beyond `max_width`.
+        fixed_w = self._px(BAR_WIDTH)
+        max_w = max(fixed_w, self._px(self._config.max_width))
+        w = max(fixed_w, min(max_w, self._root.winfo_reqwidth()))
+        h = max(self._px(34), self._root.winfo_reqheight())
         sw = self._root.winfo_screenwidth()
         sh = self._root.winfo_screenheight()
         work_l, work_t, work_r, work_b = (
@@ -999,7 +1044,7 @@ class FloatingOverlay:
             if old_h > 0 and old_h != h and (old_y + old_h / 2.0) >= (work_t + area_h / 2.0):
                 anchor_y = old_y + old_h - h
         else:
-            anchor_y = (work_b - h - 10) if work_b < sh else (sh - h - 56)
+            anchor_y = (work_b - h - self._px(10)) if work_b < sh else (sh - h - self._px(56))
 
         if self._centered_x or self._pos_x is None:
             anchor_x = work_l + (area_w - w) // 2
@@ -1009,7 +1054,7 @@ class FloatingOverlay:
                 anchor_x = old_x + (old_w - w) // 2
 
         rel_x, rel_y = clamp_to_work_area(
-            anchor_x - work_l, anchor_y - work_t, w, h, area_w, area_h
+            anchor_x - work_l, anchor_y - work_t, w, h, area_w, area_h, margin=self._px(12)
         )
         x, y = work_l + rel_x, work_t + rel_y
         if self._centered_x:
@@ -1035,9 +1080,9 @@ class FloatingOverlay:
         )
         area_w = max(1, work_r - work_l)
         area_h = max(1, work_b - work_t)
-        max_sub_w = max(320, min(self._config.max_width + 60, area_w - 24))
-        comp_w = max(min(bar_w, max_sub_w), min(max_sub_w, self._subtitle_win.winfo_reqwidth()))
-        comp_h = max(30, self._subtitle_win.winfo_reqheight())
+        # Fixed width so switching segments only changes the height, never the width.
+        comp_w = min(self._px(SUBTITLE_WIDTH), max(1, area_w - self._px(24)))
+        comp_h = max(self._px(30), self._subtitle_win.winfo_reqheight())
         sx_rel, sy_rel = compute_companion_position(
             bar_x - work_l,
             bar_y - work_t,
@@ -1047,7 +1092,8 @@ class FloatingOverlay:
             comp_h,
             area_w,
             area_h,
-            gap=6,
+            gap=self._px(6),
+            margin=self._px(12),
         )
         sx, sy = work_l + sx_rel, work_t + sy_rel
         self._last_sub_geom = (sx, sy, comp_w, comp_h)
@@ -1098,7 +1144,7 @@ class FloatingOverlay:
                 try:
                     px, py = self._root.winfo_pointerxy()
                     self._subtitle_ghosting = is_pointer_in_rect(
-                        px, py, self._last_sub_geom, margin=14
+                        px, py, self._last_sub_geom, margin=self._px(14)
                     )
                 except Exception:
                     pass
@@ -1142,14 +1188,25 @@ class FloatingOverlay:
             badges.append(f"待試{snap.failed_jobs}")
         self._badge_lbl.configure(text=" ".join(badges))
 
+        # The waveform only carries information while audio or ASR is live. After a
+        # result it would be a row of static dots, and dropping it leaves room for
+        # the badges so the fixed bar width still fits.
+        wave_live = snap.phase in WAVE_LIVE_PHASES
+        if wave_live and not self._wave_canvas.winfo_manager():
+            self._wave_canvas.pack(
+                side="left", padx=(self._px(8), self._px(4)), after=self._status_lbl
+            )
+        elif not wave_live and self._wave_canvas.winfo_manager():
+            self._wave_canvas.pack_forget()
+
         # Action buttons stay constant across hover so bar width never jumps
         for btn in (self._btn_cancel, self._btn_copy, self._btn_edit):
             btn.pack_forget()
 
         if snap.recording and snap.phase not in {"copied", "empty", "preview"}:
-            self._btn_cancel.pack(side="left", padx=(0, 2))
+            self._btn_cancel.pack(side="left", padx=(0, self._px(2)))
         elif snap.accumulated_text.strip() and not self._editing:
-            self._btn_copy.pack(side="left", padx=(0, 3))
+            self._btn_copy.pack(side="left", padx=(0, self._px(3)))
             self._btn_edit.pack(side="left")
 
         # Warning / error banner
@@ -1157,19 +1214,19 @@ class FloatingOverlay:
             self._alert_lbl.configure(
                 text=f"⚠ {snap.error}", bg=palette["err_bg"], fg=palette["err_fg"]
             )
-            self._alert_lbl.pack(fill="x", pady=(5, 0))
+            self._alert_lbl.pack(fill="x", pady=(self._px(5), 0))
         elif snap.warning:
             self._alert_lbl.configure(
                 text=f"⚠ {snap.warning}", bg=palette["warn_bg"], fg=palette["warn_fg"]
             )
-            self._alert_lbl.pack(fill="x", pady=(5, 0))
+            self._alert_lbl.pack(fill="x", pady=(self._px(5), 0))
         else:
             self._alert_lbl.pack_forget()
 
         # Inline editor vs click-through subtitle window
         want_subtitle = False
         if self._editing:
-            self._edit_frame.pack(fill="both", expand=True, pady=(6, 0))
+            self._edit_frame.pack(fill="both", expand=True, pady=(self._px(6), 0))
         else:
             self._edit_frame.pack_forget()
             if self._config.show_subtitle and self._sub_latest_lbl is not None:
@@ -1195,7 +1252,7 @@ class FloatingOverlay:
 
                     if earlier_disp and self._sub_earlier_lbl is not None:
                         self._sub_earlier_lbl.configure(text=earlier_disp, fg=palette["earlier"])
-                        self._sub_earlier_lbl.pack(fill="x", anchor="w", pady=(0, 2))
+                        self._sub_earlier_lbl.pack(fill="x", anchor="w", pady=(0, self._px(2)))
                     elif self._sub_earlier_lbl is not None:
                         self._sub_earlier_lbl.configure(text="")
 
@@ -1254,11 +1311,12 @@ class FloatingOverlay:
             color = "#FF6B6B"
         for idx, value in enumerate(bars):
             bar_id = self._wave_bars[idx]
-            h = max(3.0, value * 14.0)
-            y0 = 8.0 - h / 2.0
-            y1 = 8.0 + h / 2.0
-            x0 = 2 + idx * 4
-            self._wave_canvas.coords(bar_id, x0, y0, x0 + 2, y1)
+            s = self._scale
+            h = max(3.0, value * 14.0) * s
+            y0 = 8.0 * s - h / 2.0
+            y1 = 8.0 * s + h / 2.0
+            x0 = (2 + idx * 4) * s
+            self._wave_canvas.coords(bar_id, x0, y0, x0 + 2 * s, y1)
             self._wave_canvas.itemconfigure(bar_id, fill=color)
 
     def _apply_visibility(self, snap: UIStateSnapshot) -> None:
@@ -1358,9 +1416,13 @@ class FloatingOverlay:
         area_h = max(1, work_b - work_t)
         bar_w = max(self._last_bar_geom[2], self._root.winfo_width())
         bar_h = max(self._last_bar_geom[3], self._root.winfo_height())
-        cx_rel, cy_rel = clamp_to_work_area(nx - work_l, ny - work_t, bar_w, bar_h, area_w, area_h)
+        cx_rel, cy_rel = clamp_to_work_area(
+            nx - work_l, ny - work_t, bar_w, bar_h, area_w, area_h, margin=self._px(12)
+        )
         cx, cy = work_l + cx_rel, work_t + cy_rel
-        snapped_rel, snapped = snap_horizontal_center(cx - work_l, bar_w, area_w, threshold=24)
+        snapped_rel, snapped = snap_horizontal_center(
+            cx - work_l, bar_w, area_w, threshold=self._px(24)
+        )
         snapped_x = work_l + snapped_rel
         self._centered_x = snapped
         self._pos_x = snapped_x
@@ -1378,13 +1440,14 @@ class FloatingOverlay:
         else:
             x, y = self._root.winfo_x(), self._root.winfo_y()
             self._pos_x, self._pos_y = x, y
+        log_x, log_y = self._to_logical(x), self._to_logical(y)
         if self._centered_x:
             self._pos_x = None
-            self._config = replace(self._config, pos_x=None, pos_y=y)
-            self._actions.dispatch("save_overlay_position", None, y)
+            self._config = replace(self._config, pos_x=None, pos_y=log_y)
+            self._actions.dispatch("save_overlay_position", None, log_y)
         else:
-            self._config = replace(self._config, pos_x=x, pos_y=y)
-            self._actions.dispatch("save_overlay_position", x, y)
+            self._config = replace(self._config, pos_x=log_x, pos_y=log_y)
+            self._actions.dispatch("save_overlay_position", log_x, log_y)
 
     def _close_context_menu(self) -> None:
         popup, self._context_popup = self._context_popup, None
@@ -1409,7 +1472,7 @@ class FloatingOverlay:
         popup.attributes("-topmost", True)
         popup.configure(bg=palette["border"])
 
-        outer = tk.Frame(popup, bg=palette["bg"], padx=5, pady=5)
+        outer = tk.Frame(popup, bg=palette["bg"], padx=self._px(5), pady=self._px(5))
         outer.pack(fill="both", expand=True, padx=1, pady=1)
 
         def _add_item(text: str, command) -> None:
@@ -1417,8 +1480,8 @@ class FloatingOverlay:
                 outer,
                 text=text,
                 anchor="w",
-                padx=10,
-                pady=5,
+                padx=self._px(10),
+                pady=self._px(5),
                 font=("Microsoft JhengHei UI", 9),
                 bg=palette["bg"],
                 fg=palette["text"],
@@ -1436,7 +1499,7 @@ class FloatingOverlay:
 
         def _add_sep() -> None:
             sep = tk.Frame(outer, height=1, bg=palette["border"])
-            sep.pack(fill="x", padx=6, pady=4)
+            sep.pack(fill="x", padx=self._px(6), pady=self._px(4))
 
         sub_mark = "✓ " if self._config.show_subtitle else "   "
         prev_mark = "✓ " if self._latest_snapshot.preview_before_copy else "   "
@@ -1449,7 +1512,7 @@ class FloatingOverlay:
         _add_item("   重設位置（底部中央）", self._on_menu_reset_pos)
         _add_sep()
 
-        theme_row = tk.Frame(outer, bg=palette["bg"], padx=6, pady=3)
+        theme_row = tk.Frame(outer, bg=palette["bg"], padx=self._px(6), pady=self._px(3))
         theme_row.pack(fill="x")
         current_theme = self._config.theme
         for theme_key, theme_label in (("smoke", "深霧"), ("frost", "淺霧"), ("glass", "極簡透")):
@@ -1457,8 +1520,8 @@ class FloatingOverlay:
             pill = tk.Label(
                 theme_row,
                 text=theme_label,
-                padx=9,
-                pady=3,
+                padx=self._px(9),
+                pady=self._px(3),
                 font=("Microsoft JhengHei UI", 8, "bold")
                 if active
                 else ("Microsoft JhengHei UI", 8),
@@ -1466,7 +1529,7 @@ class FloatingOverlay:
                 fg=palette["text"] if active else palette["dim"],
                 cursor="hand2",
             )
-            pill.pack(side="left", expand=True, fill="x", padx=2)
+            pill.pack(side="left", expand=True, fill="x", padx=self._px(2))
             if not active:
                 pill.bind("<Enter>", lambda _e, w=pill: w.configure(bg=palette["menu_hover"]))
                 pill.bind("<Leave>", lambda _e, w=pill: w.configure(bg=palette["bg"]))
@@ -1481,7 +1544,7 @@ class FloatingOverlay:
         _add_item("   隱藏浮動條", self._on_menu_hide)
 
         popup.update_idletasks()
-        pw = max(188, popup.winfo_reqwidth())
+        pw = max(self._px(188), popup.winfo_reqwidth())
         ph = popup.winfo_reqheight()
         sw = self._root.winfo_screenwidth()
         sh = self._root.winfo_screenheight()
@@ -1490,9 +1553,10 @@ class FloatingOverlay:
         )
         area_w = max(1, work_r - work_l)
         area_h = max(1, work_b - work_t)
-        py = (y_root - ph - 4) if (y_root + ph + 8 > work_b) else (y_root + 4)
+        off = self._px(4)
+        py = (y_root - ph - off) if (y_root + ph + 2 * off > work_b) else (y_root + off)
         px_rel, py_rel = clamp_to_work_area(
-            x_root - work_l, py - work_t, pw, ph, area_w, area_h, margin=8
+            x_root - work_l, py - work_t, pw, ph, area_w, area_h, margin=self._px(8)
         )
         px, py = work_l + px_rel, work_t + py_rel
         popup.geometry(f"{pw}x{ph}+{px}+{py}")
@@ -1546,7 +1610,7 @@ class FloatingOverlay:
 
     def _on_menu_dock_top(self) -> None:
         self.dock_top_center()
-        self._actions.dispatch("save_overlay_position", None, self._pos_y)
+        self._actions.dispatch("save_overlay_position", None, self._to_logical(self._pos_y))
 
     def _on_menu_select_theme(self, theme_key: str) -> None:
         self._config = replace(self._config, theme=theme_key)
@@ -1555,7 +1619,7 @@ class FloatingOverlay:
 
     def _on_menu_center_h(self) -> None:
         self.center_horizontally()
-        self._actions.dispatch("save_overlay_position", None, self._pos_y)
+        self._actions.dispatch("save_overlay_position", None, self._to_logical(self._pos_y))
 
     def _on_menu_reset_pos(self) -> None:
         self.reset_position()

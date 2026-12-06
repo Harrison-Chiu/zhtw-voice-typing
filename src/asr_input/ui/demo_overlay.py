@@ -159,6 +159,10 @@ def main() -> None:
         "--no-subtitle", action="store_true", help="關閉獨立浮動字幕窗（僅顯示極簡膠囊）"
     )
     args = parser.parse_args()
+    if not args.headless:
+        from asr_input.ui.win32_overlay import enable_dpi_awareness
+
+        enable_dpi_awareness()
     visited = run_demo(
         headless=args.headless,
         speed=args.speed,

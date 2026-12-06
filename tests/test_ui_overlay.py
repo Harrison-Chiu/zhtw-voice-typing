@@ -357,3 +357,54 @@ def test_multiline_cjk_subtitle_hover_to_ghost_menu_and_top_dock():
         assert res["hidden_sub"] is False
     finally:
         overlay.stop()
+
+
+def test_bar_and_subtitle_widths_stay_fixed_across_states():
+    """Status text, buttons and subtitle line lengths must not shift either window's width."""
+    bus = UIEventBus()
+    overlay = FloatingOverlay(bus, config=OverlayConfig(enabled=True, headless=True))
+    overlay.start()
+    try:
+        widths: list[tuple[str, int, int]] = []
+
+        def _record(label: str) -> None:
+            done = threading.Event()
+
+            def _inspect() -> None:
+                overlay._render_snapshot(bus.snapshot)
+                widths.append((label, overlay._last_bar_geom[2], overlay._last_sub_geom[2]))
+                done.set()
+
+            overlay._root.after(0, _inspect)
+            assert done.wait(timeout=2.0)
+
+        bus.begin_session()
+        bus.update(vad_segment_count=1)
+        bus.record_segment_event({"kind": "segment", "index": 1, "text": "短句，"})
+        _record("short")
+        long_text = "這是一段比較長的字幕，用來確認換行之後字幕框只會變高，不會左右改變寬度，"
+        bus.update(transcribing=True, vad_segment_count=12, queued_jobs=1)
+        bus.record_segment_event({"kind": "segment", "index": 2, "text": long_text})
+        _record("long")
+        bus.finish_result({"job_id": "j", "text": "短句，" + long_text})
+        _record("copied")
+
+        bar_widths = {w for _, w, _ in widths}
+        sub_widths = {w for _, _, w in widths}
+        assert len(bar_widths) == 1, widths
+        assert len(sub_widths) == 1, widths
+    finally:
+        overlay.stop()
+
+
+def test_saved_position_is_logical_pixels_under_dpi_scaling():
+    overlay = FloatingOverlay(UIEventBus(), config=OverlayConfig(headless=True))
+    overlay._scale = 1.25
+    assert overlay._px(344) == 430
+    assert overlay._from_logical(800) == 1000
+    assert overlay._to_logical(1000) == 800
+    overlay._centered_x = False
+    overlay._pos_x, overlay._pos_y = 250, 1000
+    assert overlay.logical_position() == (200, 800)
+    overlay._centered_x = True
+    assert overlay.logical_position() == (None, 800)

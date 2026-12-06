@@ -29,6 +29,33 @@ DWMWCP_ROUND = 2
 DWMWCP_ROUNDSMALL = 3
 
 
+PROCESS_SYSTEM_DPI_AWARE = 1
+
+
+def enable_dpi_awareness() -> bool:
+    """Declare the process system-DPI-aware so Windows stops bitmap-stretching its windows.
+
+    Without this, a DPI-unaware python.exe on a 125% display has every Tk window
+    rendered at 96 dpi and enlarged as a bitmap, which blurs all overlay text.
+    Must run before the process creates any window (tray icon, Tk root).
+    System-aware rather than per-monitor: Tk has a single global scaling factor
+    and does not handle WM_DPICHANGED, so per-monitor awareness would leave the
+    overlay mis-sized on a second monitor with a different scale.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        # S_OK = 0; E_ACCESSDENIED means awareness was already set (also fine).
+        result = ctypes.windll.shcore.SetProcessDpiAwareness(PROCESS_SYSTEM_DPI_AWARE)
+        return result in (0, -2147024891)
+    except Exception:
+        pass
+    try:
+        return bool(ctypes.windll.user32.SetProcessDPIAware())
+    except Exception:
+        return False
+
+
 def get_work_area(screen_w: int, screen_h: int) -> tuple[int, int, int, int]:
     """Return `(left, top, right, bottom)` of the primary monitor work area."""
     if sys.platform == "win32":

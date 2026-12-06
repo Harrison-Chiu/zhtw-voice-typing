@@ -1873,8 +1873,9 @@ class TrayApp:
         pos_y = 12
         if self._overlay is not None:
             self._overlay.dock_top_center()
-            if self._overlay._pos_y is not None:
-                pos_y = int(self._overlay._pos_y)
+            logical_y = self._overlay.logical_position()[1]
+            if logical_y is not None:
+                pos_y = int(logical_y)
         if self._history_store is not None:
             self._history_store.set_setting("overlay_pos_x", "")
             self._history_store.set_setting("overlay_pos_y", str(pos_y))
@@ -2205,6 +2206,10 @@ def main() -> None:
         help="manual preloads Whisper; autostart stays lazy until first capture",
     )
     args = parser.parse_args()
+    # Before any window exists (tray icon, overlay Tk root, "already running" box).
+    from asr_input.ui.win32_overlay import enable_dpi_awareness
+
+    enable_dpi_awareness()
     _optout_ecoqos()
     with SingleInstance("Local\\ASRInput.Tray.v1") as instance:
         if not instance.acquired:
