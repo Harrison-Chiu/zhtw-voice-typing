@@ -22,6 +22,10 @@ Engines:
 - nemotron35 (2026-10-30): NVIDIA Nemotron 3.5 Transcribe (30B-A4B, BF16 on DeepInfra) through
   OpenRouter with ZDR, default request (no instruction, no language). transcribe_sec is network
   round trip, not model speed. `--groups gold` sends only Harrison's marked segments first
+- cohere2 / cohere2_nano (2026-12-08): Cohere Transcribe 2 (2B) and its Nano (450M), conformer
+  encoder-decoder ASR, Apache 2.0, through OpenRouter (default request). No ZDR endpoint exists, so
+  they run on the gold group only (see NO_ZDR_GOLD_ONLY)
+- gemini4h (2026-12-08): Gemini 4 Hydrogen blind dictation with audio_judge.BLIND_PROMPT (ZDR)
 
 Sets, all reused from earlier experiments (nobody labels anything new):
 - labelled: the 44-ish segments of `second_listener.build_set` (known hallucinations, normal
@@ -54,6 +58,7 @@ import subprocess
 import sys
 import time
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -85,7 +90,18 @@ LONG_FILE = ROOT / "data" / "test_audio" / "隊伍簡報日_8分鐘.m4a"
 LISTENER_FILE = (
     ROOT / "experiments" / "results" / "second_listener" / ("qwen__qwen3-asr-1.7b+pre-qwen.jsonl")
 )
-CLOUD = {"nemotron35": "nvidia/nemotron-3.5-transcribe"}
+CLOUD = {
+    "nemotron35": "nvidia/nemotron-3.5-transcribe",
+    "cohere2": "cohere/transcribe-2",
+    "cohere2_nano": "cohere/transcribe-2-nano",
+}
+# OpenRouter lists no zero-data-retention endpoint for Cohere Transcribe 2 (2026-12-08, only
+# Cohere's own). Harrison agreed to send gold without ZDR ("Gold 內容我記得沒有敏感資訊對不對？要不然就同意放寬",
+# 2026-12-08) after the assistant read the 7 references and found no personal information;
+# run() refuses these engines on any other group.
+NO_ZDR_GOLD_ONLY = {"cohere2", "cohere2_nano"}
+# audio LMs through chat/completions with the blind-dictation prompt of experiments/audio_judge.py
+CHAT = {"gemini4h": "google/gemini-4-hydrogen"}
 OMNI = "local/qwen3-omni-30b-a3b-q4-nothink"
 SAMPLE_N = 15
 SEED = 0
@@ -174,12 +190,56 @@ def gpu_mib() -> int | None:
         return None
 
 
-def load(name: str) -> tuple[WhisperFWEngine | OpenRouterASREngine, dict]:
+@dataclass
+class ChatUsage:
+    cost_usd: float | None
+
+
+class ChatDictation:
+    """Blind dictation by an audio LM (OpenRouter chat/completions, ZDR), engine-shaped for run()."""
+
+    def __init__(self, model: str) -> None:
+        self.model = model
+        self.last_usage: ChatUsage | None = None
+
+    def load(self) -> None:
+        from audio_judge import api_key
+
+        self.key = api_key()
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        import tempfile
+
+        import soundfile as sf
+        from audio_judge import ask
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "clip.wav"
+            sf.write(wav, audio, 16000, subtype="PCM_16")
+            r = ask(self.model, wav, None, self.key, timeout=120.0)
+        self.last_usage = ChatUsage(r.get("cost"))
+        if "error" in r:
+            raise RuntimeError(r["error"])
+        parsed = r.get("parsed") or {}
+        if "heard" not in parsed:
+            raise RuntimeError(f"no JSON 'heard' in reply: {r.get('raw', '')[:200]}")
+        return parsed["heard"]
+
+    def unload(self) -> None:
+        pass
+
+
+def load(name: str) -> tuple[WhisperFWEngine | OpenRouterASREngine | ChatDictation, dict]:
     if name in CLOUD:
         # no warm-up call: it would be billed and the latency is the network's anyway
-        engine = OpenRouterASREngine(CLOUD[name])
+        zdr = name not in NO_ZDR_GOLD_ONLY
+        engine = OpenRouterASREngine(CLOUD[name], zdr=zdr)
         engine.load()
-        return engine, {"model": CLOUD[name], "cloud": True}
+        return engine, {"model": CLOUD[name], "cloud": True, "zdr": zdr}
+    if name in CHAT:
+        engine = ChatDictation(CHAT[name])
+        engine.load()
+        return engine, {"model": CHAT[name], "cloud": True, "zdr": True, "prompt": "BLIND_PROMPT"}
     before = gpu_mib()
     engine = build_engine(name)
     t0 = time.perf_counter()
@@ -203,6 +263,8 @@ def run(args: argparse.Namespace) -> None:
         todo = items(conn)
         frozen.write_text(json.dumps(todo, ensure_ascii=False, indent=1), "utf-8")
     for name in args.engines:
+        if name in NO_ZDR_GOLD_ONLY and args.groups != ["gold"]:
+            raise SystemExit(f"{name} has no ZDR endpoint: only --groups gold is cleared")
         path = OUT_DIR / f"{name}.jsonl"
         done = {r["key"] for r in jsonl(path) if "text" in r}
         pending = [

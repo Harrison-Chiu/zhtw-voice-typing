@@ -379,3 +379,77 @@ uv run python experiments/breeze_asr25.py report
 結論：不跑 74 段，也不試 llama.cpp（GGUF 只影響速度與 VRAM，量化不會讓準確度變好）。
 
 **重議條件**：出現有台灣華語或繁體資料的版本，或官方公布中文單獨成績明顯優於 Whisper turbo。重跑只要上面三行指令，7 段約 1 分鐘，不花雲端費用。
+
+## 候選模型：Cohere Transcribe 2／Nano，與 Gemini 4 Hydrogen 盲聽（2026-12-08 試 gold，結果待 Harrison 看）
+
+起因〔Harrison 2026-12-08〕：「https://cohere.com/blog/transcribe-2 要試試看嗎？是不是有新模型的測試流程？看看嗎？」
+Gemini 4 一起跑〔Harrison 2026-12-08〕：「gold 驗證可以看看耶要不要考慮 Gemini 4 系列的嗎？目前好像還沒有用過對不對？」、「好，Gemini h 可以」
+
+**模型**〔文件〕HF model card <https://huggingface.co/CohereLabs/cohere-transcribe-2.0>、Cohere 部落格 <https://cohere.com/blog/transcribe-2>，2026-12-08 讀：
+- 2026-12-07 發布。2B 與 Nano（450M），conformer encoder-decoder，Apache 2.0，HF 免申請
+- 14 語，中文寫「Chinese (Mandarin)」，沒提繁體或台灣華語。FLEURS 中文 CER：2B 6.84%、Nano 8.83%、whisper-large-v3-turbo 7.96%（卡片表上 Cohere 自己跑的數字）
+- 沒有原生串流；不支援自由 prompt 與自訂詞彙，只有語言與 `verbatim`（保留贅詞、重複，預設）／`clean` 兩種模式；有字級時間戳
+- 要 transformers git main 版
+
+**環境**〔實測 2026-12-08〕：
+- 雲端：OpenRouter 的 `cohere/transcribe-2`、`cohere/transcribe-2-nano` 只有 Cohere 一個端點，不在 ZDR 清單（`/api/v1/endpoints/zdr`），
+  預設請求一律回 404。Harrison 同意放寬時講的是 gold 的內容〔Harrison 2026-12-08〕：「Gold 內容我記得沒有敏感資訊對不對？要不然就同意放寬」；
+  助手讀過 7 段答案，沒有人名、聯絡方式、帳號或數字，所以只對這 7 段放寬，`breeze_asr25.py` 的 `NO_ZDR_GOLD_ONLY` 擋住其他組
+- 本機另建 `.venv-cohere`（torch 2.11.0+cu128、transformers 從 git main 裝）：
+
+```bash
+uv venv .venv-cohere --python 3.12
+uv pip install --python .venv-cohere/Scripts/python.exe torch --index-url https://download.pytorch.org/whl/cu128
+uv pip install --python .venv-cohere/Scripts/python.exe "transformers[audio] @ git+https://github.com/huggingface/transformers" accelerate soundfile librosa
+```
+
+  模型設定預設會在載入時從 HF `kernels-community` 抓加速層，這台沒有 triton 會失敗；`experiments/cohere_local.py` 設 `USE_HUB_KERNELS=NO` 關掉，
+  所以下面的速度是一般 PyTorch，不是最佳值
+- Gemini 4 Hydrogen（`google/gemini-4-hydrogen`）走 ZDR，用 `experiments/audio_judge.py` 的盲聽提示詞，每段約 US$0.009，
+  比按音訊 token 估的貴約百倍〔推測〕依據：只有它遠超出音訊 token 估價，可能計入思考 token，沒看 usage 明細
+
+**gold 7 段**（指令）：
+
+```bash
+uv run python experiments/breeze_asr25.py run --engines cohere2 cohere2_nano gemini4h --groups gold --max-cost 0.05
+.venv-cohere\Scripts\python.exe experiments/cohere_local.py run --engine cohere2_local
+.venv-cohere\Scripts\python.exe experiments/cohere_local.py run --engine cohere2_nano_local
+uv run python experiments/breeze_asr25.py report
+```
+
+〔實測 2026-12-08〕錯字率算法同 Nemotron、LFM3：
+
+| 引擎 | gold 7 段 | 比 FW 好／差（段） |
+|------|-----------|---------------------|
+| fw（現行 turbo） | 7/400 = 1.8% | — |
+| gemini4h | 12/400 = 3.0% | — |
+| cohere2（雲端與本機 7 段輸出逐字相同） | 18/400 = 4.5% | 1／5 |
+| cohere2_nano（雲端 33、本機 32） | 8.0–8.2% | 0／6 |
+
+**這組數字偏向 FW**〔實測 2026-12-08〕：逐段對照後，gold 的寫法本身會讓 FW 佔便宜，見 `TODO.md` 第 25 項
+- `marks-gold-7` 有 5 段的答案取自當時的 FW 輸出（[`asr-benchmark-proposal.md`](asr-benchmark-proposal.md) §2.3），其中一處同音錯字跟著進了 gold，
+  Cohere 與 Gemini 寫對反而算錯
+- gold 沒收口語重複（同一兩字說兩次），Cohere 預設 verbatim 與 Gemini 都照寫，各被算 4–6 個插入
+- 扣掉這兩類後的字數〔推測〕依據：助手逐段讀文字，沒聽音訊：Gemini 4 剩 1–3 處（兩處是「或是／或者是」這類一字之差，看文字分不出誰對）、
+  Cohere 2B 約 7 處（同音、漏字、異體字）、FW 7 處（同音錯字為主）、Nano 明顯最多
+- 對本機 Qwen3-Omni 盲聽（另一個聽者，不是真值；`breeze_asr25.py report` 的第二張表）的差異：cohere2 7/406、gemini4h 7/406、fw 26/406、cohere2_nano 22/406
+
+**速度**〔實測 2026-12-08〕gold 裡最長的一段從頭切成固定長度，各跑 5 次取中位數（`cohere_local.py speed --engine <名稱>`，
+結果在 `experiments/results/cohere_local/speed.jsonl`，tray 關閉時量）：
+
+| 片段長度 | 1 s | 3 s | 5 s | 8 s | 12 s | 20 s |
+|----------|-----|-----|-----|-----|------|------|
+| fw（beam 5、prompt＋hotwords） | 0.24 | 0.27 | 0.28 | 0.31 | 0.34 | 0.42 |
+| cohere2_nano | 0.17 | 0.23 | 0.28 | 0.41 | 0.66 | 1.03 |
+| cohere2 | 0.23 | 0.36 | 0.45 | 0.72 | 1.23 | 1.97 |
+
+VRAM：fw 約 2.2 GB、Nano 約 1.0 GB、2B 約 4.3 GB。FW 幾乎不隨長度變慢（Whisper 一律補到 30 秒視窗）；Cohere 隨長度線性變慢，
+Nano 只在 5 秒以下比 FW 快 0.03–0.07 秒。
+
+**目前判斷**〔建議〕依據：上面兩張表，待 Harrison 看：
+- 不換 production：2B 準確度在修正 gold 前看不出勝過 FW，又不能給 prompt／hotwords，比 FW 慢、VRAM 多一倍
+- Nano 不當即時預覽：中文錯得最多，也只在短片段快一點；預覽要找原生串流的做法（`TODO.md` 第 26 項）
+- 2B 與 Gemini 4 跟 FW 不同家，可以當重做 gold 時的候選聽者（第 25 項）
+
+**重議條件**：gold 改版（第 25 項）後重算，2B 明顯勝過 FW；或出現台灣華語版本、支援 prompt／詞彙。
+所有輸出都存在 `experiments/results/breeze_asr25/<engine>.jsonl`，改 gold 後重算不用再轉錄。

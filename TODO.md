@@ -259,6 +259,35 @@ Harrison 的決定附原話。
     結果、指令與重議條件見 [`docs/faster-whisper-customization-plan.md`](docs/faster-whisper-customization-plan.md)「候選模型：LFM3-Audio-2B」。
     助手建議不展開後〔Harrison 2026-11-11〕：
     > 「好喔，那就可以紀錄跟收工了。」
+24. **Cohere Transcribe 2／Nano 與 Gemini 4 Hydrogen 試 gold，待 Harrison 看**（2026-12-08）。gold 7 段錯字率 FW 1.8%、Gemini 4 3.0%、
+    Cohere 2B 4.5%、Nano 8.0–8.2%，但這組數字被 gold 的寫法拉向 FW（第 25 項）。速度：FW 各長度 0.24–0.42 秒，Nano 只在 5 秒以下快 0.03–0.07 秒，
+    2B 全面較慢。結果、指令、ZDR 放寬範圍與重議條件見 [`docs/faster-whisper-customization-plan.md`](docs/faster-whisper-customization-plan.md)
+    「候選模型：Cohere Transcribe 2／Nano」。〔建議〕不換 production、Nano 不當預覽、2B 與 Gemini 4 留作重做 gold 的候選聽者；Harrison 還沒表示意見
+25. **gold 改版：區分錯誤與寫法偏好，讓之後的模型評估站得住**（2026-12-08）。起因是第 24 項的逐段對照〔實測 2026-12-08〕：`marks-gold-7` 有 5 段的答案取自當時的 FW 輸出，
+    連 FW 的同音錯字也收進去；又沒收口語重複，照實寫出重複的模型被算錯。Harrison 看完後問現行算法是不是要改〔Harrison 2026-12-08〕：
+    > 「欸，照你的說法這是個很好的問題喔，或許之後新模型的評估不能用現在的算法欸，錯自〔補註：錯字〕率會有問題
+    > 或許需要收版本嗎？類似說需要考量到這種讀的時候贅詞有的模型會自己修剪，這類的偏好差異而不是錯誤，欸，這樣的話你覺得有想法可以怎麼做嗎？如果是你主持的話要怎麼搞 gold 才合理嗎？
+    > 甚至可以去分析說模型的個性嗎？類似 aa 的 AA-PersonalityBench 的感覺？」
+
+    〔建議〕助手提的做法，Harrison 還沒表示意見。依據：第 24 項的逐段對照、[`docs/asr-benchmark-proposal.md`](docs/asr-benchmark-proposal.md) §3.1 原本的規格
+    （不拿單一候選當答案、同時存 `verbatim` 與 `input_ready` 兩個 target），現有的 `marks-gold-7` 兩條都不符合：
+    - **gold 加版本**：`marks-gold-7` 凍結成 v1，新版另給版本號；報告寫明用哪一版，不同版的數字不互比
+    - **兩個 target**：`verbatim` 照錄重複與語助詞，量忠實度；`input_ready` 是可直接貼上的乾淨文字，量實際編輯成本。`verbatim` 模式的模型對前者、`clean` 模式對後者
+    - **差異先分類再計分**：每處差異分成「錯誤」（同音錯字、漏詞、多詞、幻覺）與「寫法偏好」（贅詞修剪、重複保留、異體字、數字與標點寫法），
+      錯字率只算錯誤；偏好另外統計，就是每個模型的「寫法習性」，也是 Harrison 說的模型個性。規則能判的用規則（相鄰重複、語助詞表、字形表），判不了的交 AI 裁判。
+      2026-10-20 正規化任務已有各家寫法習性的初版統計（[`docs/nightly/2026-10-20_正規化/report.md`](docs/nightly/2026-10-20_正規化/report.md)「各家寫法習性」）。
+      AA-PersonalityBench 的設計助手不清楚，沒查
+    - **答案用多家共識做**：FW、Qwen3-ASR、Cohere 2B、Gemini 4（或 Qwen3-Omni）各轉一次，一致處直接收、分歧處交音訊裁判、裁判也定不了的才給 Harrison 聽該時間窗；同家族只算一票（H 線）
+    - **比較附信賴區間**：配對 bootstrap（同一批段重抽一萬次，看兩個模型的錯字率差落在哪個範圍），段數少時差距要大過這個範圍才算數
+    - 順序：先把現有 7 段改成 v2，用已存的各模型輸出重算（不用重新轉錄），看排名變不變；再擴到 Smoke 20 段。跟第 15 項（層級指標）、第 20 項（測試段命名）、A 線相關
+26. **FW 即時預覽的策略**（2026-12-08，Harrison 之後另開對話做）。說話中就先出字、說完再換成正式結果。不能用推測解碼：草稿要跟 FW 同一套 tokenizer。
+    〔建議〕Cohere Nano 不適合，依據：中文錯得多、長片段比 FW 慢（第 24 項），非串流模型只能對變長的音訊反覆重跑。
+    Harrison 原本問 Nano 能不能當草稿模型，看完說明後把這項排成待辦〔Harrison 2026-12-08〕：
+    > 「如果你說沒有即時串流，所以理論上那種預覽應該是要去找有即時串流的模型才比較好用嗎？」
+    > 「那即時預覽，你可以幫我測以及分析該怎麼用 fw 來即時預覽的策略嗎？阿要不這待辦好了，你將這對話有關的這階段做完，其他的我開新的對話弄」
+
+    可接的線索：FW 每次呼叫 0.24–0.42 秒、幾乎不隨長度變（Whisper 補到 30 秒視窗，第 24 項的速度表）；
+    `experiments/experiment_nemotron_streaming.py` 測過 Nemotron 原生串流（模型 `nvidia/nemotron-3.5-asr-streaming-0.6b` 還在 HF 快取）
 
 ## H 來源家族
 

@@ -88,7 +88,8 @@ runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smo
 剩餘交付：
 
 1. ~~environment fingerprint~~（已完成）；Smoke/Core/Stress manifest 仍待真實語料。
-2. 多引擎預標註、風險分層與雙 target gold。
+2. 多引擎預標註、風險分層與雙 target gold。2026-12-08 試新模型時發現現行 `marks-gold-7` 偏向 FW、會把寫法偏好算成錯，
+   改版做法（gold 版本號、差異先分「錯誤／寫法偏好」再計分、多家共識）見 `TODO.md` 第 25 項，待 Harrison 表示意見。
 3. ~~CER/MER、錯誤類型、決定性~~（已完成）；P95 latency、VRAM 尚未收集。
 4. ~~JSON schema、Markdown 摘要~~（已完成）；互動 HTML dashboard 未做。
 5. 保存 baseline，讓 B/C 候選可用同一 gate 比較。
@@ -113,6 +114,8 @@ runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smo
 拆開 prompt 後，迴圈主要來自 hotwords，initial_prompt 提供標點與繁體；hotwords 要不要留待決定（`TODO.md` 第 21 項）。
 2026-10-30 想試 Nemotron 3.5 Transcribe（34B MoE、啟用 4.3B）：雲端端點對所有音訊回 400、這台跑不動官方格式，暫緩。2026-11-04 雲端恢復，gold 7 段錯字率 47%（FW 1.8%，有 2 段輸出英文翻譯），不展開（`TODO.md` 第 22 項）。
 2026-11-11 試 LFM3-Audio-2B（LiquidAI 2B 端到端音訊語言模型，本機）：gold 7 段錯字率 9.2%（FW 1.8%），指定繁體的寫法仍輸出簡體，不展開（`TODO.md` 第 23 項）。
+2026-12-08 試 Cohere Transcribe 2（2B、Nano，本機與雲端）與 Gemini 4 Hydrogen 盲聽：gold 7 段錯字率 FW 1.8%、Gemini 4 3.0%、Cohere 2B 4.5%、Nano 8%，
+但 gold 的答案多取自 FW 輸出、又沒收口語重複，數字偏向 FW；先改 gold（`TODO.md` 第 25 項）再判斷，待 Harrison 看（第 24 項）。
 
 延後研究：台灣語料微調/LoRA、Fun-ASR 繁體鷹架補測、SenseVoice 等新引擎。既有模型橫評已收斂，
 沒有新需求或 A 線證據時不重啟模型競賽。標點 prompt／suppress tokens 不列在這裡：已有實驗結論，

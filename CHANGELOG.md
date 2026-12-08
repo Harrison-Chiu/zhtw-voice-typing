@@ -3,6 +3,10 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-12-08
+
+- exp(cohere): Cohere Transcribe 2（2B、Nano）與 Gemini 4 Hydrogen 盲聽試 gold 7 段：`breeze_asr25.py` 加 `cohere2`、`cohere2_nano`（OpenRouter 無 ZDR 端點，只准跑 gold）、`gemini4h`；新增 `experiments/cohere_local.py`（`.venv-cohere` 本機跑與定長測速）。錯字率 FW 1.8%、Gemini 4 3.0%、2B 4.5%、Nano 8%，但 gold 偏向 FW；FW 各長度 0.24–0.42 秒，Nano 只在 5 秒以下略快。結果記進 `docs/faster-whisper-customization-plan.md`，TODO 加第 24 項（結果）、第 25 項（gold 改版）、第 26 項（FW 即時預覽）。收尾來源標籤查核〔實測〕：本階段改到的 15 個標記加 5 題對照題，Haiku 子代理照 `scripts/prompts/verify-source-tags.md` 盲查、對照題 5/5 抓到；主代理複查非一致者，改正 3 處把助手查到的事實或判斷併在 Harrison 標記裡的句子，補 2 處重現位置 (pending)
+
 ## 2026-12-07
 
 - feat(ui): 拿掉浮動條的 `+N`／`濾N`／`待試N` 標記；roadmap 記下浮動條未做的建議與工作台偶發失敗的測試 (200c92c)
