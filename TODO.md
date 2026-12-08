@@ -280,6 +280,11 @@ Harrison 的決定附原話。
     - **答案用多家共識做**：FW、Qwen3-ASR、Cohere 2B、Gemini 4（或 Qwen3-Omni）各轉一次，一致處直接收、分歧處交音訊裁判、裁判也定不了的才給 Harrison 聽該時間窗；同家族只算一票（H 線）
     - **比較附信賴區間**：配對 bootstrap（同一批段重抽一萬次，看兩個模型的錯字率差落在哪個範圍），段數少時差距要大過這個範圍才算數
     - 順序：先把現有 7 段改成 v2，用已存的各模型輸出重算（不用重新轉錄），看排名變不變；再擴到 Smoke 20 段。跟第 15 項（層級指標）、第 20 項（測試段命名）、A 線相關
+
+    要做，另開新對話〔Harrison 2026-12-09〕：「我是覺得可以 gold 改版，那這也開新對話好了」。上面各點的細節還沒逐條確認，新對話開始時先跟他對過。
+    重算的母體：`experiments/results/breeze_asr25/` 已有 20 種引擎設定的 gold 輸出，加上本機 Qwen3-ASR（`second_listener` 快取）與 Qwen3-Omni 盲聽（`audio_judge_run`）。
+    〔實測 2026-12-09〕現行 v1 上，Whisper 家族（FW 各設定、Breeze、原版 v2／v3）在 1.8–6.8%，其他家 Qwen3-ASR 4.0%、Cohere 2B 4.5%、Qwen3-Omni 4.8%、Gemini 4 3.0%；
+    〔推測〕Whisper 家族跟 FW 一樣會省略口語重複，v1 對它們有利，依據：第 24 項的逐段對照，只看了 FW、Cohere、Gemini 的輸出
 26. **FW 即時預覽的策略**（2026-12-08，Harrison 之後另開對話做）。說話中就先出字、說完再換成正式結果。不能用推測解碼：草稿要跟 FW 同一套 tokenizer。
     〔建議〕Cohere Nano 不適合，依據：中文錯得多、長片段比 FW 慢（第 24 項），非串流模型只能對變長的音訊反覆重跑。
     Harrison 原本問 Nano 能不能當草稿模型，看完說明後把這項排成待辦〔Harrison 2026-12-08〕：
