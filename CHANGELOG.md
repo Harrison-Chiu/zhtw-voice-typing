@@ -5,7 +5,7 @@
 
 ## 2026-12-09
 
-- docs: 階段 2 結案：刪記憶資料夾（37 份）與工作檔 `docs/worklog-2026-10-record-principles.md`，引用處改指 git 歷史；D26 記 `wav_backup_sessions_2026-10-13/` 已不在。TODO 各項加狀態標籤（進行中、排定、本輪暫緩、不活躍……），記 Harrison 對第 15、20、21、24、25 項與 H 線分群的回覆，新增第 27 項（浮動條建議）、第 28 項（README 改版）；`asr-benchmark-proposal.md` 加 §3.4 gold v2 草案（標記式答案、差異分類計分、配對 bootstrap、用同一套機制挑 FW 轉錯的段、合成語音的定位） (pending)
+- docs: 階段 2 結案：刪記憶資料夾（37 份）與工作檔 `docs/worklog-2026-10-record-principles.md`，引用處改指 git 歷史；D26 記 `wav_backup_sessions_2026-10-13/` 已不在。TODO 各項加狀態標籤（進行中、排定、本輪暫緩、不活躍……），記 Harrison 對第 15、20、21、24、25 項與 H 線分群的回覆，新增第 27 項（浮動條建議）、第 28 項（README 改版）；`asr-benchmark-proposal.md` 加 §3.4 gold v2 草案（標記式答案、差異分類計分、配對 bootstrap、用同一套機制挑 FW 轉錯的段、合成語音的定位） (653da3c)
 
 ## 2026-12-08
 
