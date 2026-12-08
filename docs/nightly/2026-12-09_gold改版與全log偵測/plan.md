@@ -22,6 +22,7 @@ compact 或被心跳叫醒時先讀這份，再讀同資料夾的 `progress.md`�
 - progress／report 會進 repo，只寫統計與結論，不抄逐字稿；含逐字稿的產物寫 `data/logs/review/` 或 `experiments/results/`
 - 不改 `config.yaml` 既有值；寫 `history.sqlite3` 前先備份（這場預計只讀）
 - GPU 可用；要量時間的項目先確認 tray 已卸載模型或關掉，關掉的話收工時維持關閉
+- GPU 指令一律經 `python D:/Harrison/code_test/gpu-queue/gpu_run.py run --label ... -- <指令>` 跑；長的先 `post` 留言（見該資料夾 README）
 - 雲端每週 US$1 以內不用問；送雲端前要寫得出轉完拿來做什麼
 - 不出聲：不跑 tray 與會播警示音的腳本
 
@@ -153,7 +154,9 @@ B1 → B2 → B3 → B9 → B5 → B4 → B8 → B6 → B7 → 收工
 
 ## 第一階段討論結論（2026-12-09 02:51，壓縮後）
 
-下一階段還要談：GPU 排隊工具（第 8 點）、開跑時間與重置券（第 3、4 點，Harrison 開跑前會明確確認並自己按券）。
+下一階段還要談：開跑時間與重置券（第 3、4 點，Harrison 開跑前會明確確認並自己按券）。
+第 8 點 GPU 排隊已做好〔Harrison 2026-12-09〕：「好呀，要不就 a 吧，那放在 D:\Harrison\code_test\gpu-queue\ 好了，尤其那邊也可以類似留言板協調之類的嗎？那你設計一下」「欸，先不要用全域的規則，那我有空再說」「你可以現在做」。
+包裝腳本、留言板與 skill 草稿（未安裝）在 `D:\Harrison\code_test\gpu-queue\`（本機 git，commit 1e41c31），說明見其 README。
 其餘待討論點的結論如下；項目清單與順序在第二階段談完後一起重排。
 
 1. **長方向不設界線（取代第 5 點的「二選一」）**〔Harrison 2026-12-09〕：
