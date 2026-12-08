@@ -324,6 +324,12 @@ Harrison 的決定附原話。
     〔實測 2026-12-09〕README 最後改在 2026-09-01，跟現況有落差：標題仍是「ASR Input」（repo 已改名 `zhtw-voice-typing`）；
     「實驗數據都在 CLAUDE.md」（現在在 `docs/decisions.md`）；「143 筆真實短音訊，人工標註」（實際是 Claude 判讀、Harrison 沒複核，見 `docs/asr-benchmark-proposal.md` §2.3 `short-143`）；
     沒提浮動字幕條與工作台、D29–D32。照 CLAUDE.md「對外文件的寫法」，大段改寫先給草稿，不直接 commit
+29. 〔排定：2026-12-09 夜間任務 B3〕**全 log 的訊號：從現有資料找出有用的訊號，新訊號開始記進紀錄**。不重跑全 log，重點是現有資料的收益；
+    Harrison 的原話與步驟見 [`docs/nightly/2026-12-09_gold改版與全log偵測/plan.md`](docs/nightly/2026-12-09_gold改版與全log偵測/plan.md) B3
+30. 〔排定：2026-12-09 夜間任務 B9，只做評估〕**介面標出沒把握的字、點了給候選**（類似 Apple 語音輸入），原話與評估範圍見同一份 plan B9
+31. 〔不活躍：Harrison 有興趣時才開〕**合成語音與辨識的雙向循環**（隔壁 `chimera-vocal-synth-play`）〔Harrison 2026-12-09〕：
+    「但是我是覺得這個循環有機率不會轉起來啦。反正就是先作為一個可選的方案，或者是方向性的。選擇之一之類的。」
+    中文 TTS 現況與本機可用的 Spark-TTS 見同一份 plan「不排進這場」；gold 裡合成語音的定位見 `docs/asr-benchmark-proposal.md` §3.4 第 5 點
 
 ## H 來源家族
 
