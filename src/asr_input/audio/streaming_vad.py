@@ -50,6 +50,7 @@ class StreamingVAD:
         min_energy: float = 0.005,
         min_segment_sec: float = 0.0,
         hold_max_gap_ms: int = 3000,
+        max_total_sec: float = 0.0,
         verbose: bool = False,
         on_decision_event: Callable[[VADDecisionEvent], None] | None = None,
     ) -> None:
@@ -63,6 +64,10 @@ class StreamingVAD:
         self._ramp_end_samples = int(ramp_end_sec * sample_rate)
         self._speech_pad_samples = int(speech_pad_ms * sample_rate / 1000)
         self._max_segment_samples = int(max_segment_sec * sample_rate)
+        # Cap on the whole segment, pauses included (0 = off). `max_segment_sec` counts speech
+        # only, so a segment with pauses could pass 30 s and cost Whisper a second window
+        # (docs/faster-whisper-source-map.md §7.3).
+        self._max_total_samples = int(max_total_sec * sample_rate)
         self._min_energy = min_energy
         self._min_segment_samples = int(min_segment_sec * sample_rate)
         self._hold_max_gap_samples = int(hold_max_gap_ms * sample_rate / 1000)
@@ -251,7 +256,7 @@ class StreamingVAD:
                 trigger_ms = self._current_silence_trigger() * 1000 // self._sample_rate
                 self._status_line(f"[語音] {speech_sec:.1f}s | 門檻 {trigger_ms}ms")
 
-            if self._speech_samples >= self._max_segment_samples:
+            if self._speech_samples >= self._max_segment_samples or self._over_total():
                 self._emit_segment("上限")
         else:
             if self._in_speech:
@@ -270,6 +275,8 @@ class StreamingVAD:
 
                 if self._silence_samples >= trigger and not self._hold_short_segment():
                     self._emit_segment("靜音")
+                elif self._over_total():
+                    self._emit_segment("上限")
             else:
                 self._pre_buf.append(window)
                 self._pre_buf_samples += len(window)
@@ -278,6 +285,11 @@ class StreamingVAD:
                     removed = self._pre_buf.pop(0)
                     self._pre_buf_samples -= len(removed)
                     self._pre_probs.pop(0)
+
+    def _over_total(self) -> bool:
+        if not self._max_total_samples:
+            return False
+        return sum(len(w) for w in self._speech_buf) >= self._max_total_samples
 
     def _hold_short_segment(self) -> bool:
         """True while a would-be segment is too short to cut and the pause is

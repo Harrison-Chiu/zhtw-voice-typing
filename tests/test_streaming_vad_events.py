@@ -127,3 +127,42 @@ def test_segment_at_lower_bound_is_not_held():
 
     assert len(segments) == 1
     assert [e.kind for e in events] == ["emit"]
+
+
+def make_cap_vad(probabilities, max_total_sec):
+    segments = []
+    events = []
+    vad = StreamingVAD(
+        on_speech_segment=lambda audio, probs: segments.append((audio, probs)),
+        on_decision_event=events.append,
+        sample_rate=16000,
+        min_speech_ms=1,
+        silence_trigger_ms=1000,  # pauses below 1 s never cut
+        silence_min_ms=1000,
+        speech_pad_ms=0,
+        max_segment_sec=1.0,  # speech-only cap: 1 s of speech
+        max_total_sec=max_total_sec,
+    )
+    vad.load(ProbabilityModel(probabilities))
+    return vad, segments, events
+
+
+def test_total_cap_counts_pauses_that_the_speech_cap_ignores():
+    # 0.32 s speech + 0.32 s pause, repeated: 1 s of speech takes ~2 s of audio
+    pattern = ([0.9] * 10 + [0.1] * 10) * 6
+    vad, segments, events = make_cap_vad(pattern, 0.0)
+    feed_windows(vad, pattern)
+    no_cap_len = len(segments[0][0]) / 16000
+    assert no_cap_len > 1.5  # speech cap alone lets pauses push the segment well past 1 s
+
+    vad, segments, events = make_cap_vad(pattern, 1.2)
+    feed_windows(vad, pattern)
+    assert segments, "total cap should emit"
+    first = len(segments[0][0]) / 16000
+    assert first <= 1.2 + 512 / 16000
+    assert events[0].reason == "上限"
+
+
+def test_total_cap_off_by_default():
+    vad = StreamingVAD(on_speech_segment=lambda a, p: None, sample_rate=16000)
+    assert vad._max_total_samples == 0
