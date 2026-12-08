@@ -69,3 +69,14 @@
 - 工作台修正紀錄：jobs 裡 0 筆（還沒有人工修正資料可用）
 - 已知對錯的標準：gold v2 7 段；`data/logs/review/tier_validate/judge.json`（層級抽樣的 AI 裁判）、`audio_judge/`（音訊裁判）、`short/`（短段）
 - 下一步（第 2 步）：讀 tier_validate／audio_judge 的格式，把每段的現有訊號對上裁判結果，分「即時可用」「事後分析」兩種寫評估表
+
+## 05:16 B3 第 2 步：現有紀錄訊號對裁判標籤
+
+- 〔實測〕`experiments/recorded_signals_eval.py`：tier_validate 音訊裁判 736 段（錯 80、乾淨 619、分歧 37 不計）
+  **全部早於 2026-10-21**，沒有 decode 值也沒有 audio_features，所以這份標籤評不到 tray 現在記的 decode 訊號。
+  只能評的三個便宜訊號都弱（取前 20%＝140 段）：轉錄秒數抓 39/80（49%）、每秒字數 32/80、音訊短 30/80
+- decode 訊號已有重跑版本的評估，不重做：error-labels-plan §3 用 fw_confidence 重跑，avg_logprob 前 91 段抓 56/91、kNN 58、任一 72
+- 缺口：10-21 之後有 decode 紀錄的 2,371 段沒有任何裁判標籤。要評「即時可用」的 decode 訊號，得先替這批段做裁判
+  （AI 主裁，雲端或本機音訊裁判），或接受 §3 的重跑結果當近似（重跑有取樣，跟當時不一定相同）
+- 下一步（第 3 步）：值得開始記的候選＝逐字機率（word_timestamps，B9 候選字也要用）、kNN 距離（純文字、本機秒級、可事後算不必記）。
+  word_timestamps 的成本要 GPU 量，game-ai 佔卡到約 05:00 後才排
