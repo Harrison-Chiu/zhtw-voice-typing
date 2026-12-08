@@ -135,6 +135,7 @@ dependency revision 與 patch 說明，不直接複製整包 source。
 - 模型：官方 `MediaTek-Research/Breeze-ASR-25`（Whisper large-v2 微調，HF 權重是 fp16 的 3.09 GB safetensors），
   用 `ct2-transformers-converter --quantization float16` 轉成 CT2，跟 production 一樣 float16，放
   `D:\Harrison\Apps_saves\LLM\models\breeze\Breeze-ASR-25-ct2-float16\`，用 tray 同一個 `WhisperFWEngine` 載入
+  （2026-12-08 清磁碟時已刪這份 CT2 檔與比較用的 Systran large-v2／v3 快取，重跑要重新轉換、下載）
 - 跑法：每段直接 `engine.transcribe`，不走 RMS 重試、重切 fallback、D14／D16／D29／D30 捨棄，看模型原始行為；
   解碼參數同 production（zh、beam 5、temperature 那串）。三組：FW turbo（現行 prompt＋hotwords）、Breeze 不給 prompt、Breeze 給同樣 prompt
 - 樣本是之前反覆測過的段（不是 gold）：`second_listener.build_set` 的 44 段已知標籤（已知幻覺 6、本機規則捨棄的 12、
@@ -378,7 +379,7 @@ uv run python experiments/breeze_asr25.py report
 
 結論：不跑 74 段，也不試 llama.cpp（GGUF 只影響速度與 VRAM，量化不會讓準確度變好）。
 
-**重議條件**：出現有台灣華語或繁體資料的版本，或官方公布中文單獨成績明顯優於 Whisper turbo。重跑只要上面三行指令，7 段約 1 分鐘，不花雲端費用。
+**重議條件**：出現有台灣華語或繁體資料的版本，或官方公布中文單獨成績明顯優於 Whisper turbo。重跑只要上面三行指令，7 段約 1 分鐘，不花雲端費用（2026-12-08 清磁碟時已刪 `.venv-lfm3` 與模型快取，要先照「環境」重建，模型會重新下載）。
 
 ## 候選模型：Cohere Transcribe 2／Nano，與 Gemini 4 Hydrogen 盲聽（2026-12-08 試 gold，結果待 Harrison 看）
 

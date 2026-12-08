@@ -5,6 +5,7 @@
 
 ## 2026-12-08
 
+- chore: 清磁碟（Harrison 確認清單後刪）：HF 快取的 VibeVoice-ASR、LFM3-Audio-2B、Systran large-v2／v3、Qwen3-ASR-0.6B、zh-TW 微調 turbo、openai whisper-large-v3-turbo（HF 格式）、Cohere Nano、自動下載的 kernels-community 快取，`.external/VibeASR.cpp`、`models/vibeasr-eval`、`.venv-lfm3`、Breeze CT2 檔，約 C 槽 33.7 GB、D 槽 16.1 GB；不進 git，重跑 Breeze／LFM3 要重建的說明補進 `docs/faster-whisper-customization-plan.md` (pending)
 - exp(cohere): Cohere Transcribe 2（2B、Nano）與 Gemini 4 Hydrogen 盲聽試 gold 7 段：`breeze_asr25.py` 加 `cohere2`、`cohere2_nano`（OpenRouter 無 ZDR 端點，只准跑 gold）、`gemini4h`；新增 `experiments/cohere_local.py`（`.venv-cohere` 本機跑與定長測速）。錯字率 FW 1.8%、Gemini 4 3.0%、2B 4.5%、Nano 8%，但 gold 偏向 FW；FW 各長度 0.24–0.42 秒，Nano 只在 5 秒以下略快。結果記進 `docs/faster-whisper-customization-plan.md`，TODO 加第 24 項（結果）、第 25 項（gold 改版）、第 26 項（FW 即時預覽）。收尾來源標籤查核〔實測〕：本階段改到的 15 個標記加 5 題對照題，Haiku 子代理照 `scripts/prompts/verify-source-tags.md` 盲查、對照題 5/5 抓到；主代理複查非一致者，改正 3 處把助手查到的事實或判斷併在 Harrison 標記裡的句子，補 2 處重現位置 (be043e4)
 
 ## 2026-12-07
