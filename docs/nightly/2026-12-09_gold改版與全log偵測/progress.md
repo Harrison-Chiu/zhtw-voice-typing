@@ -6,7 +6,7 @@
 
 | 項目 | 狀態 | 一句結論 | 細節 |
 |---|---|---|---|
-| B1 gold v2 | 進行中 | | |
+| B1 gold v2 | 完成 1–4 步 | FW v1 第1→v2 第9；答案偏向多數，不下排名結論；5 個時間窗待聽 | 紀錄「B1」 |
 | B2 FW 轉錄機制 | 未開始 | | |
 | B3 全 log 訊號 | 未開始 | | |
 | B9 候選字 | 未開始 | | |
@@ -23,3 +23,19 @@
 - GPU：game-ai 經 gpu-run 持有到約 12-10 05:00，不中斷；GPU 項目排隊，準確率小實驗可用 CPU（見 plan「邊界」）
 - tray 已不在執行
 - 心跳 cron id `4ab0ef21`（`13,43 * * * *`，session 限定）
+
+### 2026-12-09 05:05 B1 gold v2 完成第 1–4 步
+- 計分模組 `src/asr_input/eval/gold_v2.py`＋測試 `tests/test_gold_v2.py`（12 項）：標記答案 `( )` 可有可無（自動分語助詞／重複／口頭禪）、`{a|b}` 任選、`{a|b}?` 未聽過的分歧；
+  對答案網格做編輯距離對齊；差異分錯誤（替換／漏／多）與偏好（保留／省略可有可無、多加語助詞、多加重複、異體寫法）；
+  同一份標記算出錯誤率、verbatim、input_ready；配對 bootstrap 以 job 為塊
+- 答案 `gold-v2-7`（私密，`data/logs/benchmark/gold_v2/gold-v2-7.json`）：用既有 20 組輸出＋本機 Omni 盲聽投票，同家族算一票；
+  400 個必要字，5 處跨家族沒有多數 → 標 `{a|b}?`，兩種都算對。沒重新轉錄（GPU 被 game-ai 佔用，也不需要）
+- 重算（`experiments/gold_v2_score.py`，20 組全有 7 段）：
+  - FW（現行設定）v1 錯誤率 1.8% 排第 1 → v2 2.8% 排第 9；Gemini 4 v1 3.0% 第 8 → v2 0.0% 第 1；Cohere 2B 4.5% → 0.8%
+  - FW 的 11 個錯：7 個看文字就確定（頑力、刺猥×2、題案、閘述×2 等同音錯字），4 個靠共識（「或者是」寫成「或是」×2、多一個「的」、少一個「的」）
+  - 「或者是→或是」兩段都只出現在帶 initial_prompt 的 FW（不帶 prompt 的 fw_noprompt 兩段都寫「或者是」）〔推測〕prompt 可能讓 FW 縮短連接詞，待聽音確認
+  - bootstrap（7 塊）：Gemini 比 FW 低 2.8 點，95% 區間 [-5.6, -1.1]；但答案是這些輸出投出來的，跟多數一致的模型天生占便宜，**不能據此說誰比較好**
+- 限制：v1 偏向 FW（5 段答案取自 FW 輸出），v2 偏向多數；兩版都不是獨立的真值
+- 要 Harrison 聽的 5 個時間窗（`data/logs/benchmark/gold_v2/listen_windows.json`，每個約 4 秒）：3 處未定的分歧＋2 處檢查「共識判 FW 錯」對不對。列進 report
+- 規格 `asr-benchmark-proposal.md` §3.4 改成已實作並寫限制
+- 全部測試通過；`test_ui_overlay.py::test_bar_and_subtitle_widths_stay_fixed_across_states` 第一次跑失敗、單獨跑與重跑全過 → 另一個偶發測試，記給 B5 一起看
