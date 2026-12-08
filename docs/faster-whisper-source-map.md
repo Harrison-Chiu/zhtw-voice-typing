@@ -132,3 +132,56 @@ CT2 4.8.0 的 Whisper 公開：
 
 等 A1 證明哪些 diagnostics 對產品故障定位必要，再擴充 production adapter。這避免 B0
 為了取得資料就先改 D/E 正在整合的 lifecycle/event API。
+
+## 7. 轉錄機制與對設計的影響（2026-12-09）
+
+起因是 Harrison 2026-12-09 問 30 秒視窗是模型還是引擎的限制、VAD 要不要針對它設計（原話見
+`docs/nightly/2026-12-09_gold改版與全log偵測/plan.md` B2）。版本：faster-whisper 1.2.1、CTranslate2 4.8.0（本機 `.venv`）。
+以下行號是 `.venv/Lib/site-packages/faster_whisper/` 裡的檔案。
+
+### 7.1 機制〔文件〕（讀原始碼）
+
+- **30 秒視窗**：特徵抽取固定 `chunk_length=30`（`feature_extractor.py:10–17`），每個視窗用 `pad_or_trim` 補零或截到 3000 個 mel frame
+  （`audio.py:111`，10 ms 一個 frame）。特徵抽取另外在音訊尾端補 160 個 sample（`feature_extractor.py:198`），所以剛好 30.0 秒的音訊是 3001 frame，會多出一個視窗
+- **超過 30 秒怎麼接**（sequential，`transcribe.py:1157–1215`、`1034–1099`）：從 `seek` 取 3000 frame 轉一次；輸出以完整時間戳結尾就跳一整窗，
+  否則跳到最後一個完整時間戳，沒轉完的尾巴在下一窗重轉。**不重疊、不投票**；前面的文字當下一窗的 prompt（`condition_on_previous_text` 預設開，本專案沒改）
+- **prompt 的排法**（`get_prompt`，`transcribe.py:1532–1565`）：`<|startofprev|>` ＋ hotwords（最多 223 token）＋「前文」（最多最後 223 token）
+  ＋ `<|startoftranscript|><|zh|><|transcribe|>`。`initial_prompt` 是放進「前文」的開頭（`transcribe.py:1140` 附近），
+  所以對模型來說它就是「上一段說過的話」；本專案每段單獨轉，前文只有 `initial_prompt`，看不到上一段真正的內容
+- **temperature fallback**：本專案用預設門檻 `compression_ratio_threshold=2.4`、`log_prob_threshold=-1.0`、`no_speech_threshold=0.6`
+  （`transcribe.py:274–276`），溫度序列 0.0–1.0（`asr/whisper_fw.py`）；溫度超過 0.5 時前文會被清掉（`prompt_reset_on_temperature`）
+- **時間戳**：本專案的呼叫沒有設 `without_timestamps`，所以有時間戳 token；`decode_summary` 記下的 `segments` 就是這些時間戳切出的句子，
+  同一個視窗裡的句子共用 `avg_logprob`／`temperature`／`compression_ratio`（這三個值是整窗算的）
+
+### 7.2 30 秒是模型還是引擎的限制〔實測〕
+
+CPU（int8，8 threads）上把一段 5 秒的 gold 音訊用三種長度送進 CT2 的 encoder（`experiments/encoder_length_probe.py`），
+**CT2 都接受、沒有報錯**；encoder 的時間跟長度成正比，但輸出變差：
+
+| 送進 encoder 的長度 | encoder 時間（CPU） | 輸出 |
+|---|---|---|
+| 30 秒（3000 frame，正常） | 12.6 s | 跟正式 FW 一樣 |
+| 15 秒 | 4.6 s | 兩個字變了 |
+| 5 秒（不補零） | 1.4 s | 重複片段（迴圈）、出現簡體字 |
+
+所以「一定要 30 秒」是**模型**的習性（訓練時每個視窗都補到 30 秒），引擎允許更短。縮短可以省 encoder 時間，代價是準確率；
+GPU 上 encoder 佔一次轉錄的比例沒量（GPU 被別的專案佔用），補到 10–20 秒這類折衷值沒試。whisper.cpp 的 `audio_ctx` 是同一類做法〔推測〕依據：背景知識，沒查證
+
+### 7.3 實際 log 裡的狀況〔實測〕（唯讀查 `history.sqlite3`）
+
+- 有 decode 紀錄的採用嘗試 2,335 筆（2026-10-21 起）：一個視窗 2,313、兩個視窗 22
+- **長度 ≥ 30 秒的 20 筆全部轉了兩個視窗**，第二窗只有 1–5 秒音訊；轉錄時間中位數 1.14 秒，單窗是 0.57 秒（兩倍）
+- 超過 30 秒的原因：`StreamingVAD` 的強制切只數「語音」的 sample（`audio/streaming_vad.py` `_speech_samples`，約第 254 行），
+  段落中間的停頓不算，所以整段可以到 37 秒。D31 之後 2,093 段裡有 26 段 ≥ 29.5 秒（1.2%）
+- 2026-10-21 起 temperature 升溫的嘗試 17 筆
+
+### 7.4 對設計的影響
+
+| 現行設計 | 跟機制的關係 | 結論 |
+|---|---|---|
+| 強制切 30 秒（`max_segment_sec`） | 只數語音，整段常超過 30 秒，再加上尾端補的 160 sample，就會多一個視窗、轉錄時間加倍 | 要改：以整段長度（含停頓）算，上限略低於 30 秒〔建議〕，見任務池第 21 項 |
+| 每段單獨轉、不帶前一段文字 | Whisper 長音訊本來就把前文當 prompt；本專案只給固定的 `initial_prompt` | 研究題：帶上一段文字（任務池第 17 項）。注意溫度 > 0.5 時前文會被清掉 |
+| `initial_prompt`「繁體中文，台灣用語。」 | 模型把它當成上一段的話，會影響寫法 | gold v2 看到帶 prompt 的 FW 兩段都把「或者是」寫成「或是」，不帶 prompt 的沒有〔推測〕待聽音確認 |
+| D14 絕對秒數門檻 1.5 秒 | 兩窗的段中位數 1.14 秒，離門檻比單窗近 | 修好強制切後兩窗段消失，這個風險跟著消失 |
+| 短段補零到 30 秒 | 短段的 encoder 輸入大半是靜音 | 研究題：補到較短的長度（7.2）、或補前一段音訊當上下文（任務池第 18 項） |
+| 接縫（D32 段尾刪節號） | 每段各轉，模型不知道後面還有話 | 研究題：接縫重疊與投票（任務池第 19、20 項）；FW 本身沒有這種機制 |

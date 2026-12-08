@@ -7,7 +7,7 @@
 | 項目 | 狀態 | 一句結論 | 細節 |
 |---|---|---|---|
 | B1 gold v2 | 完成 1–4 步 | FW v1 第1→v2 第9；答案偏向多數，不下排名結論；5 個時間窗待聽 | 紀錄「B1」 |
-| B2 FW 轉錄機制 | 未開始 | | |
+| B2 FW 轉錄機制 | 完成 | 30 秒是模型習性；≥30 秒的段都多轉一窗、時間加倍，強制切要改 | 紀錄「B2」、source-map §7 |
 | B3 全 log 訊號 | 未開始 | | |
 | B9 候選字 | 未開始 | | |
 | B4 波形／略過提示 | 未開始 | | |
@@ -39,3 +39,12 @@
 - 要 Harrison 聽的 5 個時間窗（`data/logs/benchmark/gold_v2/listen_windows.json`，每個約 4 秒）：3 處未定的分歧＋2 處檢查「共識判 FW 錯」對不對。列進 report
 - 規格 `asr-benchmark-proposal.md` §3.4 改成已實作並寫限制
 - 全部測試通過；`test_ui_overlay.py::test_bar_and_subtitle_widths_stay_fixed_across_states` 第一次跑失敗、單獨跑與重跑全過 → 另一個偶發測試，記給 B5 一起看
+
+### 2026-12-09 05:09 B2 FW 轉錄機制（讀原始碼＋CPU 小實驗＋log 統計）
+- 寫進 `docs/faster-whisper-source-map.md` §7（機制附原始碼行號、30 秒限制的實驗、log 實況、對設計的影響表）
+- 30 秒是模型的習性、不是引擎的限制：CT2 接受 15 秒、5 秒的輸入不報錯，encoder 時間跟長度成正比（CPU 12.6→4.6→1.4 秒），但輸出變差（5 秒出現迴圈與簡體字）
+  （`experiments/encoder_length_probe.py`，CPU，因為 GPU 被 game-ai 佔用）
+- FW 處理長音訊不重疊、不投票：沒轉完的尾巴在下一窗重轉，前文當 prompt。`initial_prompt` 對模型來說是「上一段說過的話」
+- **可以直接改的問題**：≥30 秒的段 20/20 都轉兩個視窗（第二窗只有 1–5 秒），轉錄時間加倍（中位數 1.14 vs 0.57 秒）。
+  原因是 VAD 強制切只數語音 sample、不數停頓，加上特徵抽取尾端補 160 sample。D31 後 1.2% 的段（26/2093）。
+  → 排進燈塔 2：強制切改用整段長度、上限略低於 30 秒，配合任務池第 21 項（切在能量最低處），用 vad_replay 在現有 log 驗證（不用 GPU）
