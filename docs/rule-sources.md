@@ -131,7 +131,7 @@ Harrison 打的訊息（含 AskUserQuestion 的回答），Haiku 子代理照 `s
 - **自動任務開 `docs/nightly/` 底下的資料夾、寫計畫檔**〔Harrison 2026-10-13〕；資料夾裡放 `plan.md`／`progress.md`／`report.md` 是 `nightly` skill 的預設
   > 「不，夜間任務開資料夾吧，你也寫個夜間的檔案計劃」
 
-  檔名不可以只標階段，會重名〔Harrison 2026-10-13〕：原話是替 stage2 工作檔改名時說的，見 `docs/worklog-2026-10-record-principles.md`「段 2a 討論定案」。資料夾名照同一條加主題與日期，是助手的延伸
+  檔名不可以只標階段，會重名〔Harrison 2026-10-13〕：原話是替 stage2 工作檔改名時說的，見 `docs/worklog-2026-10-record-principles.md`「段 2a 討論定案」（2026-12-09 已刪，原文用 `git show 6938604:docs/worklog-2026-10-record-principles.md` 讀）。資料夾名照同一條加主題與日期，是助手的延伸
 - **階段性 commit、不 push**〔Harrison 2026-10-13〕：原話是那一場的授權，助手把它寫成本專案的預設
   > 「嗯，你可以階段性 commit 讓我有修改紀錄可以讀，啊不用 push 沒錯」
 
@@ -152,7 +152,7 @@ Harrison 打的訊息（含 AskUserQuestion 的回答），Haiku 子代理照 `s
 - **子代理先派 Haiku，做不到才升級**〔Harrison 2026-10-22〕：理由「省用量」是助手補的〔推測〕
   > 「理論上你子代理可以先從 haiku 派，做不到才升級」
 - **子代理提示要附規則**〔實測〕2026-10-12 驗證：子代理拿到的是 session 開場載入的 CLAUDE.md，
-  過程見 `docs/worklog-2026-10-record-principles.md`「CLAUDE.md 驗證測試」
+  過程見 `docs/worklog-2026-10-record-principles.md`「CLAUDE.md 驗證測試」（2026-12-09 已刪，原文用 `git show 6938604:docs/worklog-2026-10-record-principles.md` 讀）
 
 ## 注意事項
 

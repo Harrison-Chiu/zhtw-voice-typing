@@ -13,7 +13,6 @@
 - repo 是公開的。`experiments/results/`、`data/logs/`、`data/test_audio/` 含 Harrison 本人的語音與逐字稿，
   已列入 `.gitignore`，不要 `git add`，也不要為了讓引用可驗證而把結果檔加回版控（2026-09-01 已用
   git-filter-repo 清過歷史）。新增會寫出轉錄文字的產物時，輸出路徑要落在這幾個目錄
-- 階段 2（紀錄原則整理）進行中，進度與定案見 `docs/worklog-2026-10-record-principles.md`；階段 2 結束時刪除本條
 - 審核方向是 AI 主裁、人耳抽樣（`docs/roadmap.md`「已確立共識」）。roadmap 與規格文件的舊寫法已於 2026-10-13 改掉；
   `CHANGELOG.md`、`docs/night-plan-*.md` 這類歷史紀錄裡的「人工 gold」「人工裁決」是當時的做法，不代表現況
 

@@ -13,7 +13,7 @@
 2026-10-13 從 CLAUDE.md「已確立的設計決策」整段改寫而來：補上每條的來源與 Harrison 原話，
 拿掉「不要重做」「勿重提」這類命令式寫法，改成寫出理由與重議條件，讓讀者依理由與日期自己判斷還成不成立。
 原本條目的來源由兩個子代理掃 Claude 與 Codex 對話紀錄、主代理逐處重讀原句查出（2026-10-12〜13，
-過程見 `docs/worklog-2026-10-record-principles.md`「段 2a」）。編號沿用該次追溯的 D1–D25，D26 起是之後新增的。
+過程見階段 2 工作檔`docs/worklog-2026-10-record-principles.md`「段 2a」（2026-12-09 已刪，原文用 `git show 6938604:docs/worklog-2026-10-record-principles.md` 讀））。編號沿用該次追溯的 D1–D25，D26 起是之後新增的。
 
 ## ASR 引擎與模型評測
 
@@ -399,7 +399,9 @@ API 事實，不是決策：引導文字用 `context` 參數（不是 `prompt`�
     同一支腳本加 `--segments` 轉成 FLAC，670 MB→283 MB；事後所有指向的檔案都存在、抽 60 個與備份 wav 逐 sample 比對 0 不符。
     原 wav 搬到 `data/logs/wav_backup_sessions_2026-10-13/`
   - 兩批轉檔驗證過後，`wav_backup_2026-10-13/` 由 Harrison 決定刪除〔Harrison 2026-10-13〕：「重複的副本跟備份就可以刪掉了」。
-    `wav_backup_sessions_2026-10-13/` 是之後才產生的，刪不刪還沒問
+    `wav_backup_sessions_2026-10-13/` 是之後才產生的；2026-12-09 要刪時已不在 `data/logs/`〔實測〕，何時刪的沒有紀錄。
+    Harrison 同意刪〔Harrison 2026-12-09〕：「wav 是不是已經核對過沒有問題了呀？可能是之前忘記了嗎，那你可以刪」。
+    核對是有做的：`convert_to_flac` 每個檔寫完都逐 sample 比對，事後再抽 60 個跟備份比對 0 不符
   - 選無損：log 留音訊是為了能重跑重現錯誤（D22 Harrison 2026-07-31 的原話），有損 codec 要先證明不影響辨識。
     有損是 Harrison 說要等實驗結果再考慮的〔Harrison 2026-07-31〕：「全部通過我就會考慮用有損的，到時候考慮」
 - **前提與重議條件**：要改有損，先完成 C 線的 codec 嚴格逐字交叉測試（`docs/roadmap.md` C 線第 3 項）
