@@ -60,3 +60,12 @@
 ### 2026-12-09 05:13 斷點（五小時視窗 77%、週用量 11%，08:30 重置）
 - 下一步：B3 第 1 步（盤點現有不用重跑的訊號與已知對錯的段），再做第 2 步評估。B3 要用 B1 的 `gold_v2` 分類當標準之一
 - 一個五小時視窗約週用量 10–11%（實測：從 1% 到 11% 用掉 77% 視窗），跟 Harrison 的印象一致
+
+### 2026-12-09 05:13 B3 第 1 步：盤點（唯讀 SQL）
+- `history.sqlite3`：3,156 錄音、6,822 段（19.6 小時）、5,138 次嘗試
+- 每段已記、不用重跑的：decode 指標（`avg_logprob`、`temperature`、`compression_ratio`、`no_speech_prob`、tokens、時間戳句子；2,371 次嘗試，2026-10-21 起）；
+  音訊特徵 `audio_features`（clip_ratio、crest、flatness、high_band、pitched_ratio、snr_db、syllables、voiced_sec；2,318 段）；rms、轉錄秒數、fallback 經過、原始與處理後文字
+- 新發現可直接算的：一段之內的視窗數（同窗句子共用 decode 值，B2 用過）；時間戳最後一句結束到音訊結尾的空白（p50 0.04 秒、p90 0.16 秒、最大 2.06 秒）
+- 工作台修正紀錄：jobs 裡 0 筆（還沒有人工修正資料可用）
+- 已知對錯的標準：gold v2 7 段；`data/logs/review/tier_validate/judge.json`（層級抽樣的 AI 裁判）、`audio_judge/`（音訊裁判）、`short/`（短段）
+- 下一步（第 2 步）：讀 tier_validate／audio_judge 的格式，把每段的現有訊號對上裁判結果，分「即時可用」「事後分析」兩種寫評估表
