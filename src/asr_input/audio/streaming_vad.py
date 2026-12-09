@@ -51,6 +51,7 @@ class StreamingVAD:
         min_segment_sec: float = 0.0,
         hold_max_gap_ms: int = 3000,
         max_total_sec: float = 0.0,
+        cap_search_sec: float = 0.0,
         verbose: bool = False,
         on_decision_event: Callable[[VADDecisionEvent], None] | None = None,
     ) -> None:
@@ -68,6 +69,8 @@ class StreamingVAD:
         # only, so a segment with pauses could pass 30 s and cost Whisper a second window
         # (docs/faster-whisper-source-map.md §7.3).
         self._max_total_samples = int(max_total_sec * sample_rate)
+        # D33 cut point: look back this far for the quietest window instead of cutting mid-word
+        self._cap_search_windows = int(cap_search_sec * sample_rate / self.SILERO_CHUNK_SAMPLES)
         self._min_energy = min_energy
         self._min_segment_samples = int(min_segment_sec * sample_rate)
         self._hold_max_gap_samples = int(hold_max_gap_ms * sample_rate / 1000)
@@ -275,7 +278,9 @@ class StreamingVAD:
                 trigger_ms = self._current_silence_trigger() * 1000 // self._sample_rate
                 self._status_line(f"[語音] {speech_sec:.1f}s | 門檻 {trigger_ms}ms")
 
-            if self._speech_samples >= self._max_segment_samples or self._over_total():
+            if self._over_total():
+                self._emit_capped()
+            elif self._speech_samples >= self._max_segment_samples:
                 self._emit_segment("上限")
         else:
             if self._in_speech:
@@ -295,7 +300,7 @@ class StreamingVAD:
                 if self._silence_samples >= trigger and not self._hold_short_segment():
                     self._emit_segment("靜音")
                 elif self._over_total():
-                    self._emit_segment("上限")
+                    self._emit_capped()
             else:
                 self._pre_buf.append(window)
                 self._pre_buf_samples += len(window)
@@ -309,6 +314,46 @@ class StreamingVAD:
         if not self._max_total_samples:
             return False
         return sum(len(w) for w in self._speech_buf) >= self._max_total_samples
+
+    def _emit_capped(self) -> None:
+        """D33 cut. With `cap_search_sec`, cut after the quietest window of the last few seconds
+        (lowest 3-window mean VAD probability, then lowest RMS) and carry the rest over as the
+        start of the next segment, so the forced cut lands in a pause rather than mid-word."""
+        n = len(self._speech_buf)
+        win = self._cap_search_windows
+        if win <= 0 or n <= win:
+            self._emit_segment("上限")
+            return
+        probs = self._speech_probs
+        lo = n - win
+
+        def key(i: int) -> tuple[float, float]:
+            near = probs[max(lo, i - 1) : i + 2]
+            w = self._speech_buf[i]
+            return (sum(near) / len(near), float(np.sqrt(np.mean(w**2))) if len(w) else 0.0)
+
+        cut = min(range(lo, n - 1), key=key) + 1
+        tail_buf = self._speech_buf[cut:]
+        tail_probs = self._speech_probs[cut:]
+        del self._speech_buf[cut:]
+        del self._speech_probs[cut:]
+        hold_back = sum(len(w) for w in tail_buf)
+        self._silence_samples = 0
+        self._emit_segment("上限", hold_back=hold_back)
+        if not tail_buf:
+            return
+        self._in_speech = True
+        self._speech_buf.extend(tail_buf)
+        self._speech_probs.extend(tail_probs)
+        self._speech_samples = sum(
+            len(w) for w, p in zip(tail_buf, tail_probs, strict=True) if p >= self._threshold
+        )
+        silence = 0
+        for w, p in zip(reversed(tail_buf), reversed(tail_probs), strict=True):
+            if p >= self._threshold:
+                break
+            silence += len(w)
+        self._silence_samples = silence
 
     def _hold_short_segment(self) -> bool:
         """True while a would-be segment is too short to cut and the pause is
@@ -333,7 +378,7 @@ class StreamingVAD:
             self._emit_decision_event("hold", max(0, end - kept), end, "short_segment", 0.0, [])
         return True
 
-    def _emit_segment(self, reason: str = "") -> None:
+    def _emit_segment(self, reason: str = "", hold_back: int = 0) -> None:
         if not self._speech_buf:
             self._in_speech = False
             return
@@ -348,7 +393,7 @@ class StreamingVAD:
             if trim_chunks > 0:
                 probs = probs[: len(probs) - trim_chunks]
 
-        processed_end = self._total_fed_samples - len(self._pending)
+        processed_end = self._total_fed_samples - len(self._pending) - hold_back
         end_sample = processed_end - max(0, self._silence_samples - self._speech_pad_samples)
         start_sample = max(0, end_sample - len(audio))
         rms = float(np.sqrt(np.mean(audio**2))) if len(audio) else 0.0

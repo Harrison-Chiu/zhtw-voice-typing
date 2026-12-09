@@ -198,3 +198,31 @@ def test_pause_progress_uses_the_merge_gap_while_a_short_segment_is_held():
     feed_windows(vad, probs)  # 47 x 32 ms = 1.5 s of pause, past the 0.5 s trigger
     assert not segments
     assert vad.pause_progress == pytest.approx(0.5, abs=0.01)
+
+
+def test_total_cap_cuts_at_the_quietest_recent_window_and_carries_the_rest():
+    # speech with one short dip, then speech that runs into the 2 s total cap
+    pattern = [0.9] * 40 + [0.1] * 3 + [0.9] * 40
+    segments = []
+    events = []
+    vad = StreamingVAD(
+        on_speech_segment=lambda audio, probs: segments.append((audio, probs)),
+        on_decision_event=events.append,
+        sample_rate=16000,
+        min_speech_ms=1,
+        silence_trigger_ms=1000,
+        silence_min_ms=1000,
+        speech_pad_ms=0,
+        max_segment_sec=30.0,
+        max_total_sec=2.0,  # 62.5 windows
+        cap_search_sec=1.0,  # look back 31 windows: the dip at 40-42 is inside
+    )
+    vad.load(ProbabilityModel(pattern))
+    feed_windows(vad, pattern)
+    assert len(segments) == 1
+    audio, probs = segments[0]
+    assert probs[-1] < 0.5  # ends in the dip, not mid-speech
+    assert len(audio) <= 43 * 512
+    assert vad.in_speech  # the rest is carried into the next segment
+    emit = [e for e in events if e.kind == "emit"][0]
+    assert emit.end_sample - emit.start_sample == len(audio)

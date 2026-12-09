@@ -82,6 +82,7 @@ streaming:
   ramp_end_sec: 25.0         # 幾秒時到達 silence_min_ms（之後固定用 silence_min_ms）
   max_segment_sec: 30.0      # 單段最長秒數，超過強制切句（安全網）
   max_total_sec: 29.5        # 整段（含停頓）最長秒數，到了就切；上一行只數語音。超過 30 秒 Whisper 會多轉一個視窗、時間加倍（D33）；0 關閉
+  cap_search_sec: 3.0        # 上一行強制切時，往回找這幾秒內最安靜的點切、剩下的接到下一段，不切在字中間（D33）；0 關閉
   min_energy: 0.005          # RMS 能量門檻，低於此值的段不送辨識（防幻覺/誤觸）
   min_segment_sec: 1.5       # 段落下限：短於此值的段到了靜音門檻也不切，接著併進下一段（D31）；0 關閉
   hold_max_gap_ms: 3000      # 短段等下一句最多等多久（ms），停頓更長就照原樣單獨送出

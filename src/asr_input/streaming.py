@@ -63,6 +63,7 @@ class StreamingSession:
         min_segment_sec: float = 0.0,
         hold_max_gap_ms: int = 3000,
         max_total_sec: float = 0.0,
+        cap_search_sec: float = 0.0,
         junction_ellipsis_to_comma: bool = False,
         hallucination_threshold_sec: float = 1.5,
         min_hallucination_audio_sec: float = 3.0,
@@ -120,6 +121,7 @@ class StreamingSession:
             min_segment_sec=min_segment_sec,
             hold_max_gap_ms=hold_max_gap_ms,
             max_total_sec=max_total_sec,
+            cap_search_sec=cap_search_sec,
             verbose=verbose,
         )
         self._vad.load(vad_model)
