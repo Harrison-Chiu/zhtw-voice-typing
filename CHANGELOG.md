@@ -16,6 +16,7 @@
 - exp: log 盤點都是「不必改」：重錄配對 7 對、簡體殘留 0、hotwords 多寫只在 D29 前、log 品質 D31 後全過、常錯詞只有寫法偏好、字元 n-gram 訊號只是罕見度 (1575685, 935e08e, 47f36a4, d8934f3, ff31c12, 5a5f0e8)
 - docs(B6): README 重寫草稿（未動 README.md，附差異與待決項） (284d238)
 - docs(B7): TODO 瘦身 633 → 285 行，大項原文搬到各規格文件 (2762715, 277ef02, ba82bd8)
+- docs: 收尾——roadmap B／C／E 線、TODO 第 19／28／29／30 項更新；今晚新寫的 34 處來源標籤查證（對照題 4/4），改 2 處：D34 門檻數字改註明是助手提、停頓與段尾統計存進 `seam_stats.py` (7573591, 0a7542e, 1b91640)
 - docs: 階段 2 結案：刪記憶資料夾（37 份）與工作檔 `docs/worklog-2026-10-record-principles.md`，引用處改指 git 歷史；D26 記 `wav_backup_sessions_2026-10-13/` 已不在。TODO 各項加狀態標籤（進行中、排定、本輪暫緩、不活躍……），記 Harrison 對第 15、20、21、24、25 項與 H 線分群的回覆，新增第 27 項（浮動條建議）、第 28 項（README 改版）；`asr-benchmark-proposal.md` 加 §3.4 gold v2 草案（標記式答案、差異分類計分、配對 bootstrap、用同一套機制挑 FW 轉錯的段、合成語音的定位） (653da3c)
 
 ## 2026-12-08
