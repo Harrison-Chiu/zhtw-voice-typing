@@ -229,6 +229,11 @@ class StreamingSession:
         return self._joined()
 
     @property
+    def pause_progress(self) -> float:
+        """Current pause toward the cut, 0.0 to 1.0 (`StreamingVAD.pause_progress`)."""
+        return self._vad.pause_progress
+
+    @property
     def segment_count(self) -> int:
         return len(self._segments)
 

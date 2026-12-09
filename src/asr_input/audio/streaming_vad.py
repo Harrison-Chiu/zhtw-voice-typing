@@ -99,6 +99,25 @@ class StreamingVAD:
     def current_speech_sec(self) -> float:
         return self._speech_samples / self._sample_rate if self._in_speech else 0.0
 
+    @property
+    def pause_progress(self) -> float:
+        """How far the current pause is toward cutting the segment, 0.0 to 1.0 (read-only).
+
+        0 while speaking or outside a segment. The target is the silence trigger, or the
+        merge gap (`min_segment_sec` hold) when the segment so far is too short to cut; for
+        the overlay, which dims the waveform as a pause approaches the cut (roadmap D 線).
+        """
+        if not self._in_speech or self._silence_samples <= 0:
+            return 0.0
+        kept = sum(len(w) for w in self._speech_buf) - max(
+            0, self._silence_samples - self._speech_pad_samples
+        )
+        if self._holding or (self._min_speech_samples <= kept < self._min_segment_samples):
+            target = self._hold_max_gap_samples
+        else:
+            target = self._current_silence_trigger()
+        return min(1.0, self._silence_samples / max(1, target))
+
     def load(self, model) -> None:
         """Accept a `VadModel` backend, or a bare torch JIT model for callers
         that still hand over `torch.hub.load(...)` output directly."""

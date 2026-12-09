@@ -73,6 +73,16 @@ def run_demo(
             rms = 0.004 + 0.018 * abs(math.sin(i * 0.45))
             bus.push_level(rms, vad_speaking=i >= 3, capture_elapsed_sec=i * 0.12)
             _sleep(0.06)
+        # Pause after speech: the segment stays open and the waveform fades toward the cut.
+        for i in range(12):
+            bus.push_level(
+                0.002,
+                vad_speaking=True,
+                capture_elapsed_sec=2.2 + i * 0.1,
+                pause_progress=(i + 1) / 12,
+            )
+            _sleep(0.08)
+        visited.append("pause_fade")
 
         # 3. First live segment emitted and transcribed
         bus.update(transcribing=True, vad_segment_count=1)

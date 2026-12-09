@@ -284,6 +284,7 @@ class TrayApp:
         self._startup_notice_at = 0.0
         self._capture_started_at: float | None = None
         self._vad_speaking = False
+        self._pause_progress = 0.0
         self._last_icon_level_update_at = 0.0
         self._last_bus_level_push_at = 0.0
         self._preview_before_copy = False
@@ -711,6 +712,7 @@ class TrayApp:
         self._heard_any_audio = False
         self._no_speech_alerted = False
         self._vad_speaking = False
+        self._pause_progress = 0.0
         self._capture_started_at = time.monotonic()
         with self._live_lock:
             self._capture_generation += 1
@@ -750,6 +752,7 @@ class TrayApp:
         self._input_warning = None
         self._near_zero_since = None
         self._vad_speaking = False
+        self._pause_progress = 0.0
         self._capture_started_at = None
         with self._live_lock:
             self._capture_generation += 1
@@ -1354,6 +1357,7 @@ class TrayApp:
 
     def _on_vad_state(self, speaking: bool, _speech_sec: float) -> None:
         self._vad_speaking = bool(speaking)
+        self._pause_progress = float(getattr(self._transcriber, "pause_progress", 0.0) or 0.0)
 
     def _on_input_level(self, rms: float) -> None:
         """Expose live input without treating ordinary silence as a hard error."""
@@ -1391,6 +1395,7 @@ class TrayApp:
                 rms,
                 vad_speaking=self._vad_speaking,
                 capture_elapsed_sec=elapsed,
+                pause_progress=self._pause_progress if self._vad_speaking else 0.0,
             )
         if now - self._last_icon_level_update_at >= 0.25:
             self._last_icon_level_update_at = now

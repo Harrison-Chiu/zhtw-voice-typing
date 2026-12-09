@@ -127,7 +127,15 @@ def test_headless_floating_overlay_and_demo_run_cleanly():
     assert not overlay.is_running
 
     phases = run_demo(headless=True, speed=20.0)
-    assert phases == ["loading", "recording", "segment_1", "segment_2", "stopping", "copied"]
+    assert phases == [
+        "loading",
+        "recording",
+        "pause_fade",
+        "segment_1",
+        "segment_2",
+        "stopping",
+        "copied",
+    ]
 
     smoke_phases = run_demo(headless=True, speed=20.0, theme="smoke", style="pill")
     assert smoke_phases == phases
@@ -441,3 +449,23 @@ def test_show_and_hide_fade_with_eased_presence():
     overlay._animate = False
     overlay._start_fade("sub", 1.0)
     assert overlay._sub_presence == 1.0 and overlay._sub_fade is None
+
+
+def test_wave_colour_fades_from_voice_to_quiet_over_a_pause():
+    from asr_input.ui.overlay import mix_hex, resolve_theme, wave_color
+
+    pal = resolve_theme("smoke")
+    assert wave_color(pal, "recording", True, 0.0) == pal["wave_voice"].upper()
+    assert wave_color(pal, "recording", True, 1.0) == pal["wave_quiet"].upper()
+    assert wave_color(pal, "recording", False, 0.3) == pal["wave_quiet"]
+    assert wave_color(pal, "transcribing", True, 0.0) == pal["wave_quiet"]
+    assert mix_hex("#000000", "#FFFFFF", 0.5) == "#808080"
+
+
+def test_push_level_clamps_pause_progress():
+    from asr_input.ui.events import UIEventBus
+
+    bus = UIEventBus()
+    assert bus.push_level(0.01, pause_progress=1.7).pause_progress == 1.0
+    assert bus.push_level(0.01, pause_progress=-0.2).pause_progress == 0.0
+    assert bus.push_level(0.01).pause_progress == 0.0

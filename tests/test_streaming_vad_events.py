@@ -166,3 +166,35 @@ def test_total_cap_counts_pauses_that_the_speech_cap_ignores():
 def test_total_cap_off_by_default():
     vad = StreamingVAD(on_speech_segment=lambda a, p: None, sample_rate=16000)
     assert vad._max_total_samples == 0
+
+
+def test_pause_progress_rises_toward_the_cut_and_resets_on_speech():
+    vad, segments, _ = make_cap_vad([0.9] * 10 + [0.1] * 15 + [0.9] * 2, 0.0)
+    assert vad.pause_progress == 0.0
+    feed_windows(vad, [0.9] * 10)
+    assert vad.pause_progress == 0.0  # speaking
+    feed_windows(vad, [0.1] * 15)  # 15 x 32 ms = 0.48 s of a 1.0 s trigger
+    assert vad.pause_progress == pytest.approx(0.48, abs=0.01)
+    assert not segments
+    feed_windows(vad, [0.9] * 2)
+    assert vad.pause_progress == 0.0
+
+
+def test_pause_progress_uses_the_merge_gap_while_a_short_segment_is_held():
+    probs = [0.9] * 10 + [0.1] * 47
+    segments = []
+    vad = StreamingVAD(
+        on_speech_segment=lambda audio, p: segments.append(audio),
+        sample_rate=16000,
+        min_speech_ms=1,
+        silence_trigger_ms=500,
+        silence_min_ms=500,
+        speech_pad_ms=0,
+        min_energy=0.0,
+        min_segment_sec=1.5,  # 0.32 s of speech is too short to cut: it waits up to 3 s
+        hold_max_gap_ms=3000,
+    )
+    vad.load(ProbabilityModel(probs))
+    feed_windows(vad, probs)  # 47 x 32 ms = 1.5 s of pause, past the 0.5 s trigger
+    assert not segments
+    assert vad.pause_progress == pytest.approx(0.5, abs=0.01)

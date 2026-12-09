@@ -70,6 +70,7 @@ class UIStateSnapshot:
     recording: bool = False
     transcribing: bool = False
     vad_speaking: bool = False
+    pause_progress: float = 0.0
     capture_elapsed_sec: float = 0.0
     input_level: float = 0.0
     level_bars: tuple[float, ...] = (0.0,) * LEVEL_BAR_COUNT
@@ -197,6 +198,7 @@ class UIEventBus:
         *,
         vad_speaking: bool | None = None,
         capture_elapsed_sec: float | None = None,
+        pause_progress: float | None = None,
     ) -> UIStateSnapshot:
         with self._lock:
             norm = self._meter.level(rms)
@@ -209,6 +211,8 @@ class UIEventBus:
                 changes["vad_speaking"] = bool(vad_speaking)
             if capture_elapsed_sec is not None:
                 changes["capture_elapsed_sec"] = max(0.0, float(capture_elapsed_sec))
+            if pause_progress is not None:
+                changes["pause_progress"] = min(1.0, max(0.0, float(pause_progress)))
             snap = self._commit_locked(**changes)
             subscribers = list(self._subscribers)
         self._notify(subscribers, snap, is_level=True)

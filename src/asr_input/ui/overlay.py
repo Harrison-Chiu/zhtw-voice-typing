@@ -169,6 +169,25 @@ def resolve_theme(name: str) -> dict[str, Any]:
     return OVERLAY_THEMES.get(str(name).strip().lower(), OVERLAY_THEMES["smoke"])
 
 
+def mix_hex(a: str, b: str, t: float) -> str:
+    """Blend two #RRGGBB colours; t=0 gives a, t=1 gives b."""
+    t = min(1.0, max(0.0, t))
+    ca = [int(a[i : i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i : i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(ca, cb, strict=True))
+
+
+def wave_color(palette: dict[str, Any], phase: str, speaking: bool, pause_progress: float) -> str:
+    """Bright while a segment is open, fading toward dim as a pause nears the cut.
+
+    VAD keeps a segment open through short pauses, so `speaking` alone stays bright until
+    the cut and then drops at once; the fade shows how close the cut is (roadmap D 線).
+    """
+    if phase != "recording" or not speaking:
+        return palette["wave_quiet"]
+    return mix_hex(palette["wave_voice"], palette["wave_quiet"], pause_progress)
+
+
 def resolve_style(name: str) -> str:
     """Return validated overlay style (`bar` or `pill`)."""
     cleaned = str(name).strip().lower()
@@ -1380,10 +1399,9 @@ class FloatingOverlay:
             tick=self._tick,
         )
         # Hue belongs to the status dot; the waveform only says whether the microphone
-        # is hearing speech: bright while VAD reports speech, dim otherwise.
+        # is hearing speech: bright while a segment is open, fading as a pause nears the cut.
         palette = resolve_theme(self._config.theme)
-        speaking = snap.phase == "recording" and snap.vad_speaking
-        color = palette["wave_voice"] if speaking else palette["wave_quiet"]
+        color = wave_color(palette, snap.phase, snap.vad_speaking, snap.pause_progress)
         for idx, value in enumerate(bars):
             bar_id = self._wave_bars[idx]
             s = self._scale
