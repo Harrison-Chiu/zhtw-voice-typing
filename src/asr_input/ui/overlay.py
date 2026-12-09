@@ -408,6 +408,17 @@ def skipped_hint(reasons: tuple[str, ...] | list[str]) -> str:
     return f"略過 {len(reasons)} 段（{'、'.join(labels)}）"
 
 
+def candidate_hint(live_segments: list[dict[str, Any]], *, recording: bool) -> str:
+    """「N 處可能聽錯，按「微調」可選」 once recording has stopped and any segment has B9 candidates.
+
+    Shown only when the 微調 button is (not while recording), since that is where they are picked.
+    """
+    if recording:
+        return ""
+    n = sum(len(seg.get("candidates") or []) for seg in live_segments)
+    return f"{n} 處可能聽錯，按「微調」可選" if n else ""
+
+
 def candidate_spans(text: str, live_segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Candidate spans of the session's segments, placed in the text being edited."""
     from asr_input.processing.candidates import locate
@@ -1396,7 +1407,18 @@ class FloatingOverlay:
                     self._sub_latest_lbl.configure(text=latest_disp, fg=latest_fg)
                     self._sub_latest_lbl.pack(fill="x", anchor="w")
 
-                    note = skipped_hint(snap.rejected_reasons)
+                    note = "；".join(
+                        x
+                        for x in (
+                            skipped_hint(snap.rejected_reasons),
+                            candidate_hint(
+                                list(snap.live_segments),
+                                recording=snap.recording
+                                and snap.phase not in {"copied", "empty", "preview"},
+                            ),
+                        )
+                        if x
+                    )
                     if self._sub_note_lbl is not None:
                         self._sub_note_lbl.pack_forget()
                         if note:

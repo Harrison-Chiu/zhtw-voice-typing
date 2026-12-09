@@ -127,6 +127,8 @@ def run_demo(
                 "accumulated": "這是浮動字幕條的即時顯示示範，講完一句就會直接浮出來，而且不搶編輯器焦點。",
                 "audio_sec": 2.9,
                 "transcribe_sec": 0.41,
+                # B9: one beam alternative differs here, so the bar offers it after recording
+                "candidates": [{"start": 19, "end": 21, "text": "焦點", "options": ["交點"]}],
             }
         )
         bus.update(transcribing=False)

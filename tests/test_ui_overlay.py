@@ -489,3 +489,16 @@ def test_skipped_hint_names_reasons_without_the_dropped_text():
     assert bus.snapshot.rejected_reasons == ("prompt_echo",)
     bus.begin_session(phase="recording")
     assert bus.snapshot.rejected_reasons == ()
+
+
+def test_candidate_hint_counts_spans_only_after_recording():
+    from asr_input.ui.overlay import candidate_hint
+
+    segs = [
+        {"text": "a", "candidates": [{"start": 0, "end": 1, "text": "a", "options": ["b"]}] * 2},
+        {"text": "c"},
+        {"text": "d", "candidates": [{"start": 0, "end": 1, "text": "d", "options": [""]}]},
+    ]
+    assert candidate_hint(segs, recording=False) == "3 處可能聽錯，按「微調」可選"
+    assert candidate_hint(segs, recording=True) == ""
+    assert candidate_hint([{"text": "x"}], recording=False) == ""
