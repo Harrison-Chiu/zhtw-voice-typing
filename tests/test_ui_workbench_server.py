@@ -209,3 +209,39 @@ def test_workbench_server_auth_origin_and_full_api_lifecycle(tmp_path):
             assert line.startswith("data: ")
     finally:
         server.stop()
+
+
+def test_rejected_post_with_body_still_gets_its_status(tmp_path):
+    """A 401/403 must reach the client even when the request carried a body.
+
+    The server used to answer without reading the body; closing a socket with unread bytes
+    makes Windows reset the connection, so the client saw a connection error instead of the
+    status (about two runs in ten of the lifecycle test, roadmap D 2026-12-07). A large body
+    makes the reset likely: before the fix this test failed 1 run in 3 (2026-12-09).
+    """
+    server = WorkbenchServer(
+        bus=UIEventBus(),
+        actions=UIActions(),
+        repo=UIHistoryRepository(_seed_db(tmp_path)),
+        config_path=tmp_path / "config.yaml",
+        tw_dict_path=tmp_path / "tw_dict.yaml",
+        port=0,
+    )
+    server.start()
+    try:
+        body = {"action": "toggle_recording", "pad": "x" * 512 * 1024}
+        cases = [
+            ({"X-ASR-Token": server.token, "Origin": "https://evil.example"}, 403),
+            ({}, 401),
+        ]
+        for headers, code in cases:
+            for _ in range(5):
+                try:
+                    _request(
+                        f"{server.base_url}/api/action", method="POST", headers=headers, body=body
+                    )
+                    raise AssertionError(f"Expected {code}")
+                except urllib.error.HTTPError as exc:
+                    assert exc.code == code
+    finally:
+        server.stop()

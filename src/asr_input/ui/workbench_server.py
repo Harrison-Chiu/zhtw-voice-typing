@@ -23,6 +23,7 @@ from asr_input.ui.postprocess_lab import run_postprocess_trace
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 COOKIE_NAME = "asr_workbench_token"
 _LOCAL_ORIGIN_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+_MAX_BODY = 2 * 1024 * 1024
 
 
 class _WorkbenchThreadingServer(ThreadingHTTPServer):
@@ -284,11 +285,25 @@ class _WorkbenchRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _discard_body(self) -> None:
+        """Read an unwanted request body before answering with an error.
+
+        Closing the socket with unread bytes makes Windows send a reset, so the client sees a
+        connection error instead of the 401/403 (the flaky workbench test, roadmap D 2026-12-07).
+        A body over the size cap is not read; the connection is closed after the reply instead.
+        """
+        length = int(self.headers.get("Content-Length") or "0")
+        if 0 < length <= _MAX_BODY:
+            self.rfile.read(length)
+        elif length > _MAX_BODY:
+            self.close_connection = True
+
     def _read_json_body(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or "0")
         if length <= 0:
             return {}
-        if length > 2 * 1024 * 1024:
+        if length > _MAX_BODY:
+            self.close_connection = True
             raise ValueError("Payload too large")
         raw = self.rfile.read(length)
         data = json.loads(raw.decode("utf-8"))
@@ -360,9 +375,11 @@ class _WorkbenchRequestHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if not self._has_valid_token(query):
+            self._discard_body()
             self._send_json(401, {"error": "Unauthorized"})
             return
         if not self._is_safe_origin():
+            self._discard_body()
             self._send_json(403, {"error": "Forbidden origin"})
             return
 
