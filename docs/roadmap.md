@@ -117,6 +117,10 @@ runner），CLI 為 `scripts/run_benchmark.py`。已用 5 段短音訊跑通 Smo
 2026-12-08 試 Cohere Transcribe 2（2B、Nano，本機與雲端）與 Gemini 4 Hydrogen 盲聽：gold 7 段錯字率 FW 1.8%、Gemini 4 3.0%、Cohere 2B 4.5%、Nano 8%，
 但 gold 的答案多取自 FW 輸出、又沒收口語重複，數字偏向 FW；先改 gold（`TODO.md` 第 25 項）再判斷。Harrison 2026-12-09 接受不換 production、Nano 不當預覽（第 24 項）。
 
+2026-12-09 夜間：讀 FW 原始碼整理轉錄機制（30 秒視窗、prompt 排法；`docs/faster-whisper-source-map.md` §7）。據此加上整段含停頓 29.5 秒上限
+（D33，切點往回 3 秒找最安靜處）；beam 的其他假設做成候選字（D34，預設開，GPU 成本 p50 0.23%）；前段文字接 prompt 只救極短幻覺段，不採用（§7.5）；
+1,463 個接縫沒有辨識重複，重疊投票不做（§7.6）。
+
 延後研究：台灣語料微調/LoRA、Fun-ASR 繁體鷹架補測、SenseVoice 等新引擎。既有模型橫評已收斂，
 沒有新需求或 A 線證據時不重啟模型競賽。標點 prompt／suppress tokens 不列在這裡：已有實驗結論，
 見 `docs/decisions.md` D5、D24。
@@ -144,7 +148,8 @@ torch，tray 到「可錄音」約 0.4s）。等價性證據見 `experiments/com
 
 2026-10-23：切段規則改了兩處，都用重播原音訊＋本機音訊 LLM 參考驗過（`docs/vad-experiment-plan.md`「短段與接縫實驗」）：段落下限 1.5 秒，
 短段併進下一段（D31）；接縫的段尾刪節號改逗號（D32，暫時）。下一步是研究讓 VAD 切在句子結束處（TODO 階段 3 第 19 項），
-做出來後 D32 要檢討。
+做出來後 D32 要檢討。2026-12-09：停頓長短跟 FW 段尾「…」無關（各組 26–43%），第 19 項不能靠拉長靜音門檻，要看文字或語意
+（`docs/faster-whisper-source-map.md` §7.6）。
 
 詳細規格：`docs/vad-experiment-plan.md`。
 
@@ -273,8 +278,7 @@ RMS 外環在 Windows 深／淺背景的最終視覺驗收。queue 容量與 cod
 - 停頓時波形逐漸變暗、暗到底即切段；需 `StreamingVAD` 提供目前靜音秒數與當下門檻（門檻 1.0→0.3 秒隨段長遞減）
 - 主題／造型只留一組（Harrison 在用 `smoke`＋`pill`）；Harrison〔Harrison 2026-12-07〕「選項太多是確實」，但刪不刪還沒定
 - 長條要不要常駐（變淡、滑鼠靠近才亮）：待 Harrison 說明想常駐的用途；放上方中央常駐會擋分頁列與標題列
-- 工作台測試 `test_workbench_server_auth_origin_and_full_api_lifecycle` 偶發失敗（2026-12-07 約十次兩次）：
-  伺服器回 403 時沒讀完請求本文就關連線，Windows 有時中斷連線（WinError 10053），客戶端讀不到 403〔實測 2026-12-07〕
+- ~~工作台測試 `test_workbench_server_auth_origin_and_full_api_lifecycle` 偶發失敗~~（2026-12-09 修好：回 401／403 前先讀完請求本文，9f58611）
 
 ### E — Log／回饋／歷史介面
 
@@ -293,6 +297,10 @@ Phase 1 的資料底座已落地。2026-09-03 補上真實 log 的篩選工具�
 2026-10-20 按月查「最近準確率較低」（`TODO.md` 階段 3 第 5 項）〔實測〕：短段凍結強錯比例沒變高（`experiments/accuracy_trend.py`）；
 10 月 12 日以後 ≥ 3 秒段每秒字數少約一成，但本機 Qwen 在同一批段寫出的字數一樣（FW／QW 0.997，`experiments/long_segment_qwen.py`），
 每月隨機 50 段的 FW 對 Qwen 逐字差異 10 月下 2.51%、其他月 1.79–4.03%（`experiments/monthly_disagreement.py`），整體看不出變差。
+2026-12-09 夜間〔實測〕：10-21 後 202 段音訊裁判標籤上，段層級錯段主要跟段長走，decode 訊號（logprob、壓縮比、字／秒、SNR）分不出；
+字元 n-gram 驚訝度的訊號只是字的罕見度。找錯改走字層級：beam 候選字（D34）標出錯段約一半、標出的段約三分之一有用得上的候選
+（`docs/error-labels-plan.md` 7.7）。log 盤點（重錄配對、簡體殘留、hotwords 多寫、資料品質、常錯詞）都不需要改；
+`scripts/find_segments.py` 可依條件撈段給擴 gold 或實驗用。細節見 `docs/nightly/2026-12-09_gold改版與全log偵測/`。
 細節見 `docs/nightly/2026-10-20_正規化/report.md`「補 18」「補 23」「補 24」。
 2026-10-21 3–10 秒 1719 段全部補上本機 Qwen 對照訊號〔實測〕（`experiments/mid_segment_qwen.py`）：七步正規化後差異 > 30% 的 20 段，訊號一段都沒標到；訊號在這一帶只標 1.0%。差異大的段給兩個 Haiku 盲判（`experiments/disagreement_judge.py`，對照組全對）：FW 被判有錯的 12 段（> 30% 的 2/20、10–30% 的 10/40）多是同音錯字，訊號同樣都沒標到；> 30% 的反而 Qwen 錯較多。〔建議〕3–10 秒的審核候選改用「第二個聽者有差異＋文字裁判」來挑，不靠差異率排序，依據是上面的比例，樣本 60 段、沒有人耳確認。≥ 10 秒段（當時有 Qwen 的 935 段）同樣做法：差異 > 30% 的只有 1 段，10–30% 抽 40 段 FW 被判有錯 15，訊號都沒標到。≥ 10 秒段補到 1247/1979 段有 Qwen（`mid_segment_qwen.py --min-sec 10`）：差異 > 10% 的 63 段訊號只標到 3 段，比差異 ≤ 10% 的段（12.2%）還低，訊號跟兩聽者差異沒有正相關。細節見同一份 report「補 25」到「補 28」。
 「最近準確率較低」2026-10-21 結案〔Harrison 2026-10-21〕：統計上不明顯，是單次幻覺吸引注意造成的偏誤；之後說「幻覺嚴重」時先找單次嚴重的個案。原話見 `TODO.md` 階段 3 第 5 項。
