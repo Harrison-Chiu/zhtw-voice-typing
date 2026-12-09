@@ -257,3 +257,10 @@
 
 - 背景：gpu-run 排隊跑 candidates_cost（bia40c89s，log 在 experiments/results/candidates_cost/run.log）；跑完照 plan 門檻判 B9 預設開或改 0，寫進 decisions 新條目（D34）
 - 下一步候選：任務池第 13 項資料品質檢查；燈塔 2 短段編碼長度（要 GPU，排在 B9 成本之後）；06:00 收尾（CHANGELOG、roadmap、decisions D34、TODO 第 29／30 項狀態、report）
+
+## 19:07 任務池第 13 項：log 資料品質——D31 後全乾淨
+
+- 追溯燈塔 1；用途：之後各分析可以直接信任 D31 後的段範圍、音訊與文字
+- 〔實測〕`experiments/log_quality.py`（2026-08-12 起）：D31 後 641 個錄音、2,093 段，檢查項全部 0
+  （缺音檔、段範圍缺失或倒置、超出收音長度、audio_sec 與範圍不符、jobs.text 跟保留段不符、未結束的狀態）
+- D31 前：23 段沒有樣本範圍、6 個錄音文字跟段不符（CLAUDE.md 記的 09-01 前 fallback 重切那批）；12 個沒音檔的都是 08-12 匯入的舊格式錄音。都是已知的歷史狀況，不用修
