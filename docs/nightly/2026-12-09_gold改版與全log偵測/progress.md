@@ -324,3 +324,5 @@
   「可疑段」的入口改由 B9 候選（工作台「有候選字」篩選）承擔
 - 第 11 項（用片段檢索擴大 gold）：要音訊裁判加 Harrison 判定，屬 gold v2 下一步，留給他在場時做；工具（find_segments）已備
 - 剩下時間：context 90%、五小時視窗 72%（23:30 重置）。下一個視窗可做的燈塔 2 GPU 實驗：D33 切點改動前後，強制切那幾段的 FW 文字差異（需 GPU，game-ai 05:00 釋放後）
+
+## 21:56 收尾前置：CHANGELOG 先寫好（d9bab67），06:00 只補漏；剩 roadmap、TODO 第 29／30 項、source tag 檢查、report
