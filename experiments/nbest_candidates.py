@@ -158,43 +158,50 @@ def spans(best: str, alt: str) -> list[tuple[str, str]]:
 
 
 def score() -> None:
+    """Uses the production filter (asr_input.processing.candidates) on s2t-converted hypotheses."""
     import audio_judge_run as ajr
 
+    from asr_input.processing.candidates import build_candidates
+
     rows = [json.loads(x) for x in (OUT / "run.jsonl").read_text("utf-8").splitlines() if x.strip()]
-    same = [r for r in rows if "text1" in r]
-    print(f"segments {len(rows)}; identity check {sum(r['text1'] == r['text'] for r in same)}/{len(same)} identical")
+    beam_only = [r for r in rows if all(w["beam"] for w in r["windows"])]
+    same = [r for r in beam_only if "text1" in r]
+    print(f"segments {len(rows)}, beam only (no temperature fallback) {len(beam_only)}")
+    print(f"identity on beam-only: {sum(r['text1'] == r['text'] for r in same)}/{len(same)}; "
+          f"with fallback (sampling is random either way): "
+          f"{sum(r['text1'] == r['text'] for r in rows if 'text1' in r and r not in beam_only)}"
+          f"/{sum(1 for r in rows if 'text1' in r and r not in beam_only)}")
     if same:
-        r1 = sum(r["dt1"] for r in same)
-        r5 = sum(r["dt5"] for r in same)
-        print(f"CPU time n=1 {r1:.0f}s vs n=5 {r5:.0f}s (ratio {r5 / r1:.3f})")
+        r1, r5 = sum(r["dt1"] for r in same), sum(r["dt5"] for r in same)
+        print(f"CPU time, beam-only pairs: n=1 {r1:.0f}s vs n=5 {r5:.0f}s (ratio {r5 / r1:.3f}; CPU shared with other jobs)")
     for lab in ("錯", "乾淨"):
-        rs = [r for r in rows if r["label"] == lab]
+        rs = [r for r in beam_only if r["label"] == lab]
         if not rs:
             continue
-        marked = helped = sp_total = 0
-        gain = 0
+        marked = helped = n_spans = right_option = 0
         for r in rs:
-            beam = [w for w in r["windows"] if w["beam"]]
             alts = []
-            for w in beam:
-                for h in w["hyps"][1:]:
-                    if h and h != w["hyps"][0]:
-                        alts.append((w["hyps"][0], h))
-            sp = {s for b, h in alts for s in spans(b, h)}
-            sp_total += len(sp)
-            marked += bool(sp)
+            for wi in r["windows"]:
+                for h in wi["hyps"][1:]:
+                    if h and h != wi["hyps"][0] and wi["hyps"][0] in r["text"]:
+                        alts.append(r["text"].replace(wi["hyps"][0], h, 1))
+            spans = build_candidates(r["text"], alts)
+            n_spans += len(spans)
+            marked += bool(spans)
             ref = ajr.light(r["heard"])
             base = lev(ajr.light(r["text"]), ref)
-            best_alt = base
-            for b, h in alts:
-                cand = r["text"].replace(b, h) if b in r["text"] else None
-                if cand:
-                    best_alt = min(best_alt, lev(ajr.light(cand), ref))
-            if best_alt < base:
+            best = base
+            for s in spans:
+                for opt in s["options"]:
+                    cand = r["text"][: s["start"]] + opt + r["text"][s["end"]:]
+                    d = lev(ajr.light(cand), ref)
+                    if d < best:
+                        best = d
+            if best < base:
                 helped += 1
-                gain += base - best_alt
-        print(f"{lab}: {len(rs)} segs, marked {marked}, spans total {sp_total} "
-              f"(mean {sp_total / len(rs):.1f}), an alternative closer to heard: {helped} (chars saved {gain})")
+                right_option += base - best
+        print(f"{lab}: {len(rs)} segs, with spans {marked}, spans {n_spans} (mean {n_spans / len(rs):.2f}), "
+              f"some option moves text toward heard: {helped} segs ({right_option} chars)")
 
 
 def main() -> int:
