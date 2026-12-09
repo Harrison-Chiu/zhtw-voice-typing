@@ -14,6 +14,7 @@ flags). The denominator is the wrong segments, per CLAUDE.md (target errors, not
 Statistics only on stdout.
 
     uv run python experiments/recorded_signals_eval.py
+    uv run python experiments/recorded_signals_eval.py data/logs/review/daily_judge/judge.json  # after 10-21
 """
 
 from __future__ import annotations
@@ -64,7 +65,8 @@ def features(seg_meta: dict, attempt_meta: dict, audio_sec: float, ts: float, te
 
 
 def main() -> int:
-    judge = json.loads(JUDGE.read_text("utf-8"))
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else JUDGE
+    judge = json.loads(path.read_text("utf-8"))
     labels = {k: v[0] for k, v in judge.items() if v[0] in ("錯", "乾淨")}
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     rows = []
@@ -89,7 +91,7 @@ def main() -> int:
     for name in names:
         have = [(lab, f[name]) for lab, f in rows if name in f]
         errs = sum(lab == "錯" for lab, _ in have)
-        if errs < 5:
+        if errs < 5 or len(have) < 20:
             continue
         have.sort(key=lambda x: -x[1])
         out = []
