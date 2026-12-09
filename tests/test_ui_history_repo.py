@@ -221,3 +221,25 @@ def test_job_detail_places_segment_candidates_in_final_text(tmp_path):
     # after a hand edit that removes the span, the candidate is dropped instead of misplaced
     repo.save_job_edit("j", "好的。今天有事項")
     assert repo.get_job_detail("j")["final_candidates"] == []
+
+
+def test_list_jobs_candidates_tag_and_count(tmp_path):
+    db_path = tmp_path / "history.sqlite3"
+    _init_schema_v2(db_path)
+    cand = [{"start": 0, "end": 1, "text": "好", "options": ["號"]}]
+    with sqlite3.connect(db_path) as conn:
+        for jid, meta in (("with", {"candidates": cand}), ("without", {})):
+            conn.execute(
+                "INSERT INTO jobs VALUES (?, '2026-12-09T10:00:00+00:00', NULL, 'completed', "
+                "16000, 16000, NULL, '好的', NULL, '{}')",
+                (jid,),
+            )
+            conn.execute(
+                "INSERT INTO segments VALUES (?, 0, 0, 8000, 0.5, 0.2, '好的', '好的', 0, ?)",
+                (jid, json.dumps(meta)),
+            )
+    repo = UIHistoryRepository(db_path)
+    listing = repo.list_jobs(tag="candidates")
+    assert [j["id"] for j in listing["jobs"]] == ["with"]
+    assert listing["jobs"][0]["candidate_segments"] == 1
+    assert {j["id"]: j["candidate_segments"] for j in repo.list_jobs()["jobs"]}["without"] == 0

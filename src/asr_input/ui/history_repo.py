@@ -199,6 +199,8 @@ class UIHistoryRepository:
                        (SELECT COUNT(*) FROM segments s WHERE s.job_id = j.id) AS seg_count,
                        (SELECT COUNT(*) FROM segments s WHERE s.job_id = j.id AND s.fallback = 1)
                            AS fallback_segs,
+                       (SELECT COUNT(*) FROM segments s WHERE s.job_id = j.id
+                        AND s.metadata_json LIKE '%"candidates"%') AS candidate_segs,
                        (SELECT GROUP_CONCAT(DISTINCT c.label)
                         FROM corpus_labels c WHERE c.job_id = j.id) AS labels_csv
                 FROM jobs j
@@ -242,6 +244,8 @@ class UIHistoryRepository:
                     continue
                 if tag_filter == "empty" and (final_text.strip() != ""):
                     continue
+                if tag_filter == "candidates" and not row["candidate_segs"]:
+                    continue
 
             if needle:
                 haystack = f"{original_text}\n{final_text}\n{row['id']}".lower()
@@ -263,6 +267,7 @@ class UIHistoryRepository:
                     "edited": edited,
                     "labels": labels,
                     "has_audio": has_audio,
+                    "candidate_segments": row["candidate_segs"] or 0,
                     "error": row["error"],
                 }
             )

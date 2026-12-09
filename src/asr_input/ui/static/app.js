@@ -301,6 +301,7 @@
           j.labels.includes("hallucination-rejected")
             ? `<span class="badge err">已捨棄段</span>`
             : "",
+          j.candidate_segments ? `<span class="badge warn">候選字 ${j.candidate_segments} 段</span>` : "",
         ].join("");
         return `<div class="job-row ${active}" data-jid="${escapeHtml(j.id)}">
           <div class="job-row-head"><span>${escapeHtml(j.local_time)}</span><span>${j.duration_sec}s · ${j.segment_count}段</span></div>
