@@ -13,7 +13,7 @@
 | B4 波形／略過提示 | 完成（未截圖，螢幕鎖定） | 停頓漸暗＋字幕窗「略過 N 段（原因）」 | e249d87、b716acb |
 | B5 工作台偶發測試 | 完成 | 回錯誤前讀完本文；新測試修前 1/3 失敗、修後 20/20 | 9f58611 |
 | B8 主題 | 未開始 | | |
-| B6 README 草稿 | 未開始 | | |
+| B6 README 草稿 | 完成（待 Harrison 看） | README_draft.md；待決：repo 名、LGPL 句 | 284d238 |
 | B7 TODO 瘦身 | 未開始 | | |
 | 燈塔2 整段上限 D33 | 完成 | ≥30 秒段 23→0，預設開 29.5 秒 | 紀錄「燈塔 2：整段長度上限」 |
 
@@ -146,3 +146,9 @@
 - `experiments/prev_prompt.py`：裁判段裡同一錄音有前一段的（池 528 段：錯 55、乾淨 473），抽 100 段（錯、乾淨各半），
   base（現行 prompt）對 prev（現行 prompt＋前一段輸出最後 40 字），跟裁判聽到的比編輯距離，另數回吐（D29 規則）與溫度退回。CPU 背景跑
 - B6 README 草稿交給 Haiku 子代理（規則寫進提示），輸出 `README_draft.md`，不動 README.md
+
+## 13:38 B6 README 草稿完成
+
+- Haiku 子代理寫出 `README_draft.md`（約 120 行），主代理複查：`--startup-mode autostart`、取消快捷鍵、預覽模式都在 `tray.py` 查到；
+  子代理因沒查證而略過的取消錄音與複製前預覽補進功能清單。Haiku 合格，不升級（284d238）
+- 待 Harrison 決定：標題與 repo 名（`asr-input` 對 `zhtw-voice-typing`）、LGPL 注意事項是否保留；整份採不採用
