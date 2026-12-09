@@ -271,6 +271,21 @@ class StreamingSession:
         except Exception:
             return None
 
+    def _candidates(self, processed: str, alts: list[str]) -> list[dict]:
+        """Uncertain spans of `processed` from the engine's other hypotheses (B9).
+
+        Each alternative goes through the same pipeline so spans are in output characters.
+        Any failure only drops the candidates.
+        """
+        if not alts:
+            return []
+        try:
+            from asr_input.processing.candidates import build_candidates
+
+            return build_candidates(processed, [self._pipeline.run(a) for a in alts])
+        except Exception:
+            return []
+
     def _engine_decode(self) -> dict | None:
         decode = getattr(self._engine, "last_decode", None)
         return dict(decode) if isinstance(decode, dict) else None
@@ -405,6 +420,7 @@ class StreamingSession:
             raw_text, dt = self._transcribe_one(segment_audio)
             usage = self._engine_usage()
             decode = self._engine_decode()
+            alternatives = list(getattr(self._engine, "last_alternatives", None) or [])
             features = self._segment_features(segment_audio)
             attempts = [
                 {
@@ -416,6 +432,7 @@ class StreamingSession:
                     "settings": {"sample_rate": self._sample_rate},
                     **({"usage": usage} if usage else {}),
                     **({"decode": decode} if decode else {}),
+                    **({"alternatives": alternatives} if alternatives else {}),
                 }
             ]
             adopted_attempt = 0
@@ -702,6 +719,8 @@ class StreamingSession:
 
             processed = self._pipeline.run(raw_text)
             self._segments.append(processed)
+            # Only the original attempt's alternatives belong to its text; a retry's do not.
+            candidates = self._candidates(processed, alternatives if adopted_attempt == 0 else [])
 
             self._segment_stats.append(
                 {
@@ -715,6 +734,7 @@ class StreamingSession:
                     "empty": False,
                     "fallback_exhausted": fallback_exhausted,
                     "attempts": attempts,
+                    **({"candidates": candidates} if candidates else {}),
                 }
             )
 
@@ -748,6 +768,7 @@ class StreamingSession:
                     "transcribe_sec": round(dt, 2),
                     "fallback": False,
                     "rejected": False,
+                    **({"candidates": candidates} if candidates else {}),
                 },
             )
             self._notify_observer(self._on_segment_done)

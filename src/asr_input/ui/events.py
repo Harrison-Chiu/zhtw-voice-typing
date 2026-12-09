@@ -271,6 +271,7 @@ class UIEventBus:
                         "transcribe_sec": event.get("transcribe_sec"),
                         "fallback": bool(event.get("fallback")),
                         "rejected_sub_segments": int(event.get("rejected_sub_segments") or 0),
+                        "candidates": list(event.get("candidates") or []),
                     }
                 )
                 # Keep the latest 40 segments so long sessions stay responsive.

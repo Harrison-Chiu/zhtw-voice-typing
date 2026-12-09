@@ -408,6 +408,17 @@ def skipped_hint(reasons: tuple[str, ...] | list[str]) -> str:
     return f"略過 {len(reasons)} 段（{'、'.join(labels)}）"
 
 
+def candidate_spans(text: str, live_segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Candidate spans of the session's segments, placed in the text being edited."""
+    from asr_input.processing.candidates import locate
+
+    return locate(
+        text,
+        [str(seg.get("text") or "") for seg in live_segments],
+        [list(seg.get("candidates") or []) for seg in live_segments],
+    )
+
+
 def _format_elapsed(seconds: float) -> str:
     total = max(0, int(seconds))
     mins, secs = divmod(total, 60)
@@ -494,6 +505,7 @@ class FloatingOverlay:
         self._edit_frame: Any = None
         self._edit_text: Any = None
         self._edit_hint: Any = None
+        self._edit_candidates: dict[str, list[str]] = {}
         self._edit_btns_frame: Any = None
         self._edit_apply_btn: Any = None
         self._edit_close_btn: Any = None
@@ -844,7 +856,7 @@ class FloatingOverlay:
         )
         self._edit_hint = tk.Label(
             self._edit_frame,
-            text="編輯後按 Ctrl+Enter 套用並複製，Esc 取消",
+            text=self.EDIT_HINT,
             bg=palette["surface"],
             fg=palette["dim"],
             font=("Microsoft JhengHei UI", 8),
@@ -1801,6 +1813,7 @@ class FloatingOverlay:
         if self._edit_text is not None:
             self._edit_text.delete("1.0", "end")
             self._edit_text.insert("1.0", text)
+            self._mark_candidates(text)
             if not self._config.headless:
                 palette = resolve_theme(self._config.theme)
                 style = resolve_style(self._config.style)
@@ -1811,6 +1824,85 @@ class FloatingOverlay:
                     round_small=(style == "bar"),
                 )
                 self._edit_text.focus_force()
+
+    EDIT_HINT = "編輯後按 Ctrl+Enter 套用並複製，Esc 取消"
+    EDIT_HINT_CANDIDATES = "底線字可點選候選，Tab 跳下一個；Ctrl+Enter 套用並複製，Esc 取消"
+
+    def _mark_candidates(self, text: str) -> None:
+        """Underline spans the beam disagreed on; clicking one offers the alternatives (B9)."""
+        widget = self._edit_text
+        for tag in widget.tag_names():
+            if tag.startswith("cand"):
+                widget.tag_delete(tag)
+        self._edit_candidates = {}
+        segs = [seg for seg in self._latest_snapshot.live_segments if seg.get("text")]
+        spans = candidate_spans(text, segs)
+        palette = resolve_theme(self._config.theme)
+        for i, span in enumerate(spans):
+            tag = f"cand{i}"
+            self._edit_candidates[tag] = span["options"]
+            widget.tag_add(tag, f"1.0+{span['start']}c", f"1.0+{span['end']}c")
+            widget.tag_configure(tag, underline=True, foreground=palette["warn_fg"])
+            widget.tag_bind(tag, "<Button-1>", lambda e, t=tag: self._show_candidates(t, e))
+        if self._edit_hint is not None:
+            self._edit_hint.configure(text=self.EDIT_HINT_CANDIDATES if spans else self.EDIT_HINT)
+        widget.bind("<Tab>", self._next_candidate)
+
+    def _show_candidates(self, tag: str, event: Any = None) -> str:
+        import tkinter as tk
+
+        widget = self._edit_text
+        rng = widget.tag_ranges(tag)
+        if not rng:
+            return "break"
+        start, end = rng[0], rng[1]
+        original = widget.get(start, end)
+        menu = tk.Menu(widget, tearoff=0)
+        for opt in self._edit_candidates.get(tag, []):
+            label = opt if opt else "（刪除）"
+            menu.add_command(label=label, command=lambda o=opt: self._apply_candidate(tag, o))
+        menu.add_separator()
+        menu.add_command(label=f"保留「{original}」", command=lambda: self._drop_candidate(tag))
+        if event is not None and getattr(event, "x_root", None) is not None:
+            x, y = event.x_root, event.y_root
+        else:
+            bbox = widget.bbox(start) or (0, 0, 0, 0)
+            x = widget.winfo_rootx() + bbox[0]
+            y = widget.winfo_rooty() + bbox[1] + bbox[3]
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def _apply_candidate(self, tag: str, option: str) -> None:
+        widget = self._edit_text
+        rng = widget.tag_ranges(tag)
+        if rng:
+            widget.delete(rng[0], rng[1])
+            widget.insert(rng[0], option)
+        self._drop_candidate(tag)
+
+    def _drop_candidate(self, tag: str) -> None:
+        self._edit_text.tag_delete(tag)
+        self._edit_candidates.pop(tag, None)
+        self._edit_text.focus_force()
+
+    def _next_candidate(self, _event: Any = None) -> str:
+        widget = self._edit_text
+        insert = widget.index("insert")
+        ranges = sorted(
+            (widget.index(widget.tag_ranges(t)[0]), t)
+            for t in self._edit_candidates
+            if widget.tag_ranges(t)
+        )
+        if not ranges:
+            return "break"
+        after = [r for r in ranges if widget.compare(r[0], ">", insert)]
+        pos, tag = (after or ranges)[0]
+        widget.mark_set("insert", pos)
+        widget.see(pos)
+        return self._show_candidates(tag)
 
     def _commit_inline_edit(self) -> None:
         if self._edit_text is None:

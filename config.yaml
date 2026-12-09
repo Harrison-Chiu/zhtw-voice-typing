@@ -12,6 +12,9 @@ asr:
   initial_prompt: "使用繁體中文，台灣用語。"
   hotwords: "詞表 待辦 清單 聲學 標點 主分支 逗號"
   beam_size: 5
+  # 候選字：beam 其他幾條結果在哪裡跟採用的不一樣，微調框就把那裡畫底線、點了給候選（B9）。
+  # 只多要 beam 本來就算出的結果，不改採用的文字；0 或 1 關閉。上限是 beam_size
+  candidates: 5
 
   # --- qwen (備用，context 對簡繁無效，僅靠後處理) ---
   # model_id: "Qwen/Qwen3-ASR-1.7B"
