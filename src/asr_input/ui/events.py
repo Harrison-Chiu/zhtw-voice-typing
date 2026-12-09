@@ -77,6 +77,7 @@ class UIStateSnapshot:
     vad_segment_count: int = 0
     transcribed_segment_count: int = 0
     rejected_segment_count: int = 0
+    rejected_reasons: tuple[str, ...] = ()
     live_segments: tuple[dict[str, Any], ...] = ()
     accumulated_text: str = ""
     queued_jobs: int = 0
@@ -236,6 +237,7 @@ class UIEventBus:
                 vad_segment_count=0,
                 transcribed_segment_count=0,
                 rejected_segment_count=0,
+                rejected_reasons=(),
                 live_segments=(),
                 accumulated_text="",
                 warning=None,
@@ -254,9 +256,11 @@ class UIEventBus:
             live_segments = list(self._snapshot.live_segments)
             transcribed_count = self._snapshot.transcribed_segment_count
             rejected_count = self._snapshot.rejected_segment_count
+            reasons = self._snapshot.rejected_reasons
 
             if rejected:
                 rejected_count += 1
+                reasons = (*reasons, str(event.get("rejected_reason") or ""))
             elif text.strip():
                 transcribed_count += 1
                 live_segments.append(
@@ -276,6 +280,7 @@ class UIEventBus:
             snap = self._commit_locked(
                 transcribed_segment_count=transcribed_count,
                 rejected_segment_count=rejected_count,
+                rejected_reasons=reasons,
                 live_segments=tuple(live_segments),
                 accumulated_text=accumulated,
             )

@@ -389,6 +389,25 @@ def format_subtitle_lines(
     return earlier, latest, status
 
 
+SKIP_REASON_LABELS = {
+    "short_segment_hallucination": "極短段疑似幻覺",
+    "prompt_echo": "回吐提示詞",
+    "hesitation_only": "只有「呃」",
+}
+
+
+def skipped_hint(reasons: tuple[str, ...] | list[str]) -> str:
+    """One dim line saying segments were dropped this session, e.g. 「略過 1 段（只有「呃」）」.
+
+    The dropped text itself is not shown: it is a hallucination or the prompt echoed back,
+    and showing it would read as output (D16, D29, D30).
+    """
+    if not reasons:
+        return ""
+    labels = list(dict.fromkeys(SKIP_REASON_LABELS.get(r, "其他") for r in reasons))
+    return f"略過 {len(reasons)} 段（{'、'.join(labels)}）"
+
+
 def _format_elapsed(seconds: float) -> str:
     total = max(0, int(seconds))
     mins, secs = divmod(total, 60)
@@ -481,6 +500,7 @@ class FloatingOverlay:
         self._sub_container: Any = None
         self._sub_earlier_lbl: Any = None
         self._sub_latest_lbl: Any = None
+        self._sub_note_lbl: Any = None
 
     @property
     def is_running(self) -> bool:
@@ -688,6 +708,7 @@ class FloatingOverlay:
         self._sub_container = None
         self._sub_earlier_lbl = None
         self._sub_latest_lbl = None
+        self._sub_note_lbl = None
 
     def _bind_drag(self, widget) -> None:
         widget.bind("<ButtonPress-1>", self._on_drag_start)
@@ -913,6 +934,16 @@ class FloatingOverlay:
             wraplength=wrap_px,
         )
         self._sub_latest_lbl.pack(fill="x", anchor="w")
+        self._sub_note_lbl = tk.Label(
+            self._sub_container,
+            text="",
+            bg=palette["sub_bg"],
+            fg=palette["status"],
+            font=("Microsoft JhengHei UI", 8),
+            justify="left",
+            anchor="w",
+            wraplength=wrap_px,
+        )
 
     def _subtitle_wrap_px(self) -> int:
         # Fixed text column: subtitle width minus horizontal padding and the 1px border.
@@ -1110,6 +1141,10 @@ class FloatingOverlay:
             if self._sub_latest_lbl is not None:
                 self._sub_latest_lbl.configure(
                     bg=palette["sub_bg"], fg=palette["latest"], wraplength=wrap_px
+                )
+            if self._sub_note_lbl is not None:
+                self._sub_note_lbl.configure(
+                    bg=palette["sub_bg"], fg=palette["status"], wraplength=wrap_px
                 )
 
         self._update_window_alphas(immediate=True)
@@ -1348,6 +1383,13 @@ class FloatingOverlay:
 
                     self._sub_latest_lbl.configure(text=latest_disp, fg=latest_fg)
                     self._sub_latest_lbl.pack(fill="x", anchor="w")
+
+                    note = skipped_hint(snap.rejected_reasons)
+                    if self._sub_note_lbl is not None:
+                        self._sub_note_lbl.pack_forget()
+                        if note:
+                            self._sub_note_lbl.configure(text=note, fg=palette["status"])
+                            self._sub_note_lbl.pack(fill="x", anchor="w", pady=(self._px(2), 0))
 
         self._sync_subtitle_visibility(want_subtitle=want_subtitle)
         self._position_window()

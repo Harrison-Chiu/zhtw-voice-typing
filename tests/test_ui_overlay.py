@@ -469,3 +469,23 @@ def test_push_level_clamps_pause_progress():
     assert bus.push_level(0.01, pause_progress=1.7).pause_progress == 1.0
     assert bus.push_level(0.01, pause_progress=-0.2).pause_progress == 0.0
     assert bus.push_level(0.01).pause_progress == 0.0
+
+
+def test_skipped_hint_names_reasons_without_the_dropped_text():
+    from asr_input.ui.events import UIEventBus
+    from asr_input.ui.overlay import skipped_hint
+
+    assert skipped_hint(()) == ""
+    assert skipped_hint(("hesitation_only",)) == "略過 1 段（只有「呃」）"
+    assert (
+        skipped_hint(("prompt_echo", "short_segment_hallucination", "prompt_echo"))
+        == "略過 3 段（回吐提示詞、極短段疑似幻覺）"
+    )
+    bus = UIEventBus()
+    bus.begin_session(phase="recording")
+    bus.record_segment_event(
+        {"kind": "rejected", "text": "", "rejected": True, "rejected_reason": "prompt_echo"}
+    )
+    assert bus.snapshot.rejected_reasons == ("prompt_echo",)
+    bus.begin_session(phase="recording")
+    assert bus.snapshot.rejected_reasons == ()
