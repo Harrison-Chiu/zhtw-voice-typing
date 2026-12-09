@@ -39,7 +39,7 @@
 4. **TODO 第 17 項（逐字加逗號，已結案，36 行）**：沒有對應的規格文件。要開一份標點規格，還是併進 D28（密集段的逗號）當依據
 5. **B8 主題截圖**：解鎖螢幕時跑 `uv run python experiments/overlay_screenshots.py --all-themes`，順便看新的「N 處可能聽錯」提示
 6. **用幾天候選字後**：跑 `uv run python scripts/candidate_usage.py --since 2026-12-10`，看候選被保留／採用／改寫的比例，決定 D34 去留
-7. 仍待決的舊項：TODO 第 11 項、第 12 項、第 21 項（hotwords 要不要留）
+7. 仍待決的舊項：TODO 第 11 項（大多已併入別項，能不能整條結案）、第 12 項（短段併段，只剩「嗎」一題）、第 21 項（hotwords 要不要留）
 
 ## 流程上的事
 
