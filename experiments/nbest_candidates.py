@@ -17,6 +17,8 @@ heard text from the M1 run. Runs on CPU, 4 threads.
 
     uv run python experiments/nbest_candidates.py run --n-err 80 --n-clean 60 --check 30
     uv run python experiments/nbest_candidates.py score
+    # segments after 2026-10-21 (experiments/daily_judge.py labels):
+    uv run python experiments/nbest_candidates.py run --judge data/logs/review/daily_judge/judge.json --out daily.jsonl --n-err 36 --n-clean 166 --check 0
 
 Output experiments/results/nbest_candidates/run.jsonl (gitignored: transcripts). Stdout: counts.
 """
@@ -79,14 +81,14 @@ def heard_texts() -> dict[str, str]:
     return out
 
 
-def run(n_err: int, n_clean: int, check: int) -> None:
+def run(n_err: int, n_clean: int, check: int, judge_path: Path = JUDGE, out_name: str = "run.jsonl") -> None:
     import soundfile as sf
     from audio_judge import DB, clip_for
     from faster_whisper import WhisperModel
     from faster_whisper.tokenizer import Tokenizer
     from opencc import OpenCC
 
-    judge = json.loads(JUDGE.read_text("utf-8"))
+    judge = json.loads(judge_path.read_text("utf-8"))
     heard = heard_texts()
     rng = random.Random(1209)
     err = sorted(k for k, v in judge.items() if v[0] == "錯" and k in heard)
@@ -95,7 +97,7 @@ def run(n_err: int, n_clean: int, check: int) -> None:
     rng.shuffle(keys)
     OUT.mkdir(parents=True, exist_ok=True)
     done = set()
-    path = OUT / "run.jsonl"
+    path = OUT / out_name
     if path.exists():
         done = {json.loads(x)["key"] for x in path.read_text("utf-8").splitlines() if x.strip()}
     con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
@@ -157,13 +159,13 @@ def spans(best: str, alt: str) -> list[tuple[str, str]]:
     return [(best[i1:i2], alt[j1:j2]) for op, i1, i2, j1, j2 in sm.get_opcodes() if op != "equal"]
 
 
-def score() -> None:
+def score(out_name: str = "run.jsonl") -> None:
     """Uses the production filter (asr_input.processing.candidates) on s2t-converted hypotheses."""
     import audio_judge_run as ajr
 
     from asr_input.processing.candidates import build_candidates
 
-    rows = [json.loads(x) for x in (OUT / "run.jsonl").read_text("utf-8").splitlines() if x.strip()]
+    rows = [json.loads(x) for x in (OUT / out_name).read_text("utf-8").splitlines() if x.strip()]
     beam_only = [r for r in rows if all(w["beam"] for w in r["windows"])]
     same = [r for r in beam_only if "text1" in r]
     print(f"segments {len(rows)}, beam only (no temperature fallback) {len(beam_only)}")
@@ -211,12 +213,15 @@ def main() -> int:
     r.add_argument("--n-err", type=int, default=80)
     r.add_argument("--n-clean", type=int, default=60)
     r.add_argument("--check", type=int, default=30)
-    sub.add_parser("score")
+    r.add_argument("--judge", type=Path, default=JUDGE)
+    r.add_argument("--out", default="run.jsonl")
+    sc = sub.add_parser("score")
+    sc.add_argument("--out", default="run.jsonl")
     a = ap.parse_args()
     if a.cmd == "run":
-        run(a.n_err, a.n_clean, a.check)
+        run(a.n_err, a.n_clean, a.check, a.judge, a.out)
     else:
-        score()
+        score(a.out)
     return 0
 
 
