@@ -44,4 +44,4 @@
 ## 流程上的事
 
 - gpu-run 的指令要用絕對路徑的 python：相對路徑 `.venv/Scripts/python.exe` 在 gpu-run 的 CreateProcess 找不到，第一次排到 GPU 時白白失敗
-- game-ai 佔 GPU 到 05:00，GPU 項目只在它讓出時跑了一次（B9 成本，69 秒）
+- game-ai 佔 GPU 到 05:00，GPU 項目只在它讓出時跑了一次（B9 成本，69 秒）。原想 05:00 後比較 D33 切點改動前後的文字，判斷是間接指標、不改變決定，沒做（progress 01:0x 段）
