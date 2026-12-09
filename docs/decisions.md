@@ -526,3 +526,23 @@ API 事實，不是決策：引導文字用 `context` 參數（不是 `prompt`�
 - **前提與重議條件**：3 秒內都在講話（沒有任何停頓）時，挑到的是機率最低的窗，仍可能在字中間。
   換掉 Whisper（視窗不是 30 秒的引擎）時要重設 `max_total_sec`
 - **來源**：`docs/nightly/2026-12-09_gold改版與全log偵測/progress.md` B2 與 D33；`tests/test_streaming_vad_events.py`
+
+### D34 候選字：beam search 的其他結果標成可點選的候選（預設開）
+
+- **決定**：faster-whisper 的 beam search 本來只用第一名，其他假設丟掉。`WhisperFWEngine` 在 beam 呼叫時多要
+  `num_hypotheses=asr.candidates`（預設 5）個結果，把跟採用文字不同的字段標成候選（`processing/candidates.py`），
+  記進每段的 `metadata_json.candidates`。浮動條的「微調」框以底線標出、點了給選項（Tab 跳下一個）；錄完字幕窗提示「N 處可能聽錯」；
+  工作台歷史明細列出候選、可直接改 Final，歷史可篩「有候選字」。走過溫度退回（取樣）的段不給候選。`asr.candidates: 0` 關閉
+- **依據**：
+  - 起因〔Harrison 2026-12-09〕：「它把有可能有疑慮的就是，就是確定性不夠高的字把它標出來嗎？……給就是它的其他可能的選項讓我選嗎？」；
+    做原型、直接部署〔Harrison 2026-12-09〕：「我覺得你可以直接做出原型，或者是直接部署到上面，反正那個部分到時候看成果就可以了」
+  - 〔實測 2026-12-09，CPU int8，`experiments/nbest_candidates.py`〕採用文字不變：沒走退回的段 17/17 跟原本完全相同
+    （FW 只讀第一名，多要的假設不影響它）；CPU 時間比 0.995
+  - 〔實測〕音訊裁判標籤上：舊標籤錯段 42 段有 29 段標出候選、15 段有候選更接近裁判聽到的；10-21 後日常段 202 段（189 段沒退回）
+    錯段 33 段標出 15 段、乾淨段每段平均 0.35 處，標出的段約三分之一有用得上的候選（`docs/error-labels-plan.md` 7.7）
+  - 成本（新訊號預設開的門檻，Harrison 2026-12-09：50 段上 p50 與 p95 都 ≤ 轉錄時間 10%、顯存 ≤ +10%、文字與捨棄／退回判斷不變、
+    失敗不影響轉錄）：〔待 GPU 實測〕`experiments/candidates_cost.py`
+  - 失敗不影響轉錄：包裝、組候選、後處理都包在 try 裡，出錯只少了候選（`tests/test_candidates.py`）
+- **前提與重議條件**：候選是 beam 的其他結果，不是逐字信心，標出的地方不一定是錯、錯的地方也不一定有標
+  （錯段約一半沒標出）。用一陣子後跑 `scripts/candidate_usage.py` 看保留／採用／改寫的比例，採用很少就改 0 或只在錯段多的情境開
+- **來源**：`docs/nightly/2026-12-09_gold改版與全log偵測/progress.md` B9；commit b953b9a、7dc8702、1f0c702、57176f1、7c9a9ec
