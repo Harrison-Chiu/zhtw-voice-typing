@@ -245,3 +245,14 @@ def test_rejected_post_with_body_still_gets_its_status(tmp_path):
                     assert exc.code == code
     finally:
         server.stop()
+
+
+def test_index_page_injects_the_token_as_valid_script(tmp_path):
+    server = WorkbenchServer(repo=UIHistoryRepository(_seed_db(tmp_path)), port=0)
+    server.start()
+    try:
+        _status, _headers, body = _request(f"{server.base_url}/?token={server.token}")
+        html = body.decode("utf-8")
+        assert f"window.__ASR_TOKEN__ = {json.dumps(server.token)};" in html
+    finally:
+        server.stop()

@@ -328,8 +328,10 @@ class _WorkbenchRequestHandler(BaseHTTPRequestHandler):
                 self._send_bytes(401, html, "text/html; charset=utf-8")
                 return
             index_file = STATIC_DIR / "index.html"
+            # Only the value side: replacing every "__ASR_TOKEN__" also rewrote the property
+            # name and left `window."…" = "…"`, a syntax error (auth still worked via the cookie).
             html_text = index_file.read_text(encoding="utf-8").replace(
-                "__ASR_TOKEN__", json.dumps(self.ctx.token)
+                "= __ASR_TOKEN__;", f"= {json.dumps(self.ctx.token)};"
             )
             cookie_header = f"{COOKIE_NAME}={self.ctx.token}; HttpOnly; SameSite=Strict; Path=/"
             self._send_bytes(
