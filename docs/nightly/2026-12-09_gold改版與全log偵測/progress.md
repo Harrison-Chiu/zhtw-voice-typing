@@ -14,7 +14,7 @@
 | B5 工作台偶發測試 | 完成 | 回錯誤前讀完本文；新測試修前 1/3 失敗、修後 20/20 | 9f58611 |
 | B8 主題 | 卡住（螢幕鎖定截不到圖） | 截圖腳本已備：experiments/overlay_screenshots.py --all-themes | 09:0x 段 |
 | B6 README 草稿 | 完成（待 Harrison 看） | README_draft.md；待決：repo 名、LGPL 句 | 284d238 |
-| B7 TODO 瘦身 | 未開始 | | |
+| B7 TODO 瘦身 | 完成（一項待 Harrison） | 633→285 行，四大項原文搬到規格；第 17 項沒有對應規格待問 | 2762715、277ef02、ba82bd8 |
 | 燈塔2 整段上限 D33 | 完成 | ≥30 秒段 23→0，預設開 29.5 秒 | 紀錄「燈塔 2：整段長度上限」 |
 | 燈塔2 前文 prompt | 完成：不採用 | 只救 1 秒以下幻覺段；一般段 6 好 10 差；D31 後情境少 | source-map 7.5 |
 | 燈塔2 強制切點 | 完成：預設開 | 往回 3 秒找最安靜處；強制切點在講話中 23/24 → 0/28 | 05b3de6 |
@@ -233,3 +233,12 @@
 - 先確認浮動條微調框的修改有存：有，經 `confirm_preview`／`edit_job_text` 寫進 final_text（沒有缺口）
 - `processing/candidates.py:classify_picks`＋`scripts/candidate_usage.py`：每個候選分成保留／選了選項／改成別的，另數「沒有候選指到的修改」（候選漏掉的錯）。
   測試 3 組；合成資料庫上數字正確。真資料目前 0 個錄音有候選，Harrison 用幾天後跑一次就能判斷 B9 要不要留、底線要不要更保守
+
+## 19:00 B7 TODO 瘦身：633 → 285 行
+
+- 照 Harrison「todo 的你判斷合理的就弄，有疑問或爭議的才問我」；原文照搬（含原話），每次搬完逐行比對刪掉的行都在目的地（只有首行編號改成項目符號）
+  - H 第 5、7 項（本機音訊 LLM，230 行）→ `docs/source-families-plan.md` 第 9 節（2762715）
+  - 階段 3 第 18 項（短段與接縫實驗，54 行）→ `docs/vad-experiment-plan.md`「短段與接縫實驗」；D31、D32、roadmap 原本「數字見 TODO 第 18 項」改指新位置（277ef02）
+  - 第 15 項（層級指標，46 行）→ `docs/error-labels-plan.md` 10.5；第 25 項（gold 改版，30 行）→ `docs/asr-benchmark-proposal.md` 3.4.1，狀態補上今晚 B1（ba82bd8）
+- 留著、列進 report 問 Harrison：第 17 項（逐字加逗號，36 行，已結案）沒有對應的規格文件，要開一份標點的規格，還是併進 D28 當依據
+- 各項狀態（第 29 項 B3、第 30 項 B9 等）收尾時跟 roadmap 一起更新
