@@ -326,3 +326,5 @@
 - 剩下時間：context 90%、五小時視窗 72%（23:30 重置）。下一個視窗可做的燈塔 2 GPU 實驗：D33 切點改動前後，強制切那幾段的 FW 文字差異（需 GPU，game-ai 05:00 釋放後）
 
 ## 21:56 收尾前置：CHANGELOG 先寫好（d9bab67），06:00 只補漏；剩 roadmap、TODO 第 29／30 項、source tag 檢查、report
+
+## 22:27 收尾前置：roadmap（7573591）、TODO 第 19／28／29／30 項（0a7542e）已更新。06:00 剩：source tag 檢查、report.md、補漏、刪心跳
