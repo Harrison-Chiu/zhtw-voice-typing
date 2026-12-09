@@ -604,3 +604,6 @@ audio {
     grid-template-columns: 1fr;
   }
 }
+
+.cand-row { margin-top: 6px; line-height: 1.9; }
+.cand-row mark { background: transparent; color: var(--warn, #d97706); text-decoration: underline; }

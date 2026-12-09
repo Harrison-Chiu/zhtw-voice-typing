@@ -33,6 +33,23 @@ def _local_date(iso_ts: str | None) -> str:
     return formatted[:10] if len(formatted) >= 10 else ""
 
 
+def _final_candidates(final_text: str, segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """B9 candidate spans (beam alternatives kept per segment) placed in the job's final text.
+
+    Spans whose text no longer matches (edited by hand since) are dropped by `locate`.
+    """
+    if not any(seg.get("candidates") for seg in segments):
+        return []
+    from asr_input.processing.candidates import locate
+
+    kept = [seg for seg in segments if not seg.get("rejected") and not seg.get("empty")]
+    return locate(
+        final_text,
+        [seg.get("processed_text") or "" for seg in kept],
+        [seg.get("candidates") or [] for seg in kept],
+    )
+
+
 def _inline_diff_ops(before: str, after: str) -> list[dict[str, str]]:
     if before == after:
         return [{"op": "equal", "text": after}] if after else []
@@ -353,12 +370,14 @@ class UIHistoryRepository:
                     "decode": adopted_decode,
                     "attempts": seg_attempts,
                     "clip_url": clip_url,
+                    "candidates": list(s_meta.get("candidates") or []),
                 }
             )
 
         original_text = job["text"] or ""
         final_text = meta.get("final_text") if "final_text" in meta else original_text
         final_text = final_text or ""
+        final_candidates = _final_candidates(final_text, segments)
         sr = job["sample_rate"] or 16000
 
         return {
@@ -376,6 +395,7 @@ class UIHistoryRepository:
             "error": job["error"],
             "audio_url": f"/api/audio/clip?job_id={job['id']}" if job_audio_exists else None,
             "segments": segments,
+            "final_candidates": final_candidates,
             "corpus_labels": [dict(lbl) for lbl in label_rows],
             "corrections": [dict(c) for c in corr_rows],
             "diff_processed_final": _inline_diff_ops(original_text, final_text),

@@ -373,6 +373,7 @@
       <div class="seg-card">
         <div class="muted">線上修正 Final（原 ASR 紀錄仍完整保留）</div>
         <textarea id="detail-final-edit" rows="3">${escapeHtml(d.final_text)}</textarea>
+        <div id="detail-candidates"></div>
         <div class="toolbar right">
           <button class="btn" id="detail-save">儲存修正（提取詞表候選）</button>
           <button class="btn primary" id="detail-save-copy">儲存並複製</button>
@@ -380,6 +381,8 @@
       </div>
       <div style="margin-top:10px"><h3>分段明細（${(d.segments || []).length} 段）</h3>${segsHtml || "<div class='muted'>無分段紀錄</div>"}</div>
     `;
+
+    renderFinalCandidates(d.final_candidates || []);
 
     $("detail-copy").addEventListener("click", async () => {
       await apiPost(`/api/jobs/${encodeURIComponent(d.id)}/copy`, {});
@@ -398,6 +401,60 @@
     };
     $("detail-save").addEventListener("click", () => doSave(false));
     $("detail-save-copy").addEventListener("click", () => doSave(true));
+  }
+
+  // B9: other beam hypotheses kept per segment, placed in the final text by the server.
+  // Picking an option rewrites that range in the edit box; saving stays a separate step.
+  function renderFinalCandidates(spans) {
+    const box = $("detail-candidates");
+    if (!spans.length) {
+      box.innerHTML = "";
+      return;
+    }
+    const live = spans.map((sp) => ({ ...sp, done: false }));
+    const ta = $("detail-final-edit");
+    const context = (sp) => {
+      const v = ta.value;
+      const before = v.slice(Math.max(0, sp.start - 6), sp.start);
+      const after = v.slice(sp.end, sp.end + 6);
+      return `<span class="muted">${escapeHtml(before)}</span><mark>${escapeHtml(v.slice(sp.start, sp.end))}</mark><span class="muted">${escapeHtml(after)}</span>`;
+    };
+    const draw = () => {
+      const open = live.filter((sp) => !sp.done);
+      box.innerHTML = `<div class="muted" style="margin-top:8px">可能聽錯的地方（${open.length} 處；點選項會改上面的文字，記得儲存）</div>` +
+        live
+          .map((sp, i) => sp.done ? "" : `<div class="cand-row" data-i="${i}">${context(sp)} →
+            ${sp.options.map((o, k) => `<button class="btn small cand-opt" data-i="${i}" data-k="${k}">${o ? escapeHtml(o) : "（刪除）"}</button>`).join(" ")}
+            <button class="btn small cand-keep" data-i="${i}">保留</button></div>`)
+          .join("");
+      box.querySelectorAll(".cand-opt").forEach((b) =>
+        b.addEventListener("click", () => pick(+b.dataset.i, live[+b.dataset.i].options[+b.dataset.k])));
+      box.querySelectorAll(".cand-keep").forEach((b) =>
+        b.addEventListener("click", () => {
+          live[+b.dataset.i].done = true;
+          draw();
+        }));
+    };
+    const pick = (i, opt) => {
+      const sp = live[i];
+      if (ta.value.slice(sp.start, sp.end) !== sp.text) {
+        showToast("這段文字已手動改過，找不到原本的位置");
+        sp.done = true;
+        draw();
+        return;
+      }
+      ta.value = ta.value.slice(0, sp.start) + opt + ta.value.slice(sp.end);
+      const delta = opt.length - (sp.end - sp.start);
+      live.forEach((o) => {
+        if (o !== sp && o.start >= sp.end) {
+          o.start += delta;
+          o.end += delta;
+        }
+      });
+      sp.done = true;
+      draw();
+    };
+    draw();
   }
 
   $("hist-search-btn").addEventListener("click", () => {

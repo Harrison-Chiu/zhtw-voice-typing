@@ -193,3 +193,31 @@ def test_history_repo_blocks_audio_path_traversal(tmp_path):
         raise AssertionError("Expected PermissionError")
     except PermissionError:
         pass
+
+
+def test_job_detail_places_segment_candidates_in_final_text(tmp_path):
+    db_path = tmp_path / "history.sqlite3"
+    _init_schema_v2(db_path)
+    cand = [{"start": 3, "end": 5, "text": "代辦", "options": ["待辦"]}]
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO jobs VALUES ('j', '2026-12-09T10:00:00+00:00', NULL, 'completed', "
+            "16000, 16000, NULL, ?, NULL, '{}')",
+            ("好的。今天有代辦事項",),
+        )
+        conn.execute(
+            "INSERT INTO segments VALUES ('j', 0, 0, 8000, 0.5, 0.2, '好的。', '好的。', 0, '{}')"
+        )
+        conn.execute(
+            "INSERT INTO segments VALUES ('j', 1, 8000, 16000, 0.5, 0.2, ?, ?, 0, ?)",
+            ("今天有代辦事項", "今天有代辦事項", json.dumps({"candidates": cand})),
+        )
+    repo = UIHistoryRepository(db_path)
+    detail = repo.get_job_detail("j")
+    assert detail["segments"][1]["candidates"] == cand
+    assert detail["final_candidates"] == [
+        {"start": 6, "end": 8, "text": "代辦", "options": ["待辦"]}
+    ]
+    # after a hand edit that removes the span, the candidate is dropped instead of misplaced
+    repo.save_job_edit("j", "好的。今天有事項")
+    assert repo.get_job_detail("j")["final_candidates"] == []
