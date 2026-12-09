@@ -288,3 +288,11 @@
 - D34（候選字）已寫進 decisions，成本一行標〔待 GPU 實測〕；CLAUDE.md 決策摘要補 D33 切點、D34（1be3aea）
 - 背景：gpu-run 仍排在 game-ai 後面（candidates_cost）。跑完：填 D34 成本那行；超過門檻就把 config 新鍵 asr.candidates 改 0（新鍵，不算改既有值）並在 D34 寫明
 - 剩下可挑：任務池第 2 項片段檢索（segment_features.py 已有）、第 14 項每週趨勢（訊號弱，低優先）；06:00 收尾
+
+## 19:11 任務池第 2 項：片段檢索工具；B9 GPU 量測開跑
+
+- 追溯燈塔 1「片段檢索加新分類、用檢索出的片段擴大 gold」；之後擴 gold（第 11 項）、挑聽審段、做實驗都用得到
+- `scripts/find_segments.py`：條件 AND 組合，輸出 data/logs/review/finds/<name>.json（只有 key、秒數、命中的旗標，不含文字）；測試 1 組（0c11891）。
+  D31 後 2,093 段的試跑：英文佔 ≥ 20% 且 ≥ 3 秒 58 段、≥ 27 秒 45 段、段尾「…」559 段、最低 avg_logprob < -0.8 有 41 段（中位 1.4 秒）、被捨棄 5 段
+- B9 成本：19:1x 輪到 GPU（game-ai 讓出），第一次因相對路徑 .venv/Scripts/python.exe 在 gpu-run 的 CreateProcess 找不到而失敗；改絕對路徑重跑中。
+  教訓：gpu-run 的指令要用絕對路徑的 python
