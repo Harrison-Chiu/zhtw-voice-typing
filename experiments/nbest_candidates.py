@@ -1,0 +1,217 @@
+"""B9 feasibility: candidate words from the beam's other hypotheses (2026-12-09 nightly).
+
+FW already runs beam search with 5 beams and keeps only the best. CTranslate2's generate()
+can return the other finished beams (num_hypotheses); FW reads only sequences_ids[0], so
+asking for more leaves FW's own text path alone. Where the hypotheses disagree is a span
+FW was unsure about, and the other hypotheses' text there is a candidate.
+
+Questions this answers (plan B9 / lighthouse 3):
+  1. is the best hypothesis identical with num_hypotheses=5 (text unchanged, a default-on rule)?
+  2. on segments the audio judge called 錯, does any other hypothesis come closer to what the
+     judge heard (would a candidate have helped)? on 乾淨 segments, how many spans would be marked
+     (noise the user would see)?
+  3. extra time (CPU here; GPU is held by another project: the ratio is a proxy, not the gate)
+
+Labels: data/logs/review/tier_validate/judge.json (audio judge, error-labels-plan §9), judge's
+heard text from the M1 run. Runs on CPU, 4 threads.
+
+    uv run python experiments/nbest_candidates.py run --n-err 80 --n-clean 60 --check 30
+    uv run python experiments/nbest_candidates.py score
+
+Output experiments/results/nbest_candidates/run.jsonl (gitignored: transcripts). Stdout: counts.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import json
+import random
+import sqlite3
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments"))
+sys.path.insert(0, str(ROOT / "src"))
+
+OUT = ROOT / "experiments" / "results" / "nbest_candidates"
+JUDGE = ROOT / "data" / "logs" / "review" / "tier_validate" / "judge.json"
+JUDGE_MODEL = "qwen/qwen3.8-omni-flash"
+PROMPT = "使用繁體中文，台灣用語。"
+HOTWORDS = "詞表 待辦 清單 聲學 標點 主分支 逗號"
+
+
+class NBestProxy:
+    """Stands in for the CTranslate2 Whisper object; adds num_hypotheses to beam calls."""
+
+    def __init__(self, inner, n: int):
+        self._inner, self._n, self.calls = inner, n, []
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def generate(self, features, prompts, **kw):
+        beam = "num_hypotheses" not in kw and kw.get("beam_size", 1) > 1
+        if beam and self._n > 1:
+            kw["num_hypotheses"] = min(self._n, kw["beam_size"])
+        res = self._inner.generate(features, prompts, **kw)
+        self.calls.append(
+            {
+                "beam": beam,
+                "seqs": [list(s) for s in res[0].sequences_ids],
+                "scores": list(res[0].scores),
+            }
+        )
+        return res
+
+
+def heard_texts() -> dict[str, str]:
+    import audio_judge_run as ajr
+
+    out = {}
+    for r in ajr.load_runs().values():
+        if r.get("model") == JUDGE_MODEL and r.get("mode") == "m1":
+            h = (r.get("parsed") or {}).get("heard")
+            if h:
+                out[r["clip"]] = h
+    return out
+
+
+def run(n_err: int, n_clean: int, check: int) -> None:
+    import soundfile as sf
+    from audio_judge import DB, clip_for
+    from faster_whisper import WhisperModel
+    from faster_whisper.tokenizer import Tokenizer
+    from opencc import OpenCC
+
+    judge = json.loads(JUDGE.read_text("utf-8"))
+    heard = heard_texts()
+    rng = random.Random(1209)
+    err = sorted(k for k, v in judge.items() if v[0] == "錯" and k in heard)
+    clean = sorted(k for k, v in judge.items() if v[0] == "乾淨" and k in heard)
+    keys = rng.sample(err, min(n_err, len(err))) + rng.sample(clean, min(n_clean, len(clean)))
+    rng.shuffle(keys)
+    OUT.mkdir(parents=True, exist_ok=True)
+    done = set()
+    path = OUT / "run.jsonl"
+    if path.exists():
+        done = {json.loads(x)["key"] for x in path.read_text("utf-8").splitlines() if x.strip()}
+    con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    model = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8", cpu_threads=4)
+    tok = Tokenizer(model.hf_tokenizer, True, task="transcribe", language="zh")
+    cc = OpenCC("s2t")
+    inner = model.model
+
+    def text_of(seq):
+        return cc.convert(tok.decode([t for t in seq if t < tok.eot]).strip())
+
+    def go(n):
+        proxy = NBestProxy(inner, n)
+        model.model = proxy
+        t0 = time.perf_counter()
+        segs, _ = model.transcribe(audio, language="zh", beam_size=5, initial_prompt=PROMPT, hotwords=HOTWORDS)
+        text = cc.convert("".join(s.text for s in segs).strip())
+        dt = time.perf_counter() - t0
+        model.model = inner
+        return text, dt, proxy.calls
+
+    with path.open("a", encoding="utf-8") as f:
+        for i, k in enumerate(keys):
+            if k in done:
+                continue
+            wav = clip_for(con, k)[0]
+            if wav is None:
+                continue
+            audio, sr = sf.read(wav, dtype="float32")
+            if audio.ndim > 1:
+                audio = audio.mean(axis=1)
+            text5, dt5, calls = go(5)
+            rec = {"key": k, "label": judge[k][0], "sec": round(len(audio) / sr, 2), "text": text5,
+                   "dt5": round(dt5, 3), "heard": heard[k]}
+            if i < check:
+                text1, dt1, _ = go(1)
+                rec.update(text1=text1, dt1=round(dt1, 3))
+            rec["windows"] = [
+                {"beam": c["beam"], "hyps": [text_of(s) for s in c["seqs"]], "scores": [round(x, 4) for x in c["scores"]]}
+                for c in calls
+            ]
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            f.flush()
+            print(f"{i + 1}/{len(keys)} {rec['label']} {rec['sec']}s dt5={dt5:.1f}", flush=True)
+
+
+def lev(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+
+
+def spans(best: str, alt: str) -> list[tuple[str, str]]:
+    sm = difflib.SequenceMatcher(None, best, alt, autojunk=False)
+    return [(best[i1:i2], alt[j1:j2]) for op, i1, i2, j1, j2 in sm.get_opcodes() if op != "equal"]
+
+
+def score() -> None:
+    import audio_judge_run as ajr
+
+    rows = [json.loads(x) for x in (OUT / "run.jsonl").read_text("utf-8").splitlines() if x.strip()]
+    same = [r for r in rows if "text1" in r]
+    print(f"segments {len(rows)}; identity check {sum(r['text1'] == r['text'] for r in same)}/{len(same)} identical")
+    if same:
+        r1 = sum(r["dt1"] for r in same)
+        r5 = sum(r["dt5"] for r in same)
+        print(f"CPU time n=1 {r1:.0f}s vs n=5 {r5:.0f}s (ratio {r5 / r1:.3f})")
+    for lab in ("錯", "乾淨"):
+        rs = [r for r in rows if r["label"] == lab]
+        if not rs:
+            continue
+        marked = helped = sp_total = 0
+        gain = 0
+        for r in rs:
+            beam = [w for w in r["windows"] if w["beam"]]
+            alts = []
+            for w in beam:
+                for h in w["hyps"][1:]:
+                    if h and h != w["hyps"][0]:
+                        alts.append((w["hyps"][0], h))
+            sp = {s for b, h in alts for s in spans(b, h)}
+            sp_total += len(sp)
+            marked += bool(sp)
+            ref = ajr.light(r["heard"])
+            base = lev(ajr.light(r["text"]), ref)
+            best_alt = base
+            for b, h in alts:
+                cand = r["text"].replace(b, h) if b in r["text"] else None
+                if cand:
+                    best_alt = min(best_alt, lev(ajr.light(cand), ref))
+            if best_alt < base:
+                helped += 1
+                gain += base - best_alt
+        print(f"{lab}: {len(rs)} segs, marked {marked}, spans total {sp_total} "
+              f"(mean {sp_total / len(rs):.1f}), an alternative closer to heard: {helped} (chars saved {gain})")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--n-err", type=int, default=80)
+    r.add_argument("--n-clean", type=int, default=60)
+    r.add_argument("--check", type=int, default=30)
+    sub.add_parser("score")
+    a = ap.parse_args()
+    if a.cmd == "run":
+        run(a.n_err, a.n_clean, a.check)
+    else:
+        score()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
