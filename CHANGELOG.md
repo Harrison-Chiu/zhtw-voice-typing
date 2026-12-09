@@ -5,6 +5,17 @@
 
 ## 2026-12-09
 
+- feat(B9): 候選字（D34）：beam 的其他假設跟採用文字不同處標成候選，微調框畫底線可點選、錄完字幕窗提示「N 處可能聽錯」、工作台明細可直接改 Final、歷史可篩「有候選字」；`scripts/candidate_usage.py` 統計使用情形。GPU 成本 p50 0.23%、p95 9.72%，文字與退回不變，預設開 (b953b9a, 7dc8702, 1f0c702, 57176f1, 7c9a9ec, 08de7e6, 2878511)
+- feat(vad): 整段含停頓超過 29.5 秒就切（D33），切點往回 3 秒找最安靜處（`streaming.cap_search_sec`）；重播 36 個錄音強制切在講話中 23/24 → 0/28 (f2335cf, 05b3de6)
+- feat(overlay): 停頓時波形依離切段多近逐漸變暗；有段被捨棄時字幕窗加一行淡色「略過 N 段（原因）」 (e249d87, b716acb)
+- fix(workbench): 回 401／403 前先讀完請求本文（Windows 偶發連線重設）；首頁 token 只替換值，修掉自 75d53fb 起的 inline script 語法錯誤 (9f58611, 13c008a)
+- feat(eval): gold v2 計分（標記答案、錯誤／偏好分類、雙 target、塊狀 bootstrap）；daily_judge 替 10-21 後的段做音訊裁判（202 段可判） (c83b850, 3b31e44)
+- feat(scripts): `find_segments.py` 依條件撈段、輸出不含文字的清單 (0c11891)
+- docs(B線): FW 轉錄機制研究（30 秒視窗、prompt 排法、超過 30 秒多轉一窗）；前段文字接 prompt 不採用；接縫 1,463 個沒有辨識重複；停頓長短跟段尾「…」無關 (cc7213b, 81f68fe, 13690fc, f401fd5)
+- docs(E線): 段層級錯段主要跟段長走，decode 訊號分不出；B9 在日常段的驗證 (2d81ce5, 415306d, 5904adf)
+- exp: log 盤點都是「不必改」：重錄配對 7 對、簡體殘留 0、hotwords 多寫只在 D29 前、log 品質 D31 後全過、常錯詞只有寫法偏好、字元 n-gram 訊號只是罕見度 (1575685, 935e08e, 47f36a4, d8934f3, ff31c12, 5a5f0e8)
+- docs(B6): README 重寫草稿（未動 README.md，附差異與待決項） (284d238)
+- docs(B7): TODO 瘦身 633 → 285 行，大項原文搬到各規格文件 (2762715, 277ef02, ba82bd8)
 - docs: 階段 2 結案：刪記憶資料夾（37 份）與工作檔 `docs/worklog-2026-10-record-principles.md`，引用處改指 git 歷史；D26 記 `wav_backup_sessions_2026-10-13/` 已不在。TODO 各項加狀態標籤（進行中、排定、本輪暫緩、不活躍……），記 Harrison 對第 15、20、21、24、25 項與 H 線分群的回覆，新增第 27 項（浮動條建議）、第 28 項（README 改版）；`asr-benchmark-proposal.md` 加 §3.4 gold v2 草案（標記式答案、差異分類計分、配對 bootstrap、用同一套機制挑 FW 轉錯的段、合成語音的定位） (653da3c)
 
 ## 2026-12-08
