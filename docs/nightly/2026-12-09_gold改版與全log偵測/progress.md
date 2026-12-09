@@ -328,3 +328,13 @@
 ## 21:56 收尾前置：CHANGELOG 先寫好（d9bab67），06:00 只補漏；剩 roadmap、TODO 第 29／30 項、source tag 檢查、report
 
 ## 22:27 收尾前置：roadmap（7573591）、TODO 第 19／28／29／30 項（0a7542e）已更新。06:00 剩：source tag 檢查、report.md、補漏、刪心跳
+
+## 00:00 收尾第 8 步：來源標籤查證（提前做）
+
+- 〔實測〕範圍：`scripts/list_source_marks.py --since 6395791` 列出 72 處；排除 B7 逐字搬移的段（vad-experiment-plan、error-labels-plan §10.5、asr-benchmark-proposal §3.4.1、TODO 第 25 項殘根，搬移時已逐行比對），
+  今晚新寫的 34 處：H 題 6（另 1 處「使用者」指軟體使用者，非標記）、O 題 28。語料：`scripts/extract_user_messages.py` 產出 609 則。做法照 `scripts/prompts/verify-source-tags.md`，兩個 Haiku
+- 對照題 4 題全抓到（H 改字→相反、H 改日期→歸屬或日期錯、O 拿掉腳本→缺附件、O 推論標實測→標籤不符），所以採信這批
+- 要改的 2 處（已改，1b91640）：D34 成本門檻的數字是助手在計畫提的、Harrison 回覆可協調，原寫法像 Harrison 定的數字；
+  停頓與段尾的統計原本是一次性查詢，存進 `experiments/seam_stats.py`（重跑數字相同，句號類 3–5 秒 29.0%、≥5 秒 29.9%，原記 29.5／30.6，結論不變）
+- 不改的：O4（TODO 第 27／28 項是前幾次寫的舊標記，第 29 項指向 7.7 有腳本）；H3 超出的部分（波形變暗）在第 27 項的舊文字，不是今晚的標記
+- 主代理複查：非一致／非完整的全部重讀；完整 26 題依種子抽 5 題重讀，5/5 同意
