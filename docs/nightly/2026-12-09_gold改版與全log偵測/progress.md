@@ -152,3 +152,10 @@
 - Haiku 子代理寫出 `README_draft.md`（約 120 行），主代理複查：`--startup-mode autostart`、取消快捷鍵、預覽模式都在 `tray.py` 查到；
   子代理因沒查證而略過的取消錄音與複製前預覽補進功能清單。Haiku 合格，不升級（284d238）
 - 待 Harrison 決定：標題與 repo 名（`asr-input` 對 `zhtw-voice-typing`）、LGPL 注意事項是否保留；整份採不採用
+
+## 13:43 B3 補標籤：試跑 20 段，擴大到 220 段
+
+- `experiments/daily_judge.py`：10-21 後有 decode 紀錄、採用且沒被捨棄的段（池 2,299），一半取 min avg_logprob 最低、一半隨機；
+  個資過濾照 `scripts/prompts/pii-filter.md`（Haiku 子代理，主代理複查文字），音訊裁判同 tier_validate（qwen-omni M1＋M2，同一判錯規則）
+- 〔實測〕試跑 20 段（US$0.009）：最低 logprob 的 10 段 錯 3、分歧 1、乾淨 6；隨機 10 段全乾淨。最低那半大多是極短段（「嘿。」之類）
+- 照 CLAUDE.md 逐步擴大：再挑 200 段（最低 100、隨機 100，預估 US$0.09）。用途：讓 tray 當下記的訊號有標籤可評（error-labels-plan 7.7 的缺口）

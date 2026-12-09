@@ -61,7 +61,8 @@ def cleared() -> set[str]:
     out = set()
     review = ROOT / "data" / "logs" / "review"
     for p in (CONTROLS / "pii_ok.json", OUT / "real" / "pii_ok.json", review / "tier_metric" / "pii_ok.json",
-              review / "tier_validate" / "pii_ok.json", review / "text_judge_miss" / "pii_ok.json"):
+              review / "tier_validate" / "pii_ok.json", review / "text_judge_miss" / "pii_ok.json",
+              review / "daily_judge" / "pii_ok.json"):
         if p.exists():
             out |= set(json.loads(p.read_text(encoding="utf-8")))
     return out
