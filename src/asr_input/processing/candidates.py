@@ -81,3 +81,43 @@ def locate(text: str, segment_texts: list[str], segment_spans: list[list[dict]])
                 out.append({**s, "start": a, "end": b})
         cursor = pos + max(1, len(seg) - 1)
     return out
+
+
+def classify_picks(original: str, final: str, spans: list[dict]) -> dict:
+    """What happened to each candidate span between the transcribed and the saved text.
+
+    `spans` are in `original` coordinates (as `locate` returns them). Each span ends up
+    `kept` (unchanged), `picked` (replaced by one of its options) or `other` (edited some
+    other way). Edits that touch no span are counted as `edits_elsewhere`: errors Harrison
+    fixed that the candidates did not point at.
+    """
+    ops = [
+        o
+        for o in difflib.SequenceMatcher(None, original, final, autojunk=False).get_opcodes()
+        if o[0] != "equal"
+    ]
+    result = {"kept": 0, "picked": 0, "other": 0, "edits_elsewhere": 0}
+    touched: set[int] = set()
+    for s in spans:
+        hits = [
+            k
+            for k, (_op, i1, i2, _j1, _j2) in enumerate(ops)
+            if (i1 < s["end"] and s["start"] < i2) or (i1 == i2 and s["start"] <= i1 <= s["end"])
+        ]
+        if not hits:
+            result["kept"] += 1
+            continue
+        touched.update(hits)
+        lo = min(ops[k][1] for k in hits)
+        hi = max(ops[k][2] for k in hits)
+        j_lo = min(ops[k][3] for k in hits)
+        j_hi = max(ops[k][4] for k in hits)
+        # the span's text with the edits applied: untouched span edges stay, the edited part is replaced
+        start, end = min(lo, s["start"]), max(hi, s["end"])
+        after = original[start:lo] + final[j_lo:j_hi] + original[hi:end]
+        before_opts = [
+            original[start : s["start"]] + o + original[s["end"] : end] for o in s["options"]
+        ]
+        result["picked" if after in before_opts else "other"] += 1
+    result["edits_elsewhere"] = len(ops) - len(touched)
+    return result

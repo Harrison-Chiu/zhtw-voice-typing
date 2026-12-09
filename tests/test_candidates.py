@@ -63,3 +63,23 @@ def test_nbest_model_asks_beam_calls_for_more_and_leaves_sampling_alone():
     assert seen[0]["num_hypotheses"] == 5
     assert seen[1]["num_hypotheses"] == 5 and seen[1]["beam_size"] == 1
     assert [c["beam"] for c in m.calls] == [True, False]
+
+
+def test_classify_picks_counts_kept_picked_other_and_misses():
+    from asr_input.processing.candidates import classify_picks
+
+    original = "明天整理詞表跟代辦清單然後推主分支"
+    spans = [
+        {"start": 4, "end": 6, "text": "詞表", "options": ["詞彙"]},
+        {"start": 7, "end": 9, "text": "代辦", "options": ["待辦"]},
+        {"start": 14, "end": 17, "text": "主分支", "options": ["煮分支"]},
+    ]
+    final = "明天整理詞表跟待辦清單然後推到主幹"
+    r = classify_picks(original, final, spans)
+    assert r == {"kept": 1, "picked": 1, "other": 1, "edits_elsewhere": 0}
+    # an untouched span and an edit nowhere near any span
+    r = classify_picks("今天天氣很好詞表", "今天天氣不錯詞表", [spans[0] | {"start": 6, "end": 8}])
+    assert r == {"kept": 1, "picked": 0, "other": 0, "edits_elsewhere": 1}
+    # deleting the span when one option is empty counts as picked
+    r = classify_picks("好的嗯然後", "好的然後", [{"start": 2, "end": 3, "text": "嗯", "options": [""]}])
+    assert r["picked"] == 1
