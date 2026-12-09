@@ -470,7 +470,7 @@ API 事實，不是決策：引導文字用 `context` 參數（不是 `prompt`�
 - **決定**：`StreamingVAD` 到了靜音門檻時，若這段（裁掉多餘靜音後）短於 `streaming.min_segment_sec`（1.5 秒），就先不切、
   繼續累積，下一句話接進同一段；停頓達 `hold_max_gap_ms`（3 秒）還沒有下一句，才照原樣單獨送出。只延後原本會送出的段：
   短於 `min_speech_ms` 或低於 `min_energy` 的照舊丟掉。延後時記一筆 `hold` 決策事件。只往後併（併進下一段），不往前併
-- **依據**〔實測 2026-10-23〕（`experiments/vad_hold_short.py`、`experiments/short_context.py`，數字見 TODO 階段 3 第 18 項）：
+- **依據**〔實測 2026-10-23〕（`experiments/vad_hold_short.py`、`experiments/short_context.py`，數字見 `docs/vad-experiment-plan.md`「短段與接縫實驗」）：
   - 用原音訊重播 VAD，把 09-01 後的短段跟下一段併起來轉，比本機 Qwen3-Omni 盲聽的參考：0–1 秒 16 段較近、3 段較遠（p≈0.004），
     1–1.5 秒 10 比 4（p≈0.18，單看不顯著，方向相同），1.5–2 秒 3 比 5 沒有好處；併起來轉的時間比分開轉還短
   - 只把短段加長（補靜音、多切前後錄音）沒有穩定變好，偏慢段反而變兩倍：缺的是下一句話（上下文），不是音訊長度
@@ -495,7 +495,7 @@ API 事實，不是決策：引導文字用 `context` 參數（不是 `prompt`�
   （`streaming.join_segments`，`streaming.junction_ellipsis_to_comma`）。只改合起來的輸出；`history.sqlite3` 的逐段文字保留 FW 原樣。
   最後一段的刪節號不動
 - **依據**：
-  - 〔實測 2026-10-23〕（`experiments/short_context.py` 接縫部分，數字見 TODO 階段 3 第 18 項）：FW 每段單獨轉，聽不到後面還有話，
+  - 〔實測 2026-10-23〕（`experiments/short_context.py` 接縫部分，數字見 `docs/vad-experiment-plan.md`「短段與接縫實驗」）：FW 每段單獨轉，聽不到後面還有話，
     停頓在句子中間時會在段尾補「……」。150 組接縫中，現在是刪節號的 45 組，依語意加標點的參考（本機 Qwen3-Omni 聽兩段合起來的音訊）
     沒有一組是刪節號：43 組無標點、2 組逗號。最後一段的段尾刪節號只有 4.6%，不是最後一段的有 38.7%
   - 選逗號不選刪掉：參考的標點比 FW 稀疏，逗號有無在這份參考上算風格差異；刪掉會讓兩段直接黏在一起〔推測〕依據：閱讀時接縫處有停頓
