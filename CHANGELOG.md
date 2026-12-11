@@ -5,8 +5,8 @@
 
 ## 2026-12-12
 
-- fix(tray): 啟動時先初始化音訊驅動（PortAudio）再宣告可錄音；log 與 `jobs.metadata_json` 記開麥克風秒數、按下到第一筆音訊秒數，模型載入完成時記 Python 最長停頓。起因是開機後第一次錄音丟掉開頭（`TODO.md` 第 32 項），原因待下次冷開機的 log 確認 (pending)
-- fix(overlay): 候選字選單改用跟右鍵選單同一套自訂深色選單（原本是 Windows 原生選單），方向鍵／Enter 可選 (pending)
+- fix(tray): 啟動時先初始化音訊驅動（PortAudio）再宣告可錄音；log 與 `jobs.metadata_json` 記開麥克風秒數、按下到第一筆音訊秒數，模型載入完成時記 Python 最長停頓。起因是開機後第一次錄音丟掉開頭（`TODO.md` 第 32 項），原因待下次冷開機的 log 確認 (958c0c9)
+- fix(overlay): 候選字選單改用跟右鍵選單同一套自訂深色選單（原本是 Windows 原生選單），方向鍵／Enter 可選 (958c0c9)
 
 ## 2026-12-09
 
