@@ -780,35 +780,48 @@ class FloatingOverlay:
 
     # --- Mic cell in the bar --------------------------------------------
 
-    def _draw_mic(self, color: str) -> None:
-        """A plain microphone glyph: capsule body, U-shaped holder, stem and base."""
+    def _draw_mic(self, color: str, bg: str) -> None:
+        """A plain microphone glyph (capsule, U-shaped holder, stem, base), centered."""
         c = self._mic_canvas
-        if c is None or color == self._mic_color:
+        if c is None or (color, bg) == self._mic_color:
             return
-        self._mic_color = color
+        self._mic_color = (color, bg)
+        c.configure(bg=bg)
         c.delete("all")
         s = self._scale
-        c.create_line(8 * s, 3.5 * s, 8 * s, 8.5 * s, width=5 * s, capstyle="round", fill=color)
+        cx = int(c.cget("width")) / 2.0
+        top = (int(c.cget("height")) - 13 * s) / 2.0
+        c.create_line(
+            cx, top + 2 * s, cx, top + 5.5 * s, width=4.4 * s, capstyle="round", fill=color
+        )
         c.create_arc(
-            3.5 * s,
-            2.5 * s,
-            12.5 * s,
-            12 * s,
+            cx - 4 * s,
+            top + 0.8 * s,
+            cx + 4 * s,
+            top + 9.5 * s,
             start=180,
             extent=180,
             style="arc",
-            width=1.4 * s,
+            width=1.3 * s,
             outline=color,
         )
-        c.create_line(8 * s, 12 * s, 8 * s, 15 * s, width=1.4 * s, fill=color)
-        c.create_line(5.5 * s, 15 * s, 10.5 * s, 15 * s, width=1.4 * s, fill=color)
+        c.create_line(cx, top + 9.5 * s, cx, top + 12 * s, width=1.3 * s, fill=color)
+        c.create_line(
+            cx - 2.5 * s, top + 12 * s, cx + 2.5 * s, top + 12 * s, width=1.3 * s, fill=color
+        )
+
+    def _set_mic_hover(self, value: bool) -> None:
+        self._mic_hover = value
+        self._update_mic_cell(self._latest_snapshot)
 
     def _update_mic_cell(self, snap: UIStateSnapshot) -> None:
         if self._mic_canvas is None:
             return
         palette = resolve_theme(self._config.theme)
-        self._mic_canvas.configure(bg=palette["bg"])
-        self._draw_mic(PHASE_COLORS["recording"] if snap.recording else palette["text"])
+        bg = palette["btn_hover"] if self._mic_hover else palette["surface"]
+        # Red while recording: the same button stops it.
+        color = PHASE_COLORS["recording"] if snap.recording else palette["text"]
+        self._draw_mic(color, bg)
 
     def _on_mic_click(self) -> None:
         # Opening or closing the microphone takes 0.2-0.5s; keep the Tk thread free.
@@ -878,21 +891,6 @@ class FloatingOverlay:
         self._grip_lbl.pack(side="left", padx=(0, self._px(4)))
         self._bind_drag(self._grip_lbl)
         self._grip_lbl.bind("<Double-Button-1>", lambda _e: self._on_menu_center_h())
-
-        # Mic cell: click to start/stop recording with the mouse; not a drag handle.
-        self._mic_canvas = tk.Canvas(
-            self._header,
-            width=self._px(16),
-            height=self._px(17),
-            bg=palette["bg"],
-            highlightthickness=0,
-            cursor="hand2",
-        )
-        self._mic_canvas.pack(side="left", padx=(0, self._px(6)))
-        self._mic_canvas.bind("<ButtonRelease-1>", lambda _e: self._on_mic_click())
-        self._mic_canvas.bind("<Button-3>", self._on_context_menu)
-        self._mic_color = None
-        self._draw_mic(palette["text"])
 
         self._dot_canvas = tk.Canvas(
             self._header,
@@ -973,6 +971,24 @@ class FloatingOverlay:
         self._btn_edit = tk.Button(
             self._action_frame, text="微調", command=self._on_mic_badge_click, **btn_style
         )
+        # Mic button: first of the action buttons, same filled look, so recording
+        # can be started and stopped with the mouse (Harrison 2026-12-12: it belongs
+        # left of 取消, as a button with a background).
+        self._btn_cancel.update_idletasks()
+        self._mic_canvas = tk.Canvas(
+            self._action_frame,
+            width=self._px(26),
+            height=max(self._px(18), self._btn_cancel.winfo_reqheight()),
+            bg=palette["surface"],
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        self._mic_canvas.bind("<ButtonRelease-1>", lambda _e: self._on_mic_click())
+        self._mic_canvas.bind("<Button-3>", self._on_context_menu)
+        self._mic_canvas.bind("<Enter>", lambda _e: self._set_mic_hover(True))
+        self._mic_canvas.bind("<Leave>", lambda _e: self._set_mic_hover(False))
+        self._mic_hover = False
+        self._mic_color = None
 
         # --- Alert banner (hidden unless warning/error) ---
         self._alert_lbl = tk.Label(
@@ -1266,6 +1282,7 @@ class FloatingOverlay:
         )
         self._btn_copy.configure(**common_btn)
         self._btn_edit.configure(**common_btn)
+        self._mic_color = None  # redraw the mic button in the new theme
 
         self._edit_frame.configure(bg=palette["surface"])
         self._edit_hint.configure(bg=palette["surface"], fg=palette["dim"])
@@ -1524,8 +1541,10 @@ class FloatingOverlay:
             self._wave_canvas.pack_forget()
 
         # Action buttons stay constant across hover so bar width never jumps
-        for btn in (self._btn_cancel, self._btn_copy, self._btn_edit):
+        for btn in (self._mic_canvas, self._btn_cancel, self._btn_copy, self._btn_edit):
             btn.pack_forget()
+        if not self._editing and snap.phase not in {"preview"}:
+            self._mic_canvas.pack(side="left", padx=(0, self._px(3)))
 
         if snap.recording and snap.phase not in {"copied", "empty", "preview"}:
             self._btn_cancel.pack(side="left", padx=(0, self._px(2)))
