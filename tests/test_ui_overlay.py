@@ -556,3 +556,43 @@ def test_persistent_bar_stays_faded_when_idle_and_counts_candidates():
         phase="recording", recording=True, accumulated_text="甲丙", live_segments=segs
     )
     assert idle_button_badge(recording, None) == 0
+
+
+def test_mic_and_buttons_keep_their_place_across_states():
+    """The mic jumped up to 107px between states before 2026-12-12; a misclick risk."""
+    from asr_input.ui.overlay import FloatingOverlay, OverlayConfig
+
+    bus = UIEventBus()
+    overlay = FloatingOverlay(
+        bus, actions=UIActions(), config=OverlayConfig(enabled=True, headless=True)
+    )
+    overlay.start()
+    try:
+        positions = []
+
+        def grab():
+            done = threading.Event()
+            out = {}
+
+            def _read():
+                overlay._root.update_idletasks()
+                out["mic"] = overlay._mic_canvas.winfo_x()
+                out["slot"] = overlay._slot_frame.winfo_x()
+                out["w"] = overlay._root.winfo_reqwidth()
+                done.set()
+
+            overlay._root.after(0, _read)
+            done.wait(2.0)
+            return out
+
+        for update in (
+            {"phase": "idle", "model_state": "ready"},
+            {"phase": "recording", "recording": True},
+            {"phase": "copied", "recording": False, "accumulated_text": "甲乙丙"},
+        ):
+            bus.update(**update)
+            time.sleep(0.25)
+            positions.append(grab())
+        assert len({(p["mic"], p["slot"]) for p in positions}) == 1
+    finally:
+        overlay.stop()

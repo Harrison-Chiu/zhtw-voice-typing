@@ -32,7 +32,7 @@ WAVEFORM_BAR_COUNT = 14
 #
 # Both windows use a fixed width so the bar and subtitle box do not shift
 # sideways when the status text, buttons or subtitle line lengths change.
-BAR_WIDTH = 368
+BAR_WIDTH = 380  # fits the widest state (status + waveform + mic + 取消) so nothing shifts
 SUBTITLE_WIDTH = 462
 SUBTITLE_PADX = 12
 STATUS_WIDTH_CHARS = 15
@@ -580,6 +580,8 @@ class FloatingOverlay:
         self._wave_bars: list[Any] = []
         self._alert_lbl: Any = None
         self._action_frame: Any = None
+        self._slot_frame: Any = None
+        self._min_bar_w = 0
         self._btn_cancel: Any = None
         self._btn_copy: Any = None
         self._btn_edit: Any = None
@@ -756,6 +758,7 @@ class FloatingOverlay:
             subtitle_win.attributes("-topmost", True)
 
             self._build_widgets(root, subtitle_win, tk)
+            self._measure_min_bar_width()
             self._apply_theme_and_style(apply_win32=False)
             root.update_idletasks()
             subtitle_win.update_idletasks()
@@ -810,6 +813,35 @@ class FloatingOverlay:
             cx - 2.5 * s, top + 12 * s, cx + 2.5 * s, top + 12 * s, width=1.3 * s, fill=color
         )
 
+    def _size_action_slot(self) -> None:
+        """Fix the slot to the widest button set it ever holds: 複製 + 「微調 99」."""
+        gap = self._px(3)
+        self._btn_edit.configure(text="微調 99")
+        self._slot_frame.update_idletasks()
+        widest = max(
+            self._btn_cancel.winfo_reqwidth(),
+            self._btn_copy.winfo_reqwidth() + gap + self._btn_edit.winfo_reqwidth(),
+        )
+        self._btn_edit.configure(text="微調")
+        height = max(self._btn_cancel.winfo_reqheight(), int(self._mic_canvas.cget("height")))
+        self._slot_frame.configure(width=widest, height=height)
+        self._slot_frame.pack_propagate(False)
+
+    def _measure_min_bar_width(self) -> None:
+        """Width of the widest header (status + waveform + mic + slot), measured on
+        this machine's fonts and DPI; the bar is never narrower, so states with the
+        waveform do not push the right-side buttons (fonts differ by DPI, so a fixed
+        BAR_WIDTH alone was 380 on one setup and needed 400 on another)."""
+        self._header.update_idletasks()
+        parts = [
+            self._grip_lbl.winfo_reqwidth() + self._px(4),
+            self._dot_canvas.winfo_reqwidth() + self._px(5),
+            self._status_lbl.winfo_reqwidth(),
+            self._wave_canvas.winfo_reqwidth() + self._px(12),
+            self._action_frame.winfo_reqwidth() + self._px(6),
+        ]
+        self._min_bar_w = sum(parts) + 2 * int(self._container.cget("padx")) + 2
+
     def _set_mic_hover(self, value: bool) -> None:
         self._mic_hover = value
         self._update_mic_cell(self._latest_snapshot)
@@ -845,6 +877,7 @@ class FloatingOverlay:
         self._wave_bars = []
         self._alert_lbl = None
         self._action_frame = None
+        self._slot_frame = None
         self._btn_cancel = None
         self._btn_copy = None
         self._btn_edit = None
@@ -938,8 +971,13 @@ class FloatingOverlay:
             self._wave_bars.append(bar)
         self._bind_drag(self._wave_canvas)
 
+        # Right side: [mic][slot].  The slot has a fixed size and its buttons start
+        # at its left edge, so the mic and the first button never move between
+        # states (before 2026-12-12 the mic jumped by up to 107px; Harrison:
+        # 「現在麥克風會動的話點錯的機率會有問題」).
         self._action_frame = tk.Frame(self._header, bg=palette["bg"])
         self._action_frame.pack(side="right", padx=(self._px(6), 0))
+        self._slot_frame = tk.Frame(self._action_frame, bg=palette["bg"])
 
         btn_style = {
             "bg": palette["surface"],
@@ -954,7 +992,7 @@ class FloatingOverlay:
             "cursor": "hand2",
         }
         self._btn_cancel = tk.Button(
-            self._action_frame,
+            self._slot_frame,
             text="取消",
             command=self._on_click_cancel,
             **{
@@ -966,10 +1004,10 @@ class FloatingOverlay:
             },
         )
         self._btn_copy = tk.Button(
-            self._action_frame, text="複製", command=self._on_click_copy, **btn_style
+            self._slot_frame, text="複製", command=self._on_click_copy, **btn_style
         )
         self._btn_edit = tk.Button(
-            self._action_frame, text="微調", command=self._on_mic_badge_click, **btn_style
+            self._slot_frame, text="微調", command=self._on_mic_badge_click, **btn_style
         )
         # Mic button: first of the action buttons, same filled look, so recording
         # can be started and stopped with the mouse (Harrison 2026-12-12: it belongs
@@ -989,6 +1027,9 @@ class FloatingOverlay:
         self._mic_canvas.bind("<Leave>", lambda _e: self._set_mic_hover(False))
         self._mic_hover = False
         self._mic_color = None
+        self._mic_canvas.pack(side="left", padx=(0, self._px(3)))
+        self._size_action_slot()
+        self._slot_frame.pack(side="left")
 
         # --- Alert banner (hidden unless warning/error) ---
         self._alert_lbl = tk.Label(
@@ -1260,12 +1301,14 @@ class FloatingOverlay:
             padx=self._px(13 if is_pill else 10),
             pady=self._px(6 if is_pill else 5),
         )
+        self._measure_min_bar_width()
         self._header.configure(bg=palette["bg"])
         self._grip_lbl.configure(bg=palette["bg"], fg=palette["dim"])
         self._dot_canvas.configure(bg=palette["bg"])
         self._status_lbl.configure(bg=palette["bg"], fg=palette["text"])
         self._wave_canvas.configure(bg=palette["bg"])
         self._action_frame.configure(bg=palette["bg"])
+        self._slot_frame.configure(bg=palette["bg"])
         self._alert_lbl.configure(wraplength=self._px(max(220, self._config.max_width - 36)))
 
         common_btn = {
@@ -1327,7 +1370,7 @@ class FloatingOverlay:
         self._root.update_idletasks()
         # Fixed width; grows only if the content truly cannot fit (e.g. a very long
         # warning banner), and never beyond `max_width`.
-        fixed_w = self._px(BAR_WIDTH)
+        fixed_w = max(self._px(BAR_WIDTH), self._min_bar_w)
         max_w = max(fixed_w, self._px(self._config.max_width))
         w = max(fixed_w, min(max_w, self._root.winfo_reqwidth()))
         h = max(self._px(34), self._root.winfo_reqheight())
@@ -1541,18 +1584,17 @@ class FloatingOverlay:
             self._wave_canvas.pack_forget()
 
         # Action buttons stay constant across hover so bar width never jumps
-        for btn in (self._mic_canvas, self._btn_cancel, self._btn_copy, self._btn_edit):
+        # The mic and the slot stay packed; only the slot's contents change.
+        for btn in (self._btn_cancel, self._btn_copy, self._btn_edit):
             btn.pack_forget()
-        if not self._editing and snap.phase not in {"preview"}:
-            self._mic_canvas.pack(side="left", padx=(0, self._px(3)))
 
         if snap.recording and snap.phase not in {"copied", "empty", "preview"}:
-            self._btn_cancel.pack(side="left", padx=(0, self._px(2)))
+            self._btn_cancel.pack(side="left", fill="y")
         elif snap.accumulated_text.strip() and not self._editing:
-            self._btn_copy.pack(side="left", padx=(0, self._px(3)))
+            self._btn_copy.pack(side="left", fill="y", padx=(0, self._px(3)))
             n = idle_button_badge(snap, self._mic_handled_text)
             self._btn_edit.configure(text=f"微調 {n}" if n else "微調")
-            self._btn_edit.pack(side="left")
+            self._btn_edit.pack(side="left", fill="y")
 
         # Warning / error banner
         if snap.error:
