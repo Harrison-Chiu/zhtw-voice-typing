@@ -5,9 +5,9 @@
 
 ## 2026-12-12
 
-- docs(readme): README 從頭重寫——標題改成 repo 名 `zhtw-voice-typing`，拿掉 emoji、英文副標語、「為什麼有這個專案」與依賴授權清單；功能清單補浮動字幕條、候選字、工作台、辨識錯誤修正表，加「現況」一節 (pending)
-- docs: 刪掉沒在用的 `docs/index.html`（停在 2026-06-18、沒開 GitHub Pages）與 `docs/index-html-gaps.md`，對外介紹只留 README；CLAUDE.md 模型下載量改成實測的 1.6GB (pending)
-- chore(prompts): `scripts/prompts/pre-push-transcript-scan.md`——push 前掃新增內容有沒有逐字稿或個資；12-12 第一次用，4,663 行裡 3 句測試字串是真逐字稿（內容無個資，Harrison 決定不換） (pending)
+- docs(readme): README 從頭重寫——標題改成 repo 名 `zhtw-voice-typing`，拿掉 emoji、英文副標語、「為什麼有這個專案」與依賴授權清單；功能清單補浮動字幕條、候選字、工作台、辨識錯誤修正表，加「現況」一節 (b36c509)
+- docs: 刪掉沒在用的 `docs/index.html`（停在 2026-06-18、沒開 GitHub Pages）與 `docs/index-html-gaps.md`，對外介紹只留 README；CLAUDE.md 模型下載量改成實測的 1.6GB (b36c509)
+- chore(prompts): `scripts/prompts/pre-push-transcript-scan.md`——push 前掃新增內容有沒有逐字稿或個資；12-12 第一次用，4,663 行裡 3 句測試字串是真逐字稿（內容無個資，Harrison 決定不換） (b36c509)
 - feat(overlay): 長條按鈕改成抗鋸齒圓角 4px（`ui/round_button.py`，Windows 11 控制項規格）、同高同字級；麥克風移到最右，錄音時整顆紅底，「取消」改紅字懸停才紅底；修改內距後長條寬度沒重算的問題 (fd0d710)
 - fix(overlay): 長條右側改成固定欄位、長條寬度取實際量到的最寬狀態，麥克風與按鈕在各狀態不再移動（改前麥克風最多跳 107px） (cbd10d8)
 - fix(overlay): 麥克風改成右側按鈕區第一個、取消／複製左邊的有底色按鈕；TODO 第 34 項記之後從新紀錄找辨識錯誤修正詞的做法 (c276fd9)
