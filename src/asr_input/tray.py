@@ -1873,6 +1873,7 @@ class TrayApp:
             style=self._overlay_style,
             click_through_subtitle=bool(cfg.get("click_through_subtitle", True)),
             subtitle_position=str(cfg.get("subtitle_position", "auto")),
+            idle_button=bool(cfg.get("idle_button", True)),
         )
 
     def _overlay_appearance_menu_items(self) -> tuple[pystray.MenuItem, ...]:

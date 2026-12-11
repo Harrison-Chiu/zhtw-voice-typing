@@ -220,6 +220,9 @@ class OverlayConfig:
     style: str = "pill"
     click_through_subtitle: bool = True
     subtitle_position: str = "auto"
+    # When the bar is hidden, leave a small mic button where it sits: click to
+    # record with the mouse, like the system dictation buttons (Harrison 2026-12-12).
+    idle_button: bool = True
     headless: bool = False
 
 
@@ -445,6 +448,31 @@ def skipped_hint(reasons: tuple[str, ...] | list[str]) -> str:
     return f"略過 {len(reasons)} 段（{'、'.join(labels)}）"
 
 
+IDLE_BUTTON_ALPHA = 0.45
+IDLE_BUTTON_HOVER_ALPHA = 0.96
+
+
+def idle_button_badge(snap: UIStateSnapshot, handled_text: str | None) -> int:
+    """Number of candidate spots in the last result, shown on the idle mic button.
+
+    0 once that result was opened in 微調 from the button, or while a new
+    recording runs, so the number always refers to text still on the clipboard.
+    """
+    if snap.recording or snap.transcribing:
+        return 0
+    text = snap.accumulated_text.strip()
+    if not text or text == handled_text:
+        return 0
+    return sum(len(seg.get("candidates") or []) for seg in snap.live_segments)
+
+
+def should_show_idle_button(
+    snap: UIStateSnapshot, *, enabled: bool, bar_shown: bool, bar_mapped: bool
+) -> bool:
+    """The mic button takes the bar's place only once the bar has fully faded out."""
+    return bool(enabled and snap.overlay_visible and not bar_shown and not bar_mapped)
+
+
 def candidate_hint(live_segments: list[dict[str, Any]], *, recording: bool) -> str:
     """「N 處可能聽錯，按「微調」可選」 once recording has stopped and any segment has B9 candidates.
 
@@ -508,6 +536,17 @@ class FloatingOverlay:
         self._leave_after_id: str | None = None
         self._editing = False
         self._pinned = False
+        self._mic_win: Any = None
+        self._mic_hwnd: int | None = None
+        self._mic_canvas: Any = None
+        self._mic_badge: Any = None
+        self._mic_frame: Any = None
+        self._mic_shown = False
+        self._mic_hover = False
+        self._mic_badge_count = 0
+        self._mic_handled_text: str | None = None
+        self._mic_theme: str | None = None
+        self._mic_geom: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._tick = 0
         self._is_shown = False
         self._subtitle_shown = False
@@ -727,6 +766,7 @@ class FloatingOverlay:
             subtitle_win.attributes("-topmost", True)
 
             self._build_widgets(root, subtitle_win, tk)
+            self._build_mic_button(root, tk)
             self._apply_theme_and_style(apply_win32=False)
             root.update_idletasks()
             subtitle_win.update_idletasks()
@@ -747,6 +787,149 @@ class FloatingOverlay:
             self._hwnd = None
             self._subtitle_win = None
             self._subtitle_hwnd = None
+            self._mic_win = None
+            self._mic_hwnd = None
+            self._mic_canvas = None
+            self._mic_badge = None
+            self._mic_frame = None
+
+    # --- Idle mic button -------------------------------------------------
+
+    def _build_mic_button(self, root, tk) -> None:
+        win = tk.Toplevel(root)
+        self._mic_win = win
+        win.withdraw()
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        frame = tk.Frame(win, padx=self._px(6), pady=self._px(3))
+        frame.pack(fill="both", expand=True)
+        self._mic_frame = frame
+        canvas = tk.Canvas(
+            frame, width=self._px(22), height=self._px(22), highlightthickness=0, cursor="hand2"
+        )
+        canvas.pack(side="left")
+        self._mic_canvas = canvas
+        badge = tk.Label(
+            frame,
+            text="",
+            font=("Microsoft JhengHei UI", 8, "bold"),
+            padx=self._px(5),
+            cursor="hand2",
+        )
+        self._mic_badge = badge
+        for widget in (win, frame, canvas):
+            widget.bind("<ButtonRelease-1>", lambda _e: self._on_mic_click())
+            widget.bind("<Button-3>", self._on_context_menu)
+        badge.bind("<ButtonRelease-1>", lambda _e: self._on_mic_badge_click())
+        badge.bind("<Button-3>", self._on_context_menu)
+        win.bind("<Enter>", lambda _e: self._set_mic_hover(True))
+        win.bind("<Leave>", lambda _e: self._set_mic_hover(False))
+        self._style_mic_button()
+
+    def _style_mic_button(self) -> None:
+        if self._mic_win is None:
+            return
+        palette = resolve_theme(self._config.theme)
+        self._mic_theme = self._config.theme
+        self._mic_win.configure(bg=palette["border"])
+        self._mic_frame.configure(bg=palette["bg"])
+        self._mic_badge.configure(bg=palette["bg"], fg=palette["warn_fg"])
+        c = self._mic_canvas
+        c.configure(bg=palette["bg"])
+        c.delete("all")
+        s = self._scale
+        fg = palette["text"]
+        # Capsule body, U-shaped holder, stem and base: a plain microphone glyph.
+        c.create_line(11 * s, 5 * s, 11 * s, 11 * s, width=6 * s, capstyle="round", fill=fg)
+        c.create_arc(
+            6 * s,
+            4 * s,
+            16 * s,
+            15 * s,
+            start=180,
+            extent=180,
+            style="arc",
+            width=1.6 * s,
+            outline=fg,
+        )
+        c.create_line(11 * s, 15 * s, 11 * s, 18.5 * s, width=1.6 * s, fill=fg)
+        c.create_line(8 * s, 18.5 * s, 14 * s, 18.5 * s, width=1.6 * s, fill=fg)
+
+    def _on_mic_click(self) -> None:
+        # Opening or closing the microphone takes 0.2-0.5s; keep the Tk thread free.
+        threading.Thread(
+            target=lambda: self._actions.dispatch("toggle_recording"), daemon=True
+        ).start()
+
+    def _on_mic_badge_click(self) -> None:
+        self._mic_handled_text = self._latest_snapshot.accumulated_text.strip()
+        self._on_click_edit()
+
+    def _set_mic_hover(self, value: bool) -> None:
+        self._mic_hover = value
+        self._apply_mic_alpha()
+
+    def _apply_mic_alpha(self) -> None:
+        if self._mic_win is None or self._config.headless:
+            return
+        alpha = IDLE_BUTTON_HOVER_ALPHA if self._mic_hover else IDLE_BUTTON_ALPHA
+        try:
+            self._mic_win.attributes("-alpha", alpha)
+        except Exception:
+            pass
+
+    def _sync_mic_button(self, snap: UIStateSnapshot) -> None:
+        if self._mic_win is None:
+            return
+        if self._mic_theme != self._config.theme:
+            self._style_mic_button()
+        want = should_show_idle_button(
+            snap,
+            enabled=self._config.idle_button,
+            bar_shown=self._is_shown,
+            bar_mapped=self._bar_mapped,
+        )
+        badge = idle_button_badge(snap, self._mic_handled_text) if want else 0
+        if badge != self._mic_badge_count:
+            self._mic_badge_count = badge
+            if badge:
+                self._mic_badge.configure(text=str(badge))
+                self._mic_badge.pack(side="left")
+            else:
+                self._mic_badge.pack_forget()
+        if want:
+            self._place_mic_button()
+        if want != self._mic_shown:
+            self._mic_shown = want
+            if self._config.headless:
+                return
+            if want:
+                self._mic_hover = False
+                self._apply_mic_alpha()
+                self._mic_win.deiconify()
+                self._mic_hwnd = get_root_hwnd(self._mic_win)
+                if self._mic_hwnd:
+                    apply_overlay_window_styles(
+                        self._mic_hwnd,
+                        focusable=False,
+                        click_through=False,
+                        dark_mode=bool(resolve_theme(self._config.theme)["dark_mode"]),
+                        round_small=True,
+                    )
+            else:
+                self._mic_win.withdraw()
+
+    def _place_mic_button(self) -> None:
+        bar_x, bar_y, bar_w, bar_h = self._last_bar_geom
+        if bar_w <= 0:
+            return
+        self._mic_win.update_idletasks()
+        w = max(self._px(34), self._mic_win.winfo_reqwidth())
+        h = max(self._px(28), self._mic_win.winfo_reqheight())
+        geom = (bar_x + (bar_w - w) // 2, bar_y + (bar_h - h) // 2, w, h)
+        if geom != self._mic_geom:
+            self._mic_geom = geom
+            self._mic_win.geometry(f"{w}x{h}+{geom[0]}+{geom[1]}")
 
     def _clear_widget_refs(self) -> None:
         self._container = None
@@ -1393,6 +1576,7 @@ class FloatingOverlay:
         self._animate_wave(snap)
         self._apply_visibility(snap)
         fading = self._step_fades()
+        self._sync_mic_button(snap)
         self._update_window_alphas()
         if self._root is not None:
             self._root.after(15 if fading else 33, self._poll_tick)
@@ -1912,6 +2096,11 @@ class FloatingOverlay:
                 pill.bind("<ButtonPress-1>", _select)
 
         def _build(outer, _add_item, _add_sep) -> None:
+            snap = self._latest_snapshot
+            _add_item("   停止錄音" if snap.recording else "   開始錄音", self._on_mic_click)
+            if snap.accumulated_text.strip() and not snap.recording and not self._editing:
+                _add_item("   微調上一筆", self._on_mic_badge_click)
+            _add_sep()
             sub_mark = "✓ " if self._config.show_subtitle else "   "
             prev_mark = "✓ " if self._latest_snapshot.preview_before_copy else "   "
             _add_item("   開啟操作工作台", self._on_click_workbench)

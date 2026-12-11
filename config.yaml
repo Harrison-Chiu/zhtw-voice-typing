@@ -128,6 +128,7 @@ ui:
     subtitle_opacity: 0.92    # 浮動字幕窗平常不透明度（0.25 - 1.00）
     show_subtitle: true       # 是否顯示浮動即時字幕視窗
     subtitle_position: "auto" # 字幕窗位置：auto（上方放得下就放上方，否則下方）/ above / below
+    idle_button: true         # 長條隱藏時留一個小麥克風鈕：點了開始／停止錄音，右上數字是上一筆的候選字數，點數字開「微調」
     hover_ghost_subtitle: true # 滑鼠移近字幕窗時自動淡避透明（穿透不擋操作）
     click_through_subtitle: true  # 字幕區滑鼠穿透（不擋住底下點擊）
     result_hold_sec: 3.5      # 複製完成後停留秒數

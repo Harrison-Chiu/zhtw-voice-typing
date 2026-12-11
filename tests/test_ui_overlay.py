@@ -528,3 +528,30 @@ def test_waiting_for_model_shows_grey_status_not_amber():
     assert _status_only_subtitle(rec_ready) is False
     rec_loading = UIStateSnapshot(phase="recording", recording=True, model_state="loading")
     assert _status_only_subtitle(rec_loading) is True
+
+
+def test_idle_mic_button_shows_only_after_bar_is_gone_and_counts_candidates():
+    from asr_input.ui.events import UIStateSnapshot
+    from asr_input.ui.overlay import idle_button_badge, should_show_idle_button
+
+    idle = UIStateSnapshot(phase="idle", overlay_visible=True)
+    assert should_show_idle_button(idle, enabled=True, bar_shown=False, bar_mapped=False)
+    # Still fading out: the button waits so the two never overlap.
+    assert not should_show_idle_button(idle, enabled=True, bar_shown=False, bar_mapped=True)
+    assert not should_show_idle_button(idle, enabled=True, bar_shown=True, bar_mapped=True)
+    assert not should_show_idle_button(idle, enabled=False, bar_shown=False, bar_mapped=False)
+    hidden = UIStateSnapshot(phase="idle", overlay_visible=False)
+    assert not should_show_idle_button(hidden, enabled=True, bar_shown=False, bar_mapped=False)
+
+    segs = (
+        {"text": "甲", "candidates": [{"start": 0, "end": 1, "text": "甲", "options": ["乙"]}]},
+        {"text": "丙", "candidates": [{"start": 0, "end": 1, "text": "丙", "options": ["丁"]}] * 2},
+    )
+    done = UIStateSnapshot(phase="copied", accumulated_text="甲丙", live_segments=segs)
+    assert idle_button_badge(done, None) == 3
+    # Opened in 微調 from the button: the number goes away for that text.
+    assert idle_button_badge(done, "甲丙") == 0
+    recording = UIStateSnapshot(
+        phase="recording", recording=True, accumulated_text="甲丙", live_segments=segs
+    )
+    assert idle_button_badge(recording, None) == 0
