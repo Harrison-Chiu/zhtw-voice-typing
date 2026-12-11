@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import queue
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -1630,7 +1632,24 @@ class FloatingOverlay:
                 pass
         self._update_window_alphas()
 
-    def _open_context_menu(self, x_root: int, y_root: int) -> None:
+    def _open_themed_popup(
+        self,
+        x_root: int,
+        y_root: int,
+        build: Callable[[Any, Callable[[str, Callable[[], None]], None], Callable[[], None]], None],
+        *,
+        min_width: int = 188,
+        keyboard_nav: bool = False,
+        on_dismiss: Callable[[], None] | None = None,
+    ) -> None:
+        """Open a popup in the overlay's own theme (dark, rounded, Microsoft JhengHei UI).
+
+        Both the right-click menu and the candidate list use this, so neither
+        falls back to the stock Windows menu, which looks out of place next to
+        the bar (Harrison 2026-12-12 on the candidate list: "很原始的設計").
+        `build(outer, add_item, add_sep)` fills the body.  With `keyboard_nav`,
+        Up/Down move the highlight and Enter picks, like the native menu did.
+        """
         if self._root is None:
             return
         import tkinter as tk
@@ -1646,8 +1665,19 @@ class FloatingOverlay:
 
         outer = tk.Frame(popup, bg=palette["bg"], padx=self._px(5), pady=self._px(5))
         outer.pack(fill="both", expand=True, padx=1, pady=1)
+        items: list[tuple[Any, Callable[[], None]]] = []
+        highlighted = [-1]
 
-        def _add_item(text: str, command) -> None:
+        def _highlight(index: int) -> None:
+            for i, (lbl, _fn) in enumerate(items):
+                lbl.configure(bg=palette["menu_hover"] if i == index else palette["bg"])
+            highlighted[0] = index
+
+        def _invoke(fn: Callable[[], None]) -> None:
+            self._close_context_menu()
+            fn()
+
+        def _add_item(text: str, command: Callable[[], None]) -> None:
             lbl = tk.Label(
                 outer,
                 text=text,
@@ -1660,63 +1690,43 @@ class FloatingOverlay:
                 cursor="hand2",
             )
             lbl.pack(fill="x")
-            lbl.bind("<Enter>", lambda _e, w=lbl: w.configure(bg=palette["menu_hover"]))
-            lbl.bind("<Leave>", lambda _e, w=lbl: w.configure(bg=palette["bg"]))
-
-            def _invoke(_e, fn=command) -> None:
-                self._close_context_menu()
-                fn()
-
-            lbl.bind("<ButtonPress-1>", _invoke)
+            index = len(items)
+            items.append((lbl, command))
+            lbl.bind("<Enter>", lambda _e, i=index: _highlight(i))
+            lbl.bind("<Leave>", lambda _e: _highlight(-1))
+            lbl.bind("<ButtonPress-1>", lambda _e, fn=command: _invoke(fn))
 
         def _add_sep() -> None:
             sep = tk.Frame(outer, height=1, bg=palette["border"])
             sep.pack(fill="x", padx=self._px(6), pady=self._px(4))
 
-        sub_mark = "✓ " if self._config.show_subtitle else "   "
-        prev_mark = "✓ " if self._latest_snapshot.preview_before_copy else "   "
-        _add_item("   開啟操作工作台", self._on_click_workbench)
-        _add_item(f"{sub_mark}顯示即時字幕", self._on_menu_toggle_subtitle)
-        _add_item(f"{prev_mark}送出前預覽編輯", self._on_click_preview_toggle)
-        _add_sep()
-        _add_item("   水平置中（維持高度）", self._on_menu_center_h)
-        _add_item("   移至底部中央", self._on_menu_dock_bottom)
-        _add_item("   重設位置（上方中央）", self._on_menu_reset_pos)
-        _add_sep()
+        build(outer, _add_item, _add_sep)
 
-        theme_row = tk.Frame(outer, bg=palette["bg"], padx=self._px(6), pady=self._px(3))
-        theme_row.pack(fill="x")
-        current_theme = self._config.theme
-        for theme_key, theme_label in (("smoke", "深霧"), ("frost", "淺霧"), ("glass", "極簡透")):
-            active = current_theme == theme_key
-            pill = tk.Label(
-                theme_row,
-                text=theme_label,
-                padx=self._px(9),
-                pady=self._px(3),
-                font=("Microsoft JhengHei UI", 8, "bold")
-                if active
-                else ("Microsoft JhengHei UI", 8),
-                bg=palette["surface"] if active else palette["bg"],
-                fg=palette["text"] if active else palette["dim"],
-                cursor="hand2",
-            )
-            pill.pack(side="left", expand=True, fill="x", padx=self._px(2))
-            if not active:
-                pill.bind("<Enter>", lambda _e, w=pill: w.configure(bg=palette["menu_hover"]))
-                pill.bind("<Leave>", lambda _e, w=pill: w.configure(bg=palette["bg"]))
+        def _dismiss(_e=None) -> str:
+            self._close_context_menu()
+            if on_dismiss is not None:
+                on_dismiss()
+            return "break"
 
-            def _select(_e, k=theme_key) -> None:
-                self._close_context_menu()
-                self._on_menu_select_theme(k)
+        if keyboard_nav and items:
 
-            pill.bind("<ButtonPress-1>", _select)
+            def _move(step: int) -> str:
+                _highlight((highlighted[0] + step) % len(items))
+                return "break"
 
-        _add_sep()
-        _add_item("   隱藏浮動條", self._on_menu_hide)
+            def _pick(_e=None) -> str:
+                if 0 <= highlighted[0] < len(items):
+                    _invoke(items[highlighted[0]][1])
+                return "break"
+
+            popup.bind("<Down>", lambda _e: _move(1))
+            popup.bind("<Up>", lambda _e: _move(-1))
+            popup.bind("<Tab>", lambda _e: _move(1))
+            popup.bind("<Return>", _pick)
+            _highlight(0)
 
         popup.update_idletasks()
-        pw = max(self._px(188), popup.winfo_reqwidth())
+        pw = max(self._px(min_width), popup.winfo_reqwidth())
         ph = popup.winfo_reqheight()
         sw = self._root.winfo_screenwidth()
         sh = self._root.winfo_screenheight()
@@ -1741,15 +1751,15 @@ class FloatingOverlay:
             except Exception:
                 focused = None
             if focused is None:
-                self._close_context_menu()
+                _dismiss()
                 return
             try:
                 if focused.winfo_toplevel() is not popup:
-                    self._close_context_menu()
+                    _dismiss()
             except Exception:
-                self._close_context_menu()
+                _dismiss()
 
-        popup.bind("<Escape>", lambda _e: self._close_context_menu())
+        popup.bind("<Escape>", _dismiss)
         popup.bind("<FocusOut>", lambda _e: popup.after(40, _check_focus_out))
 
         if not self._config.headless:
@@ -1768,6 +1778,62 @@ class FloatingOverlay:
             except Exception:
                 pass
             popup.focus_force()
+
+    def _open_context_menu(self, x_root: int, y_root: int) -> None:
+        if self._root is None:
+            return
+        import tkinter as tk
+
+        palette = resolve_theme(self._config.theme)
+
+        def _build(outer, _add_item, _add_sep) -> None:
+            sub_mark = "✓ " if self._config.show_subtitle else "   "
+            prev_mark = "✓ " if self._latest_snapshot.preview_before_copy else "   "
+            _add_item("   開啟操作工作台", self._on_click_workbench)
+            _add_item(f"{sub_mark}顯示即時字幕", self._on_menu_toggle_subtitle)
+            _add_item(f"{prev_mark}送出前預覽編輯", self._on_click_preview_toggle)
+            _add_sep()
+            _add_item("   水平置中（維持高度）", self._on_menu_center_h)
+            _add_item("   移至底部中央", self._on_menu_dock_bottom)
+            _add_item("   重設位置（上方中央）", self._on_menu_reset_pos)
+            _add_sep()
+
+            theme_row = tk.Frame(outer, bg=palette["bg"], padx=self._px(6), pady=self._px(3))
+            theme_row.pack(fill="x")
+            current_theme = self._config.theme
+            for theme_key, theme_label in (
+                ("smoke", "深霧"),
+                ("frost", "淺霧"),
+                ("glass", "極簡透"),
+            ):
+                active = current_theme == theme_key
+                pill = tk.Label(
+                    theme_row,
+                    text=theme_label,
+                    padx=self._px(9),
+                    pady=self._px(3),
+                    font=("Microsoft JhengHei UI", 8, "bold")
+                    if active
+                    else ("Microsoft JhengHei UI", 8),
+                    bg=palette["surface"] if active else palette["bg"],
+                    fg=palette["text"] if active else palette["dim"],
+                    cursor="hand2",
+                )
+                pill.pack(side="left", expand=True, fill="x", padx=self._px(2))
+                if not active:
+                    pill.bind("<Enter>", lambda _e, w=pill: w.configure(bg=palette["menu_hover"]))
+                    pill.bind("<Leave>", lambda _e, w=pill: w.configure(bg=palette["bg"]))
+
+                def _select(_e, k=theme_key) -> None:
+                    self._close_context_menu()
+                    self._on_menu_select_theme(k)
+
+                pill.bind("<ButtonPress-1>", _select)
+
+            _add_sep()
+            _add_item("   隱藏浮動條", self._on_menu_hide)
+
+        self._open_themed_popup(x_root, y_root, _build)
 
     def _on_context_menu(self, event) -> None:
         if self._root is None or self._config.headless:
@@ -1871,31 +1937,40 @@ class FloatingOverlay:
         widget.bind("<Tab>", self._next_candidate)
 
     def _show_candidates(self, tag: str, event: Any = None) -> str:
-        import tkinter as tk
-
         widget = self._edit_text
         rng = widget.tag_ranges(tag)
         if not rng:
             return "break"
         start, end = rng[0], rng[1]
         original = widget.get(start, end)
-        menu = tk.Menu(widget, tearoff=0)
-        for opt in self._edit_candidates.get(tag, []):
-            label = opt if opt else "（刪除）"
-            menu.add_command(label=label, command=lambda o=opt: self._apply_candidate(tag, o))
-        menu.add_separator()
-        menu.add_command(label=f"保留「{original}」", command=lambda: self._drop_candidate(tag))
+        options = list(self._edit_candidates.get(tag, []))
         if event is not None and getattr(event, "x_root", None) is not None:
             x, y = event.x_root, event.y_root
         else:
             bbox = widget.bbox(start) or (0, 0, 0, 0)
             x = widget.winfo_rootx() + bbox[0]
             y = widget.winfo_rooty() + bbox[1] + bbox[3]
-        try:
-            menu.tk_popup(x, y)
-        finally:
-            menu.grab_release()
+
+        def _build(_outer, add_item, add_sep) -> None:
+            for opt in options:
+                add_item(opt if opt else "（刪除）", lambda o=opt: self._apply_candidate(tag, o))
+            add_sep()
+            add_item(f"保留「{original}」", lambda: self._drop_candidate(tag))
+
+        self._open_themed_popup(
+            x,
+            y,
+            _build,
+            min_width=120,
+            keyboard_nav=True,
+            on_dismiss=self._refocus_edit_text,
+        )
         return "break"
+
+    def _refocus_edit_text(self) -> None:
+        if self._edit_text is not None and self._editing:
+            with contextlib.suppress(Exception):
+                self._edit_text.focus_force()
 
     def _apply_candidate(self, tag: str, option: str) -> None:
         widget = self._edit_text

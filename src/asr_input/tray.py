@@ -196,6 +196,40 @@ def _silent_notify(icon: pystray.Icon | None, message: str, title: str = "") -> 
     )
 
 
+class _StallProbe:
+    """Measure how long other Python threads cannot run while the model loads.
+
+    The hotkey hook callback needs the GIL.  If loading holds it for long
+    stretches (suspected only right after a reboot, when imports read cold
+    files), presses during loading may be missed.  Warm load measured
+    2026-12-12: longest stall 0.10s.  This records the real value per launch.
+    """
+
+    def __init__(self, interval: float = 0.02) -> None:
+        self._interval = interval
+        self._stop = threading.Event()
+        self._max_stall = 0.0
+        self._long_stalls = 0
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        last = time.perf_counter()
+        while not self._stop.wait(self._interval):
+            now = time.perf_counter()
+            stall = now - last - self._interval
+            if stall > self._max_stall:
+                self._max_stall = stall
+            if stall > 0.3:
+                self._long_stalls += 1
+            last = now
+
+    def stop(self) -> tuple[float, int]:
+        self._stop.set()
+        self._thread.join(timeout=1.0)
+        return max(0.0, self._max_stall), self._long_stalls
+
+
 class TrayApp:
     def __init__(self, startup_mode: str = "manual") -> None:
         if startup_mode not in {"manual", "autostart"}:
@@ -504,6 +538,7 @@ class TrayApp:
         vad_sec = time.perf_counter() - t0
         print("VAD 模型載入完成!", flush=True)
 
+        audio_sec = self._prewarm_audio_backend()
         self._recording = self._build_recording_session()
         self._capture_ready = True
         recovery_effects = self._restore_pending_jobs()
@@ -515,6 +550,7 @@ class TrayApp:
         )
         print(
             f"[計時] {torch_note} / 載 CPU VAD（{self._vad_backend}）: {vad_sec:.1f}s / "
+            f"音訊驅動初始化: {audio_sec:.1f}s / "
             f"可錄音就緒: {ready_sec:.1f}s / Whisper: 尚未載入",
             flush=True,
         )
@@ -532,6 +568,27 @@ class TrayApp:
         )
         self._execute_effects(self._startup_effects(recovery_effects))
         self._listen_hotkey()
+
+    @staticmethod
+    def _prewarm_audio_backend() -> float:
+        """Initialize PortAudio before announcing that recording is ready.
+
+        `import sounddevice` runs `Pa_Initialize`, which enumerates every audio
+        device.  Done lazily on the first hotkey press, that cost lands between
+        the press and the first captured frame, and speech in that gap is lost.
+        Right after a reboot it is suspected to take several seconds (the first
+        recordings of 2026-10-14, 12-10 and 12-12 began mid-speech; the warm
+        cost measured 2026-12-12 is 0.3s).  A failure here is not fatal: the
+        first recording reports the real microphone error.
+        """
+        t0 = time.perf_counter()
+        try:
+            import sounddevice as sd
+
+            sd.query_devices()
+        except Exception as exc:
+            print(f"音訊驅動預先初始化失敗（第一次錄音時再試）：{exc}", flush=True)
+        return time.perf_counter() - t0
 
     def _startup_effects(self, recovery_effects: tuple[Effect, ...]) -> tuple[Effect, ...]:
         effects = list(recovery_effects)
@@ -736,7 +793,11 @@ class TrayApp:
         self._refresh_state()
         self._maybe_start_live_transcription()
         self._start_capture_watchdog()
-        print("錄音中；再按一次快捷鍵結束", flush=True)
+        open_sec = time.monotonic() - self._capture_started_at
+        print(
+            f"錄音中（{datetime.now():%H:%M:%S}，開麥克風 {open_sec:.2f}s）；再按一次快捷鍵結束",
+            flush=True,
+        )
 
     def _on_cancel_capture(self, icon, item) -> None:
         if self._closing:
@@ -807,9 +868,15 @@ class TrayApp:
                 self._captured_jobs.append((result, live_transcriber, generation))
                 start_finalizer = not self._finalizer_running
                 self._finalizer_running = True
+            first_frame_delay = getattr(result, "first_frame_delay_sec", None)
+            first_frame = (
+                f"，按下到第一筆音訊 {first_frame_delay:.2f}s"
+                if first_frame_delay is not None
+                else ""
+            )
             print(
-                f"錄音完成：{result.duration_sec:.1f}s，正在保存並排隊 "
-                f"({len(result.segments)} 個語音片段)",
+                f"錄音完成（{datetime.now():%H:%M:%S}）：{result.duration_sec:.1f}s，正在保存並排隊 "
+                f"({len(result.segments)} 個語音片段{first_frame})",
                 flush=True,
             )
             if not result.segments:
@@ -993,6 +1060,8 @@ class TrayApp:
                 persist_audio=self._recovery_enabled or self._logging_mode != "off",
                 metadata={
                     "callback_count": result.callback_count,
+                    "stream_open_sec": getattr(result, "stream_open_sec", None),
+                    "first_frame_delay_sec": getattr(result, "first_frame_delay_sec", None),
                     "asr_config": self._config.get("asr", {}),
                     "vad_config": self._config.get("vad", {}),
                     "streaming_config": self._config.get("streaming", {}),
@@ -1086,10 +1155,12 @@ class TrayApp:
     def _load_model(self, generation: int) -> None:
         self._model_load_started_at = time.monotonic()
         self._start_model_status_timer()
+        stall_probe = _StallProbe()
         try:
             print("背景載入 Whisper 模型中...", flush=True)
             self._engine.load()
         except Exception as exc:
+            stall_probe.stop()
             message = f"{type(exc).__name__}: {exc}"
             with self._lock:
                 self._lifecycle.model_failed(generation, message)
@@ -1102,7 +1173,12 @@ class TrayApp:
             effects = self._lifecycle.model_ready(generation)
         load_sec = self._model_load_elapsed()
         self._stop_model_status_timer()
-        print(f"Whisper 模型載入完成 [計時] {load_sec:.1f}s", flush=True)
+        max_stall, long_stalls = stall_probe.stop()
+        print(
+            f"Whisper 模型載入完成 [計時] {load_sec:.1f}s"
+            f"（載入期間 Python 執行緒最長停頓 {max_stall:.2f}s，超過 0.3s 共 {long_stalls} 次）",
+            flush=True,
+        )
         self._refresh_state()
         self._execute_effects(effects)
 

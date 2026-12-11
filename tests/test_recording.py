@@ -191,3 +191,28 @@ def test_stream_stop_failure_still_closes_and_releases_the_session():
     assert session.recording is False
     assert session._stream is None
     session.begin()
+
+
+def test_capture_records_delay_until_first_audio_frame(monkeypatch):
+    """Speech before the first frame is lost, so the delay must be recorded (2026-12-12)."""
+    import asr_input.recording as recording_module
+
+    clock = iter([100.0, 102.5])
+    monkeypatch.setattr(recording_module.time, "monotonic", lambda: next(clock))
+    session, _ = make_session(sample_rate=16000)
+
+    session.begin()
+    session.feed(np.array([0.1, 0.2], dtype=np.float32))
+    session.feed(np.array([0.3], dtype=np.float32))
+    result = session.stop()
+
+    assert result.first_frame_delay_sec == pytest.approx(2.5)
+    # begin() opens no stream, so there is no stream-open time to report.
+    assert result.stream_open_sec is None
+
+
+def test_capture_without_frames_has_no_first_frame_delay():
+    session, _ = make_session(sample_rate=16000)
+    session.begin()
+    result = session.stop()
+    assert result.first_frame_delay_sec is None

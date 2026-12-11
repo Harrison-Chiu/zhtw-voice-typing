@@ -3,6 +3,11 @@
 倒序，一條一行；括號內 `(hash)` 可用 `git show <hash>` 看細節。
 本檔只記「已完成」；待辦見 `TODO.md`。
 
+## 2026-12-12
+
+- fix(tray): 啟動時先初始化音訊驅動（PortAudio）再宣告可錄音；log 與 `jobs.metadata_json` 記開麥克風秒數、按下到第一筆音訊秒數，模型載入完成時記 Python 最長停頓。起因是開機後第一次錄音丟掉開頭（`TODO.md` 第 32 項），原因待下次冷開機的 log 確認 (pending)
+- fix(overlay): 候選字選單改用跟右鍵選單同一套自訂深色選單（原本是 Windows 原生選單），方向鍵／Enter 可選 (pending)
+
 ## 2026-12-09
 
 - feat(B9): 候選字（D34）：beam 的其他假設跟採用文字不同處標成候選，微調框畫底線可點選、錄完字幕窗提示「N 處可能聽錯」、工作台明細可直接改 Final、歷史可篩「有候選字」；`scripts/candidate_usage.py` 統計使用情形。GPU 成本 p50 0.23%、p95 9.72%，文字與退回不變，預設開 (b953b9a, 7dc8702, 1f0c702, 57176f1, 7c9a9ec, 08de7e6, 2878511)

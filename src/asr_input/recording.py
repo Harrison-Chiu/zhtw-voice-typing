@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -44,6 +45,11 @@ class CaptureResult:
     sample_rate: int
     received_frames: int
     callback_count: int
+    # Seconds from the start request until the stream was open, and until the
+    # first audio frame arrived.  Audio spoken before the first frame is not in
+    # `audio`, so a large value here means the start of the speech was lost.
+    stream_open_sec: float | None = None
+    first_frame_delay_sec: float | None = None
 
     @property
     def duration_sec(self) -> float:
@@ -108,6 +114,9 @@ class RecordingSession:
         self._callback_count = 0
         self._samples_since_level = 0
         self._last_adc_end: float | None = None
+        self._began_at: float | None = None
+        self._first_frame_at: float | None = None
+        self._stream_open_sec: float | None = None
 
     @property
     def recording(self) -> bool:
@@ -126,9 +135,11 @@ class RecordingSession:
 
     def start(self) -> None:
         """Open the configured microphone stream."""
+        requested_at = time.monotonic()
         import sounddevice as sd
 
         self.begin()
+        self._began_at = requested_at
         try:
             self._stream = sd.InputStream(
                 samplerate=self._sample_rate,
@@ -138,6 +149,7 @@ class RecordingSession:
                 blocksize=self._blocksize,
             )
             self._stream.start()
+            self._stream_open_sec = time.monotonic() - requested_at
         except Exception:
             self._recording = False
             self._stream = None
@@ -156,6 +168,9 @@ class RecordingSession:
         self._callback_count = 0
         self._samples_since_level = 0
         self._last_adc_end = None
+        self._began_at = time.monotonic()
+        self._first_frame_at = None
+        self._stream_open_sec = None
         self._segmenter.reset()
         self._recording = True
 
@@ -201,6 +216,8 @@ class RecordingSession:
                 self._last_adc_end = adc_time + len(flat) / self._sample_rate
             else:
                 self._last_adc_end = None
+            if self._first_frame_at is None:
+                self._first_frame_at = time.monotonic()
             self._chunks.append(flat)
             self._received_frames += len(flat)
             self._callback_count += 1
@@ -286,6 +303,12 @@ class RecordingSession:
                 sample_rate=self._sample_rate,
                 received_frames=self._received_frames,
                 callback_count=self._callback_count,
+                stream_open_sec=self._stream_open_sec,
+                first_frame_delay_sec=(
+                    self._first_frame_at - self._began_at
+                    if self._first_frame_at is not None and self._began_at is not None
+                    else None
+                ),
             )
 
     def _audio_callback(self, indata: np.ndarray, frames: int, time_info, status) -> None:
