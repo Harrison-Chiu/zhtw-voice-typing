@@ -36,7 +36,6 @@ DEFAULT_FILES = [
     "docs/faster-whisper-source-map.md",
     "docs/vad-experiment-plan.md",
     "docs/macos-port-plan.md",
-    "docs/index-html-gaps.md",
     "docs/error-labels-plan.md",
     "README.md",
     "experiments/README.md",

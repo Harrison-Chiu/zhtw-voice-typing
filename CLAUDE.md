@@ -32,7 +32,7 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 ```
 
 注意：首次 `import torch` 需要 30-60 秒載入 CUDA，這是正常的。
-模型首次載入會從 HuggingFace 下載約 3.4GB，之後有快取。
+模型首次載入會從 HuggingFace 下載權重，預設的 large-v3-turbo 約 1.6GB（〔實測 2026-12-12〕本機 HF 快取資料夾大小；舊寫的 3.4GB 是預設引擎還是 Qwen 時的數字〔推測〕），之後有快取。
 
 ## 階段收尾流程
 
@@ -94,11 +94,9 @@ uv run python scripts/build_log_viewer.py --serve  # 產生 log 檢視器 + 啟�
 | `docs/vad-experiment-plan.md` | C 線 E0–E6 實驗與取代 Silero 的 gate | — |
 | `docs/macos-port-plan.md` | G 線 macOS 障礙清單、解法路線與待驗證未知數 | — |
 | `docs/source-families-plan.md` | H 線來源家族（錯誤相關性分群）的目的、現況、方法草案與驗證方式 | 狀態與定案（→roadmap） |
-| `docs/index-html-gaps.md` | `docs/index.html` 與現況的落差清單（F 線翻新前的輸入） | — |
 | `docs/night-plan-*.md` | 2026-10-13 以前夜間自動任務的計畫（歷史快照） | 現況（→roadmap） |
 | `docs/nightly/YYYY-MM-DD_主題/` | 自動任務的 `plan.md`、`progress.md`、`report.md`（見下方「自動任務」） | 現況（→roadmap）、決策（→decisions） |
 | `README.md` | 人類上手：是什麼、怎麼裝、怎麼跑 | 會漂移的細節（架構、config 範例、功能清單）→ 改放連結 |
-| `docs/index.html` | 對外展示的完整互動版（**待翻新**，見 TODO） | — |
 | `experiments/README.md` | 實驗腳本說明，以及 clone 後為何看不到結果檔 | — |
 | `pyproject.toml`（＋`uv.lock`） | 依賴、Python 版本、build 設定、ruff 與 pytest 設定 | — |
 | `config.yaml` | 參數預設值；各參數的說明寫在該檔註解 | — |

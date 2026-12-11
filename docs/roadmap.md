@@ -590,13 +590,11 @@ AssemblyAI（`assemblyai/universal-3-6-pro`，ZDR），算本機輸出和雲端�
 狀態：規格 `needs-decision`／執行 `deferred`，確定公開或給其他人使用時啟動。
 
 範圍：LICENSE、版本統一、CI、乾淨 Windows 安裝 smoke test、Windows/NVIDIA/CUDA 相容性
-檢查、首次模型下載與失敗重試、portable onedir、升級時保留使用者設定、發布/開發設定分離，
-以及 `docs/index.html` 翻新。
+檢查、首次模型下載與失敗重試、portable onedir、升級時保留使用者設定、發布/開發設定分離。
 
-`docs/index.html` 停在 v0.1.0（最後更新 2026-06-18），落差已盤點於
-[`docs/index-html-gaps.md`](index-html-gaps.md)：預設引擎、OpenCC 模式、config 範例與
-「後續計畫」都與現況不符，串流／Tray／history／評測基礎完全沒提到。翻新時要一併決定
-它與 `README.md`／`CLAUDE.md` 的職責邊界，否則會再生出一份會漂移的架構抄本。
+對外介紹只由 `README.md` 負責。原本的 `docs/index.html`（停在 2026-06-18，預設引擎仍寫 Qwen）與落差清單
+`docs/index-html-gaps.md` 已於 2026-12-12 刪除：沒開 GitHub Pages、README 沒連到它〔實測 2026-12-12〕，
+助手建議刪除、改由 README 介紹，Harrison 回「刪」〔Harrison 2026-12-12〕。要找原檔用 `git log -- docs/index.html`。
 
 公開版仍以 faster-whisper 為預設；Qwen 與預設停用的 OpenRouter adapter 是否納入正式安裝，
 發布前依實際 import/打包稽核決定，或以額外 dependency group 隔離。模型快取、
