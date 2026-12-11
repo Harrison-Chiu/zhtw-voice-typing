@@ -36,6 +36,21 @@ BAR_WIDTH = 380  # fits the widest state (status + waveform + mic + 取消) so n
 SUBTITLE_WIDTH = 462
 SUBTITLE_PADX = 12
 STATUS_WIDTH_CHARS = 15
+# Bar buttons (mic, 取消, 複製, 微調): one height and one gap for all, text one size.
+BUTTON_HEIGHT = 22
+BUTTON_GAP = 4
+BUTTON_PADX = 10
+BUTTON_FONT = ("Microsoft JhengHei UI", 9)
+# Corner radii. The window corners come from Windows (DWM): 8px in pill style,
+# 4px in bar style. Buttons follow Windows 11's own pairing, 8px for windows and
+# 4px for controls inside them (learn.microsoft.com, "Geometry in Windows 11");
+# Apple's rule for nested shapes (inner radius = outer radius - inset) points the
+# same way: smaller than the window's. Harrison picked this over capsule buttons
+# from side-by-side screenshots on 2026-12-12 (TODO.md item 27).
+BUTTON_RADIUS = {"pill": 4, "bar": 2}
+# Space between the bar edge and the buttons, the same on top, bottom and right.
+BAR_INSET = {"pill": 6, "bar": 5}
+GRIP_LEFT_PAD = 3
 # Show/hide fades. Exit shorter than entry, eased in (accelerating) vs eased out
 # (decelerating): the common UI motion convention; values tuned by feel, not measured.
 FADE_IN_SEC = 0.15
@@ -60,7 +75,11 @@ OVERLAY_THEMES: dict[str, dict[str, Any]] = {
         "earlier": "#64748B",
         "latest": "#0F172A",
         "status": "#64748B",
+        "btn_bg": "#E2E8F0",
         "btn_hover": "#CBD5E1",
+        "cancel_text": "#DC2626",
+        "rec_bg": "#E5484D",
+        "rec_hover": "#D93A40",
         "menu_hover": "#E2E8F0",
         "cancel_bg": "#FEE2E2",
         "cancel_fg": "#B91C1C",
@@ -90,7 +109,11 @@ OVERLAY_THEMES: dict[str, dict[str, Any]] = {
         "earlier": "#94A3B8",
         "latest": "#F8FAFC",
         "status": "#94A3B8",
-        "btn_hover": "#313C50",
+        "btn_bg": "#283143",
+        "btn_hover": "#354157",
+        "cancel_text": "#FCA5A5",
+        "rec_bg": "#E5484D",
+        "rec_hover": "#F05A5F",
         "menu_hover": "#2A3446",
         "cancel_bg": "#4A1D24",
         "cancel_fg": "#FECACA",
@@ -120,7 +143,11 @@ OVERLAY_THEMES: dict[str, dict[str, Any]] = {
         "earlier": "#64748B",
         "latest": "#0F172A",
         "status": "#64748B",
-        "btn_hover": "#CBD5E1",
+        "btn_bg": "#E8EDF3",
+        "btn_hover": "#D5DDE7",
+        "cancel_text": "#DC2626",
+        "rec_bg": "#E5484D",
+        "rec_hover": "#D93A40",
         "menu_hover": "#E2E8F0",
         "cancel_bg": "#FEE2E2",
         "cancel_fg": "#B91C1C",
@@ -534,7 +561,6 @@ class FloatingOverlay:
         self._editing = False
         self._pinned = False
         self._mic_canvas: Any = None
-        self._mic_color: str | None = None
         self._mic_handled_text: str | None = None
         self._persistent_idle = False
         self._tick = 0
@@ -783,48 +809,46 @@ class FloatingOverlay:
 
     # --- Mic cell in the bar --------------------------------------------
 
-    def _draw_mic(self, color: str, bg: str) -> None:
-        """A plain microphone glyph (capsule, U-shaped holder, stem, base), centered."""
-        c = self._mic_canvas
-        if c is None or (color, bg) == self._mic_color:
-            return
-        self._mic_color = (color, bg)
-        c.configure(bg=bg)
-        c.delete("all")
-        s = self._scale
-        cx = int(c.cget("width")) / 2.0
-        top = (int(c.cget("height")) - 13 * s) / 2.0
-        c.create_line(
-            cx, top + 2 * s, cx, top + 5.5 * s, width=4.4 * s, capstyle="round", fill=color
-        )
-        c.create_arc(
-            cx - 4 * s,
-            top + 0.8 * s,
-            cx + 4 * s,
-            top + 9.5 * s,
-            start=180,
-            extent=180,
-            style="arc",
-            width=1.3 * s,
-            outline=color,
-        )
-        c.create_line(cx, top + 9.5 * s, cx, top + 12 * s, width=1.3 * s, fill=color)
-        c.create_line(
-            cx - 2.5 * s, top + 12 * s, cx + 2.5 * s, top + 12 * s, width=1.3 * s, fill=color
-        )
+    def _button_colors(self, kind: str, palette: dict[str, Any]) -> dict[str, str]:
+        """Colours of the bar's rounded buttons. 取消 is a plain button with red text
+        that fills red only on hover; the mic fills red while recording, so the bar
+        carries one red block at most (before 2026-12-12 the dot, the mic glyph and
+        a maroon 取消 block were three reds side by side)."""
+        base = {
+            "outer": palette["bg"],
+            "bg": palette["btn_bg"],
+            "fg": palette["text"],
+            "hover_bg": palette["btn_hover"],
+            "hover_fg": palette["text"],
+        }
+        if kind == "cancel":
+            base.update(
+                fg=palette["cancel_text"],
+                hover_bg=palette["cancel_bg"],
+                hover_fg=palette["cancel_fg"],
+            )
+        elif kind == "mic_rec":
+            base.update(
+                bg=palette["rec_bg"],
+                fg="#FFFFFF",
+                hover_bg=palette["rec_hover"],
+                hover_fg="#FFFFFF",
+            )
+        return base
+
+    def _button_radius(self) -> float:
+        return self._px(BUTTON_RADIUS[resolve_style(self._config.style)])
 
     def _size_action_slot(self) -> None:
         """Fix the slot to the widest button set it ever holds: 複製 + 「微調 99」."""
-        gap = self._px(3)
-        self._btn_edit.configure(text="微調 99")
-        self._slot_frame.update_idletasks()
+        gap = self._px(BUTTON_GAP)
+        self._btn_edit.set_text("微調 99")
         widest = max(
             self._btn_cancel.winfo_reqwidth(),
             self._btn_copy.winfo_reqwidth() + gap + self._btn_edit.winfo_reqwidth(),
         )
-        self._btn_edit.configure(text="微調")
-        height = max(self._btn_cancel.winfo_reqheight(), int(self._mic_canvas.cget("height")))
-        self._slot_frame.configure(width=widest, height=height)
+        self._btn_edit.set_text("微調")
+        self._slot_frame.configure(width=widest, height=self._px(BUTTON_HEIGHT))
         self._slot_frame.pack_propagate(False)
 
     def _measure_min_bar_width(self) -> None:
@@ -834,7 +858,7 @@ class FloatingOverlay:
         BAR_WIDTH alone was 380 on one setup and needed 400 on another)."""
         self._header.update_idletasks()
         parts = [
-            self._grip_lbl.winfo_reqwidth() + self._px(4),
+            self._grip_lbl.winfo_reqwidth() + self._px(GRIP_LEFT_PAD + 4),
             self._dot_canvas.winfo_reqwidth() + self._px(5),
             self._status_lbl.winfo_reqwidth(),
             self._wave_canvas.winfo_reqwidth() + self._px(12),
@@ -842,18 +866,14 @@ class FloatingOverlay:
         ]
         self._min_bar_w = sum(parts) + 2 * int(self._container.cget("padx")) + 2
 
-    def _set_mic_hover(self, value: bool) -> None:
-        self._mic_hover = value
-        self._update_mic_cell(self._latest_snapshot)
-
     def _update_mic_cell(self, snap: UIStateSnapshot) -> None:
         if self._mic_canvas is None:
             return
         palette = resolve_theme(self._config.theme)
-        bg = palette["btn_hover"] if self._mic_hover else palette["surface"]
-        # Red while recording: the same button stops it.
-        color = PHASE_COLORS["recording"] if snap.recording else palette["text"]
-        self._draw_mic(color, bg)
+        # Filled red while recording: the same button stops it.
+        self._mic_canvas.set_colors(
+            **self._button_colors("mic_rec" if snap.recording else "plain", palette)
+        )
 
     def _on_mic_click(self) -> None:
         # Opening or closing the microphone takes 0.2-0.5s; keep the Tk thread free.
@@ -901,7 +921,8 @@ class FloatingOverlay:
 
     def _build_widgets(self, root, subtitle_win, tk) -> None:
         palette = resolve_theme(self._config.theme)
-        self._container = tk.Frame(root, bg=palette["bg"], padx=self._px(10), pady=self._px(6))
+        inset = self._px(BAR_INSET[resolve_style(self._config.style)])
+        self._container = tk.Frame(root, bg=palette["bg"], padx=inset, pady=inset)
         self._container.pack(fill="both", expand=True, padx=1, pady=1)
         self._bind_drag(self._container)
 
@@ -921,7 +942,7 @@ class FloatingOverlay:
             font=("Microsoft JhengHei UI", 8),
             cursor="fleur",
         )
-        self._grip_lbl.pack(side="left", padx=(0, self._px(4)))
+        self._grip_lbl.pack(side="left", padx=(self._px(GRIP_LEFT_PAD), self._px(4)))
         self._bind_drag(self._grip_lbl)
         self._grip_lbl.bind("<Double-Button-1>", lambda _e: self._on_menu_center_h())
 
@@ -971,65 +992,61 @@ class FloatingOverlay:
             self._wave_bars.append(bar)
         self._bind_drag(self._wave_canvas)
 
-        # Right side: [mic][slot].  The slot has a fixed size and its buttons start
-        # at its left edge, so the mic and the first button never move between
-        # states (before 2026-12-12 the mic jumped by up to 107px; Harrison:
-        # 「現在麥克風會動的話點錯的機率會有問題」).
+        # Right side: [slot][mic]. The mic is always there, so it sits at the right
+        # edge (Harrison 2026-12-12:「它是一個會持續存在的嘛，所以它應該要靠右邊嘛」);
+        # the slot has a fixed size and its buttons hug the mic from the right, so
+        # neither the mic nor the bar width moves between states (before 2026-12-12
+        # the mic jumped by up to 107px; Harrison:「現在麥克風會動的話點錯的機率會有問題」).
         self._action_frame = tk.Frame(self._header, bg=palette["bg"])
         self._action_frame.pack(side="right", padx=(self._px(6), 0))
         self._slot_frame = tk.Frame(self._action_frame, bg=palette["bg"])
 
-        btn_style = {
-            "bg": palette["surface"],
-            "fg": palette["text"],
-            "activebackground": palette["btn_hover"],
-            "activeforeground": palette["text"],
-            "relief": "flat",
-            "bd": 0,
-            "padx": self._px(6),
-            "pady": self._px(1),
-            "font": ("Microsoft JhengHei UI", 8),
-            "cursor": "hand2",
+        from asr_input.ui.round_button import RoundButton
+
+        btn_kw = {
+            "height": self._px(BUTTON_HEIGHT),
+            "scale": self._scale,
+            "radius": self._button_radius(),
+            "font": BUTTON_FONT,
+            "padx": self._px(BUTTON_PADX),
         }
-        self._btn_cancel = tk.Button(
+        self._btn_cancel = RoundButton(
             self._slot_frame,
             text="取消",
             command=self._on_click_cancel,
-            **{
-                **btn_style,
-                "bg": palette["cancel_bg"],
-                "fg": palette["cancel_fg"],
-                "activebackground": palette["cancel_hover"],
-                "activeforeground": palette["cancel_fg"],
-            },
+            colors=self._button_colors("cancel", palette),
+            **btn_kw,
         )
-        self._btn_copy = tk.Button(
-            self._slot_frame, text="複製", command=self._on_click_copy, **btn_style
+        self._btn_copy = RoundButton(
+            self._slot_frame,
+            text="複製",
+            command=self._on_click_copy,
+            colors=self._button_colors("plain", palette),
+            **btn_kw,
         )
-        self._btn_edit = tk.Button(
-            self._slot_frame, text="微調", command=self._on_mic_badge_click, **btn_style
+        self._btn_edit = RoundButton(
+            self._slot_frame,
+            text="微調",
+            command=self._on_mic_badge_click,
+            colors=self._button_colors("plain", palette),
+            **btn_kw,
         )
-        # Mic button: first of the action buttons, same filled look, so recording
-        # can be started and stopped with the mouse (Harrison 2026-12-12: it belongs
-        # left of 取消, as a button with a background).
-        self._btn_cancel.update_idletasks()
-        self._mic_canvas = tk.Canvas(
+        for btn in (self._btn_cancel, self._btn_copy, self._btn_edit):
+            btn.bind("<Button-3>", self._on_context_menu)
+        # Mic button: same filled look as the others, square, so recording can be
+        # started and stopped with the mouse.
+        self._mic_canvas = RoundButton(
             self._action_frame,
-            width=self._px(26),
-            height=max(self._px(18), self._btn_cancel.winfo_reqheight()),
-            bg=palette["surface"],
-            highlightthickness=0,
-            cursor="hand2",
+            icon="mic",
+            command=self._on_mic_click,
+            colors=self._button_colors("plain", palette),
+            width=self._px(BUTTON_HEIGHT),
+            **btn_kw,
         )
-        self._mic_canvas.bind("<ButtonRelease-1>", lambda _e: self._on_mic_click())
         self._mic_canvas.bind("<Button-3>", self._on_context_menu)
-        self._mic_canvas.bind("<Enter>", lambda _e: self._set_mic_hover(True))
-        self._mic_canvas.bind("<Leave>", lambda _e: self._set_mic_hover(False))
-        self._mic_hover = False
-        self._mic_color = None
-        self._mic_canvas.pack(side="left", padx=(0, self._px(3)))
+        self._mic_canvas.pack(side="right")
         self._size_action_slot()
-        self._slot_frame.pack(side="left")
+        self._slot_frame.pack(side="right", padx=(0, self._px(BUTTON_GAP)))
 
         # --- Alert banner (hidden unless warning/error) ---
         self._alert_lbl = tk.Label(
@@ -1293,14 +1310,18 @@ class FloatingOverlay:
             return
         palette = resolve_theme(self._config.theme)
         style = resolve_style(self._config.style)
-        is_pill = style == "pill"
 
         self._root.configure(bg=palette["border"])
         self._container.configure(
             bg=palette["bg"],
-            padx=self._px(13 if is_pill else 10),
-            pady=self._px(6 if is_pill else 5),
+            # Same inset on the right as on top and bottom, so the mic sits evenly
+            # in the bar's corner; the left side adds GRIP_LEFT_PAD before the grip.
+            padx=self._px(BAR_INSET[style]),
+            pady=self._px(BAR_INSET[style]),
         )
+        # A Frame does not re-request its size when only its padding changes; re-pack
+        # a child so the bar's requested width follows the new inset.
+        self._header.pack_configure(fill="x")
         self._measure_min_bar_width()
         self._header.configure(bg=palette["bg"])
         self._grip_lbl.configure(bg=palette["bg"], fg=palette["dim"])
@@ -1311,21 +1332,16 @@ class FloatingOverlay:
         self._slot_frame.configure(bg=palette["bg"])
         self._alert_lbl.configure(wraplength=self._px(max(220, self._config.max_width - 36)))
 
-        common_btn = {
-            "bg": palette["surface"],
-            "fg": palette["text"],
-            "activebackground": palette["btn_hover"],
-            "activeforeground": palette["text"],
-        }
-        self._btn_cancel.configure(
-            bg=palette["cancel_bg"],
-            fg=palette["cancel_fg"],
-            activebackground=palette["cancel_hover"],
-            activeforeground=palette["cancel_fg"],
-        )
-        self._btn_copy.configure(**common_btn)
-        self._btn_edit.configure(**common_btn)
-        self._mic_color = None  # redraw the mic button in the new theme
+        radius = self._button_radius()
+        for btn, kind in (
+            (self._btn_cancel, "cancel"),
+            (self._btn_copy, "plain"),
+            (self._btn_edit, "plain"),
+        ):
+            btn.set_radius(radius)
+            btn.set_colors(**self._button_colors(kind, palette))
+        self._mic_canvas.set_radius(radius)
+        self._update_mic_cell(self._latest_snapshot)
 
         self._edit_frame.configure(bg=palette["surface"])
         self._edit_hint.configure(bg=palette["surface"], fg=palette["dim"])
@@ -1588,13 +1604,14 @@ class FloatingOverlay:
         for btn in (self._btn_cancel, self._btn_copy, self._btn_edit):
             btn.pack_forget()
 
+        # Packed from the right, next to the mic: [複製][微調][mic], [取消][mic].
         if snap.recording and snap.phase not in {"copied", "empty", "preview"}:
-            self._btn_cancel.pack(side="left", fill="y")
+            self._btn_cancel.pack(side="right")
         elif snap.accumulated_text.strip() and not self._editing:
-            self._btn_copy.pack(side="left", fill="y", padx=(0, self._px(3)))
             n = idle_button_badge(snap, self._mic_handled_text)
-            self._btn_edit.configure(text=f"微調 {n}" if n else "微調")
-            self._btn_edit.pack(side="left", fill="y")
+            self._btn_edit.set_text(f"微調 {n}" if n else "微調")
+            self._btn_edit.pack(side="right")
+            self._btn_copy.pack(side="right", padx=(0, self._px(BUTTON_GAP)))
 
         # Warning / error banner
         if snap.error:
