@@ -572,3 +572,12 @@ def test_no_speech_alert_can_be_turned_off(monkeypatch):
     app._alert_no_speech()
 
     assert played == []
+
+
+def test_stopped_recording_waits_for_model_in_grey_not_amber():
+    """A recording stopped while Whisper loads is queued, not being recognized (2026-12-12)."""
+    app = TrayApp()
+    app._lifecycle.request_model_load()
+    app._stop_feedback = True
+    app._sync_bus_state()
+    assert app._bus.snapshot.phase == "waiting_model"

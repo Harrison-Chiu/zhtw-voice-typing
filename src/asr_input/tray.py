@@ -344,6 +344,7 @@ class TrayApp:
             save_overlay_position=self._action_save_overlay_position,
             set_overlay_show_subtitle=self._action_set_overlay_show_subtitle,
             set_overlay_theme=self._action_set_overlay_theme,
+            set_overlay_subtitle_position=self._action_set_overlay_subtitle_position,
             edit_job_text=self._action_edit_job_text,
             reload_runtime_settings=self._action_reload_runtime_settings,
         )
@@ -1625,8 +1626,16 @@ class TrayApp:
             phase = "error"
         elif recording:
             phase = "recording"
-        elif self._stop_feedback or active_asr:
-            phase = "stopping" if self._stop_feedback and not active_asr else "transcribing"
+        elif active_asr:
+            phase = "transcribing"
+        elif self._stop_feedback and snapshot.model is not ModelState.READY:
+            # The recording is saved and queued, but nothing runs until Whisper is
+            # loaded (about 25s after a cold start).  Showing this as amber
+            # "stopping" for that long read as "stuck recognizing"; the tray icon
+            # already shows grey loading here (Harrison 2026-12-12).
+            phase = "waiting_model"
+        elif self._stop_feedback:
+            phase = "stopping"
         elif snapshot.model is ModelState.LOADING:
             phase = "loading"
         elif snapshot.model is ModelState.READY:
@@ -1863,6 +1872,7 @@ class TrayApp:
             theme=self._overlay_theme,
             style=self._overlay_style,
             click_through_subtitle=bool(cfg.get("click_through_subtitle", True)),
+            subtitle_position=str(cfg.get("subtitle_position", "auto")),
         )
 
     def _overlay_appearance_menu_items(self) -> tuple[pystray.MenuItem, ...]:
@@ -1921,6 +1931,7 @@ class TrayApp:
         theme: str | None = None,
         style: str | None = None,
         show_subtitle: bool | None = None,
+        subtitle_position: str | None = None,
         config_path: Path | None = None,
     ) -> dict[str, Any]:
         from asr_input.config import DEFAULT_CONFIG_PATH
@@ -1933,6 +1944,8 @@ class TrayApp:
             updates["ui.overlay.style"] = style
         if show_subtitle is not None:
             updates["ui.overlay.show_subtitle"] = bool(show_subtitle)
+        if subtitle_position is not None:
+            updates["ui.overlay.subtitle_position"] = subtitle_position
         target_path = config_path or DEFAULT_CONFIG_PATH
         if updates:
             update_config_yaml(target_path, updates)
@@ -1981,6 +1994,9 @@ class TrayApp:
 
     def _action_set_overlay_theme(self, theme: str) -> dict[str, Any]:
         return self._set_overlay_appearance(theme=str(theme))
+
+    def _action_set_overlay_subtitle_position(self, position: str) -> dict[str, Any]:
+        return self._set_overlay_appearance(subtitle_position=str(position))
 
     def _on_center_overlay_horizontally(self, icon, item) -> None:
         self._center_overlay_horizontally()

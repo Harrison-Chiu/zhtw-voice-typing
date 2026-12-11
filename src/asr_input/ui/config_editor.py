@@ -72,6 +72,16 @@ SETTINGS_SCHEMA: tuple[dict[str, Any], ...] = (
         "description": "關閉時僅顯示極簡控制膠囊，不展開浮動文字框。",
     },
     {
+        "key": "ui.overlay.subtitle_position",
+        "label": "字幕窗位置",
+        "group": "介面與互動",
+        "type": "choice",
+        "choices": ["auto", "above", "below"],
+        "default": "auto",
+        "apply_mode": "live",
+        "description": "auto：長條上方放得下就放上方，否則放下方／above：固定上方／below：固定下方。",
+    },
+    {
         "key": "ui.overlay.hover_ghost_subtitle",
         "label": "滑鼠靠近字幕自動淡避",
         "group": "介面與互動",

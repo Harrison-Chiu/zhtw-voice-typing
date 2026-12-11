@@ -154,6 +154,8 @@ def test_overlay_drag_persists_position_and_subtitle_stays_hidden_without_text()
     )
     overlay.start()
     try:
+        # Model ready: with the model still loading the subtitle shows a status line instead.
+        bus.update(model_state="ready")
         bus.begin_session()
         deadline = time.monotonic() + 1.0
         while time.monotonic() < deadline and not overlay.is_shown:
@@ -502,3 +504,27 @@ def test_candidate_hint_counts_spans_only_after_recording():
     assert candidate_hint(segs, recording=False) == "3 處可能聽錯，按「微調」可選"
     assert candidate_hint(segs, recording=True) == ""
     assert candidate_hint([{"text": "x"}], recording=False) == ""
+
+
+def test_waiting_for_model_shows_grey_status_not_amber():
+    """After a recording made during model load, the bar must not look like it is recognizing."""
+    from asr_input.ui.overlay import (
+        PHASE_COLORS,
+        _status_only_subtitle,
+        format_subtitle_lines,
+    )
+    from asr_input.ui.events import UIStateSnapshot
+
+    assert PHASE_COLORS["waiting_model"] == PHASE_COLORS["loading"]
+    assert PHASE_COLORS["waiting_model"] != PHASE_COLORS["stopping"]
+    _, _, status = format_subtitle_lines((), "", phase="waiting_model")
+    assert "模型載入完成後自動辨識" in status
+    _, _, rec_status = format_subtitle_lines((), "", phase="recording", model_loading=True)
+    assert "錄完會自動辨識" in rec_status
+
+    waiting = UIStateSnapshot(phase="waiting_model", model_state="loading")
+    assert _status_only_subtitle(waiting) is True
+    rec_ready = UIStateSnapshot(phase="recording", recording=True, model_state="ready")
+    assert _status_only_subtitle(rec_ready) is False
+    rec_loading = UIStateSnapshot(phase="recording", recording=True, model_state="loading")
+    assert _status_only_subtitle(rec_loading) is True

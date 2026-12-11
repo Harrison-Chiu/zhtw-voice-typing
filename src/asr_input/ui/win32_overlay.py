@@ -146,14 +146,23 @@ def compute_companion_position(
     *,
     gap: int = 6,
     margin: int = 12,
+    prefer: str = "auto",
 ) -> tuple[int, int]:
-    """Place a companion window centered above the bar, flipping below if near screen top."""
+    """Place a companion window centered above the bar, flipping below if near screen top.
+
+    `prefer` "above"/"below" pins the side; the result is still clamped on screen.
+    """
     x = int(bar_x) + (max(1, int(bar_w)) - max(1, int(comp_w))) // 2
     y_above = int(bar_y) - max(1, int(comp_h)) - gap
-    if y_above >= margin:
+    y_below = int(bar_y) + max(1, int(bar_h)) + gap
+    if prefer == "above":
+        y = y_above
+    elif prefer == "below":
+        y = y_below
+    elif y_above >= margin:
         y = y_above
     else:
-        y = int(bar_y) + max(1, int(bar_h)) + gap
+        y = y_below
     return clamp_to_work_area(x, y, comp_w, comp_h, screen_w, screen_h, margin=margin)
 
 

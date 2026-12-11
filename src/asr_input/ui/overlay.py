@@ -40,7 +40,9 @@ STATUS_WIDTH_CHARS = 15
 # (decelerating): the common UI motion convention; values tuned by feel, not measured.
 FADE_IN_SEC = 0.15
 FADE_OUT_SEC = 0.12
-WAVE_LIVE_PHASES = frozenset({"recording", "transcribing", "stopping", "starting", "loading"})
+WAVE_LIVE_PHASES = frozenset(
+    {"recording", "transcribing", "stopping", "starting", "loading", "waiting_model"}
+)
 
 OVERLAY_STYLES: tuple[str, ...] = ("bar", "pill")
 
@@ -145,6 +147,9 @@ PHASE_COLORS: dict[str, str] = {
     "recording": "#E53935",
     "transcribing": "#FB8C00",
     "stopping": "#FB8C00",
+    # Same grey as model loading, matching the tray icon: nothing is being
+    # recognized yet, the saved recording waits for the model.
+    "waiting_model": "#607D8B",
     "copied": "#43A047",
     "preview": "#5C6BC0",
     "empty": "#607D8B",
@@ -159,6 +164,7 @@ PHASE_TITLES: dict[str, str] = {
     "recording": "錄音中",
     "transcribing": "辨識中",
     "stopping": "收斂中",
+    "waiting_model": "等模型載入",
     "copied": "已複製",
     "preview": "送出前預覽",
     "empty": "未偵測到內容",
@@ -213,6 +219,7 @@ class OverlayConfig:
     theme: str = "smoke"
     style: str = "pill"
     click_through_subtitle: bool = True
+    subtitle_position: str = "auto"
     headless: bool = False
 
 
@@ -252,7 +259,14 @@ class OverlayVisibilityController:
             if phase in {"copied", "empty"} and phase != self._last_phase:
                 hold = self.result_hold_sec if phase == "copied" else min(2.5, self.result_hold_sec)
                 self._hold_until = now + hold
-            elif phase in {"recording", "transcribing", "stopping", "preview", "error"}:
+            elif phase in {
+                "recording",
+                "transcribing",
+                "stopping",
+                "waiting_model",
+                "preview",
+                "error",
+            }:
                 self._hold_until = None
             self._last_phase = phase
 
@@ -266,7 +280,7 @@ class OverlayVisibilityController:
         if snapshot.error or snapshot.warning:
             return OverlayDecision(True, has_subtitle, "alert")
 
-        if snapshot.recording or snapshot.transcribing or phase == "stopping":
+        if snapshot.recording or snapshot.transcribing or phase in {"stopping", "waiting_model"}:
             return OverlayDecision(True, has_subtitle, "active_capture_or_asr")
 
         if snapshot.queued_jobs > 0:
@@ -315,7 +329,7 @@ class WaveformSmoother:
             elif phase in {"transcribing", "stopping"}:
                 shimmer = 0.5 + 0.5 * math.sin(tick * 0.35 - i * 0.55)
                 target = 0.22 + 0.46 * shimmer * envelope
-            elif phase in {"starting", "loading"}:
+            elif phase in {"starting", "loading", "waiting_model"}:
                 breath = 0.5 + 0.5 * math.sin(tick * 0.18 + i * 0.35)
                 target = 0.14 + 0.24 * breath
             else:
@@ -342,6 +356,22 @@ def clamp_subtitle_parts(
     return earlier_txt, latest_txt
 
 
+def _model_not_ready(snap: UIStateSnapshot) -> bool:
+    return snap.model_state != "ready"
+
+
+def _status_only_subtitle(snap: UIStateSnapshot) -> bool:
+    """Phases whose subtitle shows a status line even before there is any text.
+
+    While the model is not loaded nothing gets transcribed live, so without this
+    the subtitle stays empty for the whole recording and the wait that follows,
+    with no sign the audio will be processed later.
+    """
+    if snap.phase in {"empty", "waiting_model"}:
+        return True
+    return snap.phase == "recording" and snap.recording and _model_not_ready(snap)
+
+
 def format_subtitle_lines(
     live_segments: tuple[dict[str, Any], ...] | list[dict[str, Any]],
     accumulated_text: str,
@@ -349,6 +379,7 @@ def format_subtitle_lines(
     phase: str,
     vad_speaking: bool = False,
     max_chars: int = 220,
+    model_loading: bool = False,
 ) -> tuple[str, str, str]:
     """Return `(earlier_text, latest_text, status_suffix)` for subtitle rendering."""
     if phase == "copied" and accumulated_text.strip():
@@ -378,6 +409,10 @@ def format_subtitle_lines(
 
     if phase == "recording":
         status = "正在說話…" if vad_speaking else "聆聽中…"
+        if model_loading:
+            status += "（模型載入中，錄完會自動辨識）"
+    elif phase == "waiting_model":
+        status = "錄音已保存，模型載入完成後自動辨識"
     elif phase in {"transcribing", "stopping"}:
         status = "正在辨識片段…"
     elif phase == "preview":
@@ -482,6 +517,10 @@ class FloatingOverlay:
         self._last_bar_geom: tuple[int, int, int, int] = (0, 0, 272, 36)
         self._last_sub_geom: tuple[int, int, int, int] = (0, 0, 0, 0)
         self._drag_origin: tuple[int, int, int, int] | None = None
+        # Menu-driven moves slide instead of jumping, so the eye can follow the
+        # bar to its new spot (Harrison 2026-12-12 asked for a small helpful animation).
+        self._animate_next_move = False
+        self._move_anim: dict[str, Any] | None = None
         self._last_edit_job_id: str | None = None
         self._config_dirty = False
         self._position_dirty = False
@@ -1222,9 +1261,50 @@ class FloatingOverlay:
         if self._pos_y is not None:
             self._pos_y = y
 
+        if self._move_anim is not None:
+            self._move_anim["to"] = (x, y)
+            self._move_anim["size"] = (w, h)
+            return
+        animate = self._animate_next_move
+        self._animate_next_move = False
+        if (
+            animate
+            and not self._config.headless
+            and self._is_shown
+            and old_w > 0
+            and max(abs(x - old_x), abs(y - old_y)) > self._px(4)
+        ):
+            self._move_anim = {
+                "from": (old_x, old_y),
+                "to": (x, y),
+                "size": (w, h),
+                "t0": time.monotonic(),
+            }
+            self._step_move_anim()
+            return
+
         self._last_bar_geom = (x, y, w, h)
         self._root.geometry(f"{w}x{h}+{x}+{y}")
         self._position_subtitle_window()
+
+    MOVE_ANIM_SEC = 0.22
+
+    def _step_move_anim(self) -> None:
+        anim = self._move_anim
+        if anim is None or self._root is None:
+            return
+        t = min(1.0, (time.monotonic() - anim["t0"]) / self.MOVE_ANIM_SEC)
+        ease = 1.0 - (1.0 - t) ** 3
+        (fx, fy), (tx, ty), (w, h) = anim["from"], anim["to"], anim["size"]
+        x = round(fx + (tx - fx) * ease)
+        y = round(fy + (ty - fy) * ease)
+        self._last_bar_geom = (x, y, w, h)
+        self._root.geometry(f"{w}x{h}+{x}+{y}")
+        self._position_subtitle_window()
+        if t < 1.0:
+            self._root.after(15, self._step_move_anim)
+        else:
+            self._move_anim = None
 
     def _position_subtitle_window(self) -> None:
         if self._root is None or self._subtitle_win is None or not self._subtitle_shown:
@@ -1252,6 +1332,7 @@ class FloatingOverlay:
             area_h,
             gap=self._px(6),
             margin=self._px(12),
+            prefer=self._config.subtitle_position,
         )
         sx, sy = work_l + sx_rel, work_t + sy_rel
         self._last_sub_geom = (sx, sy, comp_w, comp_h)
@@ -1332,7 +1413,10 @@ class FloatingOverlay:
                 parts.append(f"{snap.vad_segment_count}段")
         else:
             parts = [PHASE_TITLES.get(snap.phase, snap.phase)]
-            if snap.phase in {"loading", "starting"} and snap.model_load_elapsed_sec > 0:
+            if (
+                snap.phase in {"loading", "starting", "waiting_model"}
+                and snap.model_load_elapsed_sec > 0
+            ):
                 parts.append(f"{snap.model_load_elapsed_sec:.0f}s")
             elif snap.phase == "copied" and snap.accumulated_text.strip():
                 parts.append(f"{len(snap.accumulated_text.strip())}字")
@@ -1385,9 +1469,10 @@ class FloatingOverlay:
                     snap.accumulated_text,
                     phase=snap.phase,
                     vad_speaking=snap.vad_speaking,
+                    model_loading=_model_not_ready(snap),
                 )
                 has_text = bool(earlier or latest)
-                if has_text or snap.phase == "empty":
+                if has_text or _status_only_subtitle(snap):
                     want_subtitle = True
                     if has_text:
                         earlier_disp, latest_disp = clamp_subtitle_parts(earlier, latest)
@@ -1441,7 +1526,7 @@ class FloatingOverlay:
             want_subtitle = (
                 bool(self._config.show_subtitle)
                 and not self._editing
-                and (bool(earlier or latest) or self._latest_snapshot.phase == "empty")
+                and (bool(earlier or latest) or _status_only_subtitle(self._latest_snapshot))
             )
         should_show = bool(self._is_shown and want_subtitle and self._config.show_subtitle)
         if should_show != self._subtitle_shown:
@@ -1567,6 +1652,9 @@ class FloatingOverlay:
         if self._root is None:
             return
         self._close_context_menu()
+        if self._move_anim is not None:
+            self._move_anim = None
+            self._position_dirty = True
         wx = self._pos_x if self._pos_x is not None else self._last_bar_geom[0]
         if wx == 0 and self._root.winfo_x():
             wx = self._root.winfo_x()
@@ -1786,30 +1874,23 @@ class FloatingOverlay:
 
         palette = resolve_theme(self._config.theme)
 
-        def _build(outer, _add_item, _add_sep) -> None:
-            sub_mark = "✓ " if self._config.show_subtitle else "   "
-            prev_mark = "✓ " if self._latest_snapshot.preview_before_copy else "   "
-            _add_item("   開啟操作工作台", self._on_click_workbench)
-            _add_item(f"{sub_mark}顯示即時字幕", self._on_menu_toggle_subtitle)
-            _add_item(f"{prev_mark}送出前預覽編輯", self._on_click_preview_toggle)
-            _add_sep()
-            _add_item("   水平置中（維持高度）", self._on_menu_center_h)
-            _add_item("   移至底部中央", self._on_menu_dock_bottom)
-            _add_item("   重設位置（上方中央）", self._on_menu_reset_pos)
-            _add_sep()
-
-            theme_row = tk.Frame(outer, bg=palette["bg"], padx=self._px(6), pady=self._px(3))
-            theme_row.pack(fill="x")
-            current_theme = self._config.theme
-            for theme_key, theme_label in (
-                ("smoke", "深霧"),
-                ("frost", "淺霧"),
-                ("glass", "極簡透"),
-            ):
-                active = current_theme == theme_key
+        def _pill_row(outer, title: str, options, current: str, on_select) -> None:
+            row = tk.Frame(outer, bg=palette["bg"], padx=self._px(6), pady=self._px(3))
+            row.pack(fill="x")
+            if title:
+                tk.Label(
+                    row,
+                    text=title,
+                    padx=self._px(4),
+                    font=("Microsoft JhengHei UI", 8),
+                    bg=palette["bg"],
+                    fg=palette["dim"],
+                ).pack(side="left")
+            for key, label in options:
+                active = current == key
                 pill = tk.Label(
-                    theme_row,
-                    text=theme_label,
+                    row,
+                    text=label,
                     padx=self._px(9),
                     pady=self._px(3),
                     font=("Microsoft JhengHei UI", 8, "bold")
@@ -1824,12 +1905,39 @@ class FloatingOverlay:
                     pill.bind("<Enter>", lambda _e, w=pill: w.configure(bg=palette["menu_hover"]))
                     pill.bind("<Leave>", lambda _e, w=pill: w.configure(bg=palette["bg"]))
 
-                def _select(_e, k=theme_key) -> None:
+                def _select(_e, k=key) -> None:
                     self._close_context_menu()
-                    self._on_menu_select_theme(k)
+                    on_select(k)
 
                 pill.bind("<ButtonPress-1>", _select)
 
+        def _build(outer, _add_item, _add_sep) -> None:
+            sub_mark = "✓ " if self._config.show_subtitle else "   "
+            prev_mark = "✓ " if self._latest_snapshot.preview_before_copy else "   "
+            _add_item("   開啟操作工作台", self._on_click_workbench)
+            _add_item(f"{sub_mark}顯示即時字幕", self._on_menu_toggle_subtitle)
+            _add_item(f"{prev_mark}送出前預覽編輯", self._on_click_preview_toggle)
+            _add_sep()
+            # The default spot first: it is where Harrison goes back to
+            # (2026-12-12:「理論上一個按鈕就可以移動到上面中央」).
+            _add_item("   回到預設位置（上方中央）", self._on_menu_reset_pos)
+            _add_item("   水平置中（維持高度）", self._on_menu_center_h)
+            _add_item("   移至底部中央", self._on_menu_dock_bottom)
+            _add_sep()
+            _pill_row(
+                outer,
+                "字幕在",
+                (("auto", "自動"), ("above", "上方"), ("below", "下方")),
+                self._config.subtitle_position,
+                self._on_menu_select_subtitle_position,
+            )
+            _pill_row(
+                outer,
+                "",
+                (("smoke", "深霧"), ("frost", "淺霧"), ("glass", "極簡透")),
+                self._config.theme,
+                self._on_menu_select_theme,
+            )
             _add_sep()
             _add_item("   隱藏浮動條", self._on_menu_hide)
 
@@ -1847,8 +1955,14 @@ class FloatingOverlay:
         self._render_snapshot(self._latest_snapshot)
 
     def _on_menu_dock_bottom(self) -> None:
+        self._animate_next_move = True
         self.dock_bottom_center()
         self._actions.dispatch("save_overlay_position", None, self._to_logical(self._pos_y))
+
+    def _on_menu_select_subtitle_position(self, position: str) -> None:
+        self._config = replace(self._config, subtitle_position=position)
+        self._position_subtitle_window()
+        self._actions.dispatch("set_overlay_subtitle_position", position)
 
     def _on_menu_select_theme(self, theme_key: str) -> None:
         self._config = replace(self._config, theme=theme_key)
@@ -1856,10 +1970,12 @@ class FloatingOverlay:
         self._actions.dispatch("set_overlay_theme", theme_key)
 
     def _on_menu_center_h(self) -> None:
+        self._animate_next_move = True
         self.center_horizontally()
         self._actions.dispatch("save_overlay_position", None, self._to_logical(self._pos_y))
 
     def _on_menu_reset_pos(self) -> None:
+        self._animate_next_move = True
         self.reset_position()
         self._actions.dispatch("save_overlay_position", None, None)
 

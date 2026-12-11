@@ -116,6 +116,7 @@ class UIActions:
     save_overlay_position: Callable[[int | None, int | None], dict[str, Any]] | None = None
     set_overlay_show_subtitle: Callable[[bool], dict[str, Any]] | None = None
     set_overlay_theme: Callable[[str], dict[str, Any]] | None = None
+    set_overlay_subtitle_position: Callable[[str], dict[str, Any]] | None = None
     edit_job_text: Callable[[str, str, bool], dict[str, Any]] | None = None
     reload_runtime_settings: Callable[[], dict[str, Any]] | None = None
 
