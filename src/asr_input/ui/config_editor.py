@@ -82,13 +82,13 @@ SETTINGS_SCHEMA: tuple[dict[str, Any], ...] = (
         "description": "auto：長條上方放得下就放上方，否則放下方／above：固定上方／below：固定下方。",
     },
     {
-        "key": "ui.overlay.idle_button",
-        "label": "閒置時顯示麥克風鈕",
+        "key": "ui.overlay.persistent_bar",
+        "label": "閒置時長條淡色常駐",
         "group": "介面與互動",
         "type": "bool",
         "default": True,
         "apply_mode": "live",
-        "description": "長條隱藏時留一個小麥克風鈕，點了開始／停止錄音；有候選字時旁邊顯示數字，點數字開「微調」。",
+        "description": "閒置時長條不隱藏、淡色顯示，懸停變亮；長條上的麥克風點了開始／停止錄音。",
     },
     {
         "key": "ui.overlay.hover_ghost_subtitle",
@@ -188,13 +188,13 @@ SETTINGS_SCHEMA: tuple[dict[str, Any], ...] = (
         "description": "預設關閉；開啟後於輸出端刪掉「呃、嗯」並整理停頓標點。",
     },
     {
-        "key": "processing.localize_tw_terms",
-        "label": "套用 tw_dict 修正詞表",
+        "key": "processing.fix_misrecognitions",
+        "label": "套用辨識錯誤修正（tw_dict）",
         "group": "文字後期處理",
         "type": "bool",
-        "default": False,
+        "default": True,
         "apply_mode": "live",
-        "description": "套用 data/tw_dict.yaml 中的同音誤辨識與台灣用語修正。",
+        "description": "套用 data/tw_dict.yaml：只收語音辨識實際出過、不會把對的改錯的同音錯字（外餐→外參等）。",
     },
     # --- 麥克風警示 ---
     {

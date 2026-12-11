@@ -76,5 +76,7 @@ def test_parametrized_terms(replacer_from, term, replacement):
 def test_real_shipped_dict_loads_and_runs():
     # Smoke test against the actual data/tw_dict.yaml to catch YAML breakage.
     r = TaiwanTermReplacer()
-    assert r.process("人工智能") == "人工智慧"
-    assert r.process("平臺") == "平台"
+    assert r.process("外餐") == "外參"
+    # Imagined synonyms were removed 2026-12-12 (TODO 33); spoken words stay.
+    assert r.process("人工智能") == "人工智能"
+    assert r.process("所以有") == "所以有"

@@ -59,10 +59,12 @@ def run_postprocess_trace(
         "opencc_config": "s2t",
         "tw_glyphs": True,
         "drop_hesitations": False,
-        "localize_tw_terms": False,
+        "fix_misrecognitions": True,
         "junction_ellipsis_to_comma": True,
         **(options or {}),
     }
+    if "localize_tw_terms" in (options or {}) and "fix_misrecognitions" not in (options or {}):
+        opts["fix_misrecognitions"] = bool(opts["localize_tw_terms"])
 
     lines = raw_text.splitlines() if "\n" in raw_text else [raw_text]
     steps: list[dict[str, Any]] = []
@@ -114,9 +116,9 @@ def run_postprocess_trace(
 
     replacer = TaiwanTermReplacer(tw_dict_path) if tw_dict_path else TaiwanTermReplacer()
     _run_step(
-        "localize_tw_terms",
-        "台灣詞彙／錯字表替換 (tw_dict)",
-        bool(opts["localize_tw_terms"]),
+        "fix_misrecognitions",
+        "辨識錯誤修正 (tw_dict)",
+        bool(opts["fix_misrecognitions"]),
         replacer.process,
     )
 

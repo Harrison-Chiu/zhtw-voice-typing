@@ -226,7 +226,7 @@ def test_tray_reload_runtime_settings_updates_pipeline_and_hotkeys(tmp_path):
         "  opencc_config: s2t\n"
         "  tw_glyphs: true\n"
         "  drop_hesitations: true\n"
-        "  localize_tw_terms: false\n"
+        "  fix_misrecognitions: false\n"
         "output:\n"
         "  method: clipboard\n"
         "hotkey:\n"

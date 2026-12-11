@@ -69,7 +69,7 @@ processing:
   opencc_config: s2t     # 簡體→繁體字形，不改寫地區詞彙
   tw_glyphs: true        # s2t 留下的非教育部標準字形改成標準字（纔→才、爲→為、裏→裡等，只改字形不改詞，D27）
   drop_hesitations: false # true 才刪掉「呃、嗯」（其他語助詞不動；抽樣根據見 docs/nightly/2026-10-20_正規化/report.md）
-  localize_tw_terms: false # true 才套用 data/tw_dict.yaml 的台灣詞彙／已知修正
+  fix_misrecognitions: true # 套用 data/tw_dict.yaml 的辨識錯誤修正（只收實際出過、不會改錯的錯字；舊名 localize_tw_terms）
   tw_dict_path: data/tw_dict.yaml
 
 output:
@@ -128,7 +128,8 @@ ui:
     subtitle_opacity: 0.92    # 浮動字幕窗平常不透明度（0.25 - 1.00）
     show_subtitle: true       # 是否顯示浮動即時字幕視窗
     subtitle_position: "auto" # 字幕窗位置：auto（上方放得下就放上方，否則下方）/ above / below
-    idle_button: true         # 長條隱藏時留一個小麥克風鈕：點了開始／停止錄音，右上數字是上一筆的候選字數，點數字開「微調」
+    persistent_bar: true      # 閒置時長條不隱藏，淡色常駐（懸停變亮）；長條上的麥克風點了開始／停止錄音，「微調 N」的 N 是上一筆的候選字數
+    idle_opacity: 0.45        # 閒置常駐時的不透明度
     hover_ghost_subtitle: true # 滑鼠移近字幕窗時自動淡避透明（穿透不擋操作）
     click_through_subtitle: true  # 字幕區滑鼠穿透（不擋住底下點擊）
     result_hold_sec: 3.5      # 複製完成後停留秒數

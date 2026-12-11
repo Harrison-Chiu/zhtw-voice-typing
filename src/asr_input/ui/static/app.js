@@ -592,7 +592,7 @@
         opencc_config: $("lab-opencc").value,
         tw_glyphs: $("lab-glyphs").checked,
         drop_hesitations: $("lab-hesit").checked,
-        localize_tw_terms: $("lab-terms").checked,
+        fix_misrecognitions: $("lab-terms").checked,
         junction_ellipsis_to_comma: $("lab-join").checked,
       },
     });

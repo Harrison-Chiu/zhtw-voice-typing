@@ -217,7 +217,7 @@ README 與 `docs/` 的對外段落寫精簡的事實陳述，不要 AI 味與推
 這裡只列還沒主動去讀決策時就會碰到的，以及專案核心的幾條：
 
 - D1 預設引擎是 faster-whisper large-v3-turbo；Qwen3-ASR 1.7B 是可選的研究引擎
-- D6 繁中預設只做 OpenCC `s2t` 字形轉換，保留實際說出的詞；台灣詞彙本地化是 `processing.localize_tw_terms`，預設關閉
+- D6 繁中預設只做 OpenCC `s2t` 字形轉換，保留實際說出的詞；`data/tw_dict.yaml` 只收不會改錯的辨識錯誤修正（`processing.fix_misrecognitions`，預設開，2026-12-12 起），不收同義詞
 - D13 錄音路徑不 import torch（VAD 走 ONNX），否則 tray 啟動到可錄音會從約 0.4 秒變成十幾秒
 - D14 幻覺門檻用絕對轉錄秒數（1.5 秒），不用轉錄時間÷音訊長度；要變更先用凍結錯誤集與正常對照組證明不退化
 - D15／D16 短段偏慢不是不檢查：救不回來的極短段捨棄文字、保留音訊與嘗試紀錄

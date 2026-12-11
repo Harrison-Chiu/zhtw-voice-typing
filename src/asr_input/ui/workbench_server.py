@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from asr_input.processing.pipeline import fix_misrecognitions_enabled
 from asr_input.ui.config_editor import read_settings_view, update_config_yaml
 from asr_input.ui.corrections import add_tw_dict_rule, load_tw_dict, remove_tw_dict_rule
 from asr_input.ui.events import UIActions, UIEventBus
@@ -193,7 +194,7 @@ class WorkbenchServer:
                         "opencc_config": proc.get("opencc_config", "s2t"),
                         "tw_glyphs": proc.get("tw_glyphs", True),
                         "drop_hesitations": proc.get("drop_hesitations", False),
-                        "localize_tw_terms": proc.get("localize_tw_terms", False),
+                        "fix_misrecognitions": fix_misrecognitions_enabled(proc),
                         "junction_ellipsis_to_comma": streaming.get(
                             "junction_ellipsis_to_comma", True
                         ),

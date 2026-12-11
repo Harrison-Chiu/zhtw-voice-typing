@@ -16,7 +16,7 @@ def test_postprocess_lab_traces_each_stage_and_segment_join(tmp_path):
             "opencc_config": "s2t",
             "tw_glyphs": True,
             "drop_hesitations": True,
-            "localize_tw_terms": True,
+            "fix_misrecognitions": True,
             "junction_ellipsis_to_comma": True,
         },
         tw_dict_path=dict_path,
@@ -28,5 +28,5 @@ def test_postprocess_lab_traces_each_stage_and_segment_join(tmp_path):
     assert step_map["opencc"]["changed"] is True
     assert "裡" in step_map["tw_glyphs"]["after"]
     assert step_map["drop_hesitations"]["changed"] is True
-    assert "程式碼" in step_map["localize_tw_terms"]["after"]
+    assert "程式碼" in step_map["fix_misrecognitions"]["after"]
     assert trace["final"] == "這個程式碼裡有很多問題，這是第二段"

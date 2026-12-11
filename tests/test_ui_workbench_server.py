@@ -187,7 +187,7 @@ def test_workbench_server_auth_origin_and_full_api_lifecycle(tmp_path):
             f"{server.base_url}/api/postprocess/preview",
             method="POST",
             headers=hdrs,
-            body={"raw": "测试代辦", "options": {"localize_tw_terms": True}},
+            body={"raw": "测试代辦", "options": {"fix_misrecognitions": True}},
         )
         assert json.loads(lab_raw)["final"] == "測試待辦"
 

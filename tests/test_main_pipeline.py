@@ -7,7 +7,7 @@ def make_config(*, localize: bool) -> dict:
     return {
         "processing": {
             "opencc_config": "s2t",
-            "localize_tw_terms": localize,
+            "fix_misrecognitions": localize,
         },
         "output": {"method": "clipboard"},
     }
@@ -19,10 +19,27 @@ def test_default_policy_converts_script_without_rewriting_spoken_terms():
     assert pipeline.run("设备接口支持串口") == "設備接口支持串口"
 
 
-def test_localization_can_be_enabled_independently():
+def test_misrecognition_fixes_apply_without_rewriting_synonyms():
     pipeline = build_pipeline(make_config(localize=True), include_output=False)
 
-    assert pipeline.run("默認插件") == "預設外掛"
+    # A known misrecognition is fixed; a regional synonym stays as spoken (D6).
+    assert pipeline.run("算出來的外餐位置") == "算出來的外參位置"
+    assert pipeline.run("默認插件") == "默認插件"
+
+
+def test_old_switch_name_still_works_and_default_is_on():
+    from asr_input.processing.pipeline import fix_misrecognitions_enabled
+
+    assert fix_misrecognitions_enabled({}) is True
+    assert fix_misrecognitions_enabled({"localize_tw_terms": False}) is False
+    assert fix_misrecognitions_enabled({"fix_misrecognitions": False, "localize_tw_terms": True}) is False
+
+
+def test_dictionary_never_breaks_common_words():
+    """以有→已有 once turned 所以有 into 所已有 (2026-07-01 to 08-12, 23 segments)."""
+    pipeline = build_pipeline(make_config(localize=True), include_output=False)
+    for text in ("所以有可能", "可以有效", "轉入資料夾", "報表點選", "已有的資料"):
+        assert pipeline.run(text) == text
 
 
 def test_tw_dict_path_from_config_is_honoured(tmp_path, monkeypatch):
@@ -45,7 +62,7 @@ def test_tw_dict_path_absent_falls_back_to_bundled_dict():
     config["processing"].pop("tw_dict_path", None)
     pipeline = build_pipeline(config, include_output=False)
 
-    assert pipeline.run("默認插件") == "預設外掛"
+    assert pipeline.run("外餐") == "外參"
 
 
 def test_s2t_glyphs_become_taiwan_standard_by_default():

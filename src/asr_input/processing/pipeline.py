@@ -26,6 +26,19 @@ class ProcessingPipeline:
         return text
 
 
+def fix_misrecognitions_enabled(proc_cfg: dict) -> bool:
+    """Whether to apply `data/tw_dict.yaml`, now a table of known misrecognitions only.
+
+    `localize_tw_terms` is the old name from when the table also held imagined
+    regional synonyms (D6); it is still honoured so older configs keep working.
+    Default on: every entry was checked against the whole history not to change
+    correct text (TODO 33, 2026-12-12).
+    """
+    if "fix_misrecognitions" in proc_cfg:
+        return bool(proc_cfg["fix_misrecognitions"])
+    return bool(proc_cfg.get("localize_tw_terms", True))
+
+
 def build_text_pipeline(config: dict) -> ProcessingPipeline:
     """Build the pure-Python text post-processing pipeline without importing ASR/output."""
     from asr_input.config import PROJECT_ROOT
@@ -43,7 +56,7 @@ def build_text_pipeline(config: dict) -> ProcessingPipeline:
         pipeline.add(TaiwanGlyphNormalizer())
     if proc_cfg.get("drop_hesitations", False):
         pipeline.add(HesitationRemover())
-    if proc_cfg.get("localize_tw_terms", False):
+    if fix_misrecognitions_enabled(proc_cfg):
         dict_path = proc_cfg.get("tw_dict_path")
         pipeline.add(
             TaiwanTermReplacer(PROJECT_ROOT / dict_path) if dict_path else TaiwanTermReplacer()
